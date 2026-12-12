@@ -21,11 +21,13 @@
 明暗分层由到描边的距离决定，天然就是像素画。
 
 用法：
+  python3 make_skill_icon.py eclipse                               # 重建日蚀航线的三个技能
   python3 make_skill_icon.py dash assets/sprites/ui/skill_dash.png   # 程序化画
   python3 make_skill_icon.py ai <src.jpg> <dst.png>                  # AI 出图后处理
 """
 import sys
-from PIL import Image
+from pathlib import Path
+from PIL import Image, ImageDraw, ImageFilter
 
 GRID = 32          # 与现有图标一致
 SCALE = 4          # 32 -> 128
@@ -222,9 +224,46 @@ def ai_postprocess(src, dst):
     save_grid(grid, dst)
 
 
+def eclipse_icon(action):
+    """以 32 格描绘动作方向，再给整组色块补一格深色描边。"""
+    image = Image.new("RGBA", (GRID, GRID))
+    pen = ImageDraw.Draw(image)
+    if action == "laser":
+        pen.polygon((2,26, 7,18, 28,3, 13,25, 5,29), "#646ce3")
+        pen.polygon((5,27, 9,19, 28,3, 11,24), "#c4d4ff")
+        pen.line((7,24, 28,3), fill="white", width=2)
+        for x, y, w in [(7,24,5), (23,8,6)]:
+            pen.polygon((x-w,y, x-1,y-1, x,y-w, x+1,y-1, x+w,y, x+1,y+1,
+                         x,y+w, x-1,y+1), "#efffff")
+        pen.line((4,17, 14,9), fill="#929aff", width=2)
+        pen.line((14,27, 21,19), fill="#929aff", width=2)
+    elif action == "skill":
+        for side in [-1, 0, 1]:
+            x, y = 16+side*12, 2+abs(side)*6
+            center = 16+side*9
+            pen.polygon((x,y, center+3,y+5, center,y+10, center-3,y+5), "#ffbb5a")
+            pen.line((x,y+3, center,y+6), fill="white", width=2)
+            pen.line((center,y+9, 16+side*3,25), fill="#fc784d", width=2)
+        pen.polygon((12,28, 16,22, 20,28), "#ffdd95")
+    else:
+        for start, tint in [(5, "#449bcb"), (14, "#76efff")]:
+            pen.polygon((start,6, start+6,6, start+15,16, start+6,27, start,27,
+                         start+8,16), tint)
+        pen.line((20,6, 28,16, 20,26), fill="#fbfff5", width=2)
+        pen.line((2,16, 9,16), fill="#85f6ff", width=2)
+    edge = Image.new("RGBA", image.size, "#0a1c38")
+    edge.putalpha(image.getchannel("A").filter(ImageFilter.MaxFilter(3)))
+    edge.alpha_composite(image)
+    return edge.resize((SIZE, SIZE), Image.Resampling.NEAREST)
+
+
 def main():
     mode = sys.argv[1]
-    if mode == "dash":
+    if mode == "eclipse":
+        dest = Path(__file__).resolve().parents[2] / "assets" / "sprites" / "ui"
+        for action in ("laser", "skill", "dash"):
+            eclipse_icon(action).save(dest / f"skill_{action}.png", optimize=True)
+    elif mode == "dash":
         save_grid(render_dash(), sys.argv[2])
     elif mode == "ai":
         ai_postprocess(sys.argv[2], sys.argv[3])

@@ -427,113 +427,63 @@ func _set_eye(img: Image, x: int, y: int, r: int) -> void:
 var _asteroid_cache: Dictionary = {}
 
 func apply_asteroid_texture(sprite: Sprite2D, size: int) -> void:
-	## 缓存已生成的陨石纹理，避免每颗陨石重绘数千像素
-	if _asteroid_cache.has(size):
-		sprite.texture = _asteroid_cache[size]
-		sprite.z_index = 1
-		sprite.self_modulate = Color(1.3, 1.1, 0.9, 1.0)
-		return
+	if not _asteroid_cache.has(size):
+		_asteroid_cache[size] = _asteroid_rock(size)
+	sprite.texture = _asteroid_cache[size]
+	sprite.z_index = -1
 
-	var img := Image.create(size + 10, size + 10, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	var cx: int = int((size + 10) * 0.5)
-	var cy: int = int((size + 10) * 0.5)
-	var base_r: float = randf_range(0.55, 0.85)
-	var base_g: float = randf_range(0.35, 0.55)
-	var base_b: float = randf_range(0.15, 0.35)
-	var max_r: float = float(size) / 2.0
-	## 生成不规则多边形顶点
-	var vertex_count: int = randi_range(7, 12)
-	var vertices: Array[Vector2] = []
-	for i in range(vertex_count):
-		var angle: float = float(i) / float(vertex_count) * TAU
-		var r_offset: float = randf_range(0.6, 1.0)
-		var v: Vector2 = Vector2(cos(angle), sin(angle)) * max_r * r_offset
-		vertices.append(v)
-	## 发光外圈（沿多边形轮廓发光）
-	for y in range(size + 10):
-		for x in range(size + 10):
-			var dx: float = float(x - cx)
-			var dy: float = float(y - cy)
-			var inside: bool = _point_in_polygon(Vector2(dx, dy), vertices)
-			var outside_glow: bool = false
-			var glow_dist: float = 0.0
-			for v in vertices:
-				var d: float = sqrt((dx - v.x) * (dx - v.x) + (dy - v.y) * (dy - v.y))
-				if d < 8.0 and not inside:
-					var g: float = (8.0 - d) / 8.0
-					if g > glow_dist:
-						glow_dist = g
-					outside_glow = true
-			if outside_glow and glow_dist > 0:
-				img.set_pixel(x, y, Color(1.0, 0.6, 0.15, glow_dist * 0.65))
-	## 主体填充（多边形内部）
-	for y in range(size + 10):
-		for x in range(size + 10):
-			var dx: float = float(x - cx)
-			var dy: float = float(y - cy)
-			if _point_in_polygon(Vector2(dx, dy), vertices):
-				var noise: float = sin(x * 0.3 + y * 0.2) * 0.12 + sin(x * 0.5 - y * 0.4) * 0.08
-				var dist_center: float = sqrt(dx * dx + dy * dy) / max_r
-				var t: float = min(dist_center, 1.0)
-				var r: float = base_r + t * 0.15 + noise * 0.08
-				var g: float = base_g + t * 0.08 + noise * 0.06
-				var b: float = base_b + t * 0.05 + noise * 0.04
-				var a: float = 1.0 - t * 0.15
-				img.set_pixel(x, y, Color(r, g, b, a))
-	## 高光边缘（多边形轮廓内侧）
-	for y in range(size + 10):
-		for x in range(size + 10):
-			var dx: float = float(x - cx)
-			var dy: float = float(y - cy)
-			if not _point_in_polygon(Vector2(dx, dy), vertices):
+## 保留旧版的三次矿色采样、随机顶点和坑位顺序。热面朝左上，背光面压成铁蓝。
+func _asteroid_rock(size: int) -> ImageTexture:
+	var side := size + 10
+	var center := Vector2i(side / 2, side / 2)
+	var image := Image.create(side, side, false, Image.FORMAT_RGBA8)
+	var copper := Color(randf_range(0.55, 0.85), randf_range(0.35, 0.55), randf_range(0.15, 0.35))
+	var iron := Color("#232134").lerp(copper, 0.16)
+	var radius := size * 0.5
+	var count := randi_range(7, 12)
+	var vertices := PackedVector2Array()
+	for i in count:
+		var angle := float(i) / count * TAU
+		vertices.append(Vector2.from_angle(angle) * radius * randf_range(0.6, 1.0))
+	var light := Vector2(-0.65, -0.76)
+	for y in side:
+		for x in side:
+			var p := Vector2(Vector2i(x, y) - center)
+			# 每个角度区间只会穿过一条外边。用投影给窄边和断面分色。
+			var index := mini(count - 1, int(fposmod(p.angle(), TAU) * count / TAU))
+			var a := vertices[index]
+			var normal := (vertices[(index + 1) % count] - a).orthogonal().normalized()
+			var inset := normal.dot(a - p)
+			if inset < -1.0:
 				continue
-			var near_edge: bool = false
-			for v in vertices:
-				var d: float = sqrt((dx - v.x) * (dx - v.x) + (dy - v.y) * (dy - v.y))
-				if d < max_r * 0.25:
-					near_edge = true
-					break
-			if near_edge:
-				for v in vertices:
-					var d: float = sqrt((dx - v.x) * (dx - v.x) + (dy - v.y) * (dy - v.y))
-					if d < max_r * 0.25:
-						var ha: float = (1.0 - d / (max_r * 0.25)) * 0.6
-						var existing := img.get_pixel(x, y)
-						img.set_pixel(x, y, Color(min(existing.r + ha * 0.4, 1.0), min(existing.g + ha * 0.3, 1.0), min(existing.b + ha * 0.15, 1.0), existing.a))
-						break
-	## 陨石坑
-	for i in range(int(size * 0.25)):
-		var cx2: int = randi_range(max_r * 0.2, max_r * 1.4)
-		var cy2: int = randi_range(max_r * 0.2, max_r * 1.4)
-		var cr: int = randi_range(2, int(size * 0.1667))
-		for dy in range(-cr, cr + 1):
-			for dx in range(-cr, cr + 1):
-				var d2: float = sqrt(float(dx * dx + dy * dy))
-				if d2 < cr:
-					var px: int = cx2 + dx
-					var py: int = cy2 + dy
-					if px >= 0 and px < size + 10 and py >= 0 and py < size + 10:
-						var pt := Vector2(float(px - cx), float(py - cy))
-						if _point_in_polygon(pt, vertices):
-							var depth: float = 1.0 - d2 / float(cr)
-							img.set_pixel(px, py, Color(base_r * 0.3, base_g * 0.3, base_b * 0.3, depth * 0.85))
-	var tex := ImageTexture.create_from_image(img)
-	_asteroid_cache[size] = tex
-	sprite.texture = tex
-	sprite.z_index = 1
-	sprite.self_modulate = Color(1.3, 1.1, 0.9, 1.0)
+			var sun := normal.dot(light)
+			var shade := floorf(4.0 * (0.45 + p.dot(light) / size + 0.12 * sun)) * 0.25
+			var ink := iron.lerp(copper.lightened(0.3), clampf(shade, 0, 1))
+			if inset < 0.0:
+				ink = Color("#15152a")
+			elif inset < 1.4:
+				ink = Color("#ffdfa8") if sun > 0.24 else Color("#7794bb")
+			elif inset < radius * 0.23:
+				ink = copper.lerp(Color("#ffd590"), sun * 0.55) if sun > 0 else Color("#36334b")
+			image.set_pixel(x, y, ink)
+	for i in int(size * 0.25):
+		var at := Vector2i(randi_range(radius * 0.2, radius * 1.4), randi_range(radius * 0.2, radius * 1.4))
+		var pit := randi_range(2, int(size * 0.1667))
+		_carve_pit(image, at, pit, iron)
+	return ImageTexture.create_from_image(image)
 
-func _point_in_polygon(point: Vector2, vertices: Array[Vector2]) -> bool:
-	var inside: bool = false
-	var j: int = vertices.size() - 1
-	for i in range(vertices.size()):
-		if (vertices[i].y > point.y) != (vertices[j].y > point.y):
-			var intersect_x: float = (vertices[j].x - vertices[i].x) * (point.y - vertices[i].y) / (vertices[j].y - vertices[i].y) + vertices[i].x
-			if point.x < intersect_x:
-				inside = not inside
-		j = i
-	return inside
+func _carve_pit(image: Image, at: Vector2i, pit: int, iron: Color) -> void:
+	var bounds := Rect2i(Vector2i.ZERO, image.get_size())
+	for dy in range(-pit, pit + 1):
+		for dx in range(-pit, pit + 1):
+			var point := at + Vector2i(dx, dy)
+			if not bounds.has_point(point) or image.get_pixelv(point).a < 1.0:
+				continue
+			var distance := maxi(abs(dx), abs(dy)) + mini(abs(dx), abs(dy)) * 0.40
+			if distance >= pit:
+				continue
+			var rim := Color("#d19a72") if dx + dy > 0 else Color("#201e30")
+			image.set_pixelv(point, rim if distance >= pit - 1 else iron.darkened(0.18))
 
 func create_elite_sprite() -> ImageTexture:
 	var png := _load_png("enemies/elite/elite.png")

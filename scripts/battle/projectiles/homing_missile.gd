@@ -1,6 +1,7 @@
 extends Area2D
 
 enum MissileState { SEARCH, HOMING, DYING }
+const TRAIL_SAMPLES := 15
 
 var _speed: float = 400.0
 var _damage: float = 3.0
@@ -29,11 +30,12 @@ func setup(pos: Vector2, angle: float, damage: float, owner_id: int = -1) -> voi
 	owner_peer_id = owner_id
 	_state = MissileState.SEARCH
 	_search_traveled = 0.0
-
-var _trail_frame_skip: int = 0
+	_trail_points.clear()
 
 func _physics_process(delta: float) -> void:
 	_lifetime -= delta
+	if _trail_points.size() >= TRAIL_SAMPLES:
+		_trail_points.remove_at(0)
 	_trail_points.append(global_position)
 
 	match _state:
@@ -74,19 +76,31 @@ func _physics_process(delta: float) -> void:
 			queue_free()
 			return
 
-	_trail_frame_skip += 1
-	if _trail_frame_skip % 2 == 0:
-		queue_redraw()
+	queue_redraw()
 
 func _draw() -> void:
-	if _trail_points.size() > 1:
-		var pts: PackedVector2Array = []
-		var limit: int = max(_trail_points.size() - 15, 0)
-		for i in range(limit, _trail_points.size()):
-			pts.append(to_local(_trail_points[i]))
-		if pts.size() > 1:
-			draw_polyline(pts, Color(1.0, 0.5, 0.1, 0.7), 3.0)
-			draw_polyline(pts, Color(1.0, 0.8, 0.3, 0.4), 6.0)
+	# 只连经过的轨迹。转向时船头会稍微滞后，不能把尾流当作随船转动的直线。
+	var count := _trail_points.size()
+	if count < 2:
+		return
+	var pts := global_transform.affine_inverse() * _trail_points
+	pts.append(Vector2.ZERO)
+	var halo := PackedColorArray()
+	var colors := PackedColorArray()
+	for i in pts.size():
+		var t := float(i) / count
+		halo.append(Color(0.28, 1.0, 0.94, 0.20 * t))
+		colors.append(Color("#4479ff00").lerp(Color("#6fffd6ee"), t))
+		if i % 3 == 1 and i < count - 1:
+			var offset := (pts[i + 1] - pts[i]).orthogonal().normalized()
+			var chip := pts[i] + offset * (8.0 - 5.0 * t) * (-1 if i % 2 else 1)
+			draw_rect(Rect2(chip, Vector2(2, 2)), colors[i])
+	draw_polyline_colors(pts, halo, 6.0)
+	draw_polyline_colors(pts, colors, 2.0)
+	var length := 17.0 + 3.0 * sin(_lifetime * 59.0)
+	draw_colored_polygon(PackedVector2Array([Vector2(-2, 6), Vector2(2, 6),
+		Vector2(0, length)]), Color("#c3fff6"))
+
 
 func _find_target() -> void:
 	if is_instance_valid(_target):

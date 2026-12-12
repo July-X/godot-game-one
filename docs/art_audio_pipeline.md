@@ -1,6 +1,50 @@
 # 美术与音频管线
 
-本项目的美术与音频**以程序化生成为主**，外部资产只覆盖少数关键形象。
+机体和背景由项目脚本离线绘制，战斗中的光束和轨迹按实际位置生成。运行游戏不需要联网取图。
+
+## 舰队、火力与碎光
+
+放大图用来看铆钉和装甲切面，实战原倍率用来辨认机头、炮口、危险弹和护盾开口。按下面的顺序看一轮战斗。
+
+1. **识别机体**。雨燕每五级换一次翼形。首档双机共用轮廓，分别亮冰蓝和紫色尾焰。闪避残影取自最近 13 次物理更新中的真实位置和朝向，倒地或跳变时清空轨迹。精英露出机芯时，六片盾甲退场。母舰引擎跟随战斗阶段亮起。
+2. **读出招式**。主炮每次齐射从对应炮口闪光。W 的十六瓣光迹随散射弹张开，Q 的三道激光带有明亮尖端，电弧连接实际命中点。追踪弹拖出薄荷色曲线。激光反弹时清空长尾，降低亮度。母舰激光的金色光丝与火星都受现有危险边界约束。
+3. **核对遮挡**。普通命中保留接触点，短促火花后才有金属碎片。大型爆炸按 6 列、4 行共 24 帧播放。检查精英破盾、击毁和核心拾取时，经过亮部的敌弹仍有清晰实心。特效节点复用前要清空上一次的轨迹和计时。
+
+在仓库根目录复跑。第一条 Godot 命令检查 21 项状态，第二条在此基础上保存 6 帧和一段录像。测试把玩家置于第 21 级，固定敌机位置，调用实际齐射、散射、激光、闪避和精英受伤流程。录像适合对齐特效，实际通关节奏另用普通局验证。
+
+```bash
+out=$(mktemp -d)
+godot --headless --path . --fixed-fps 60 res://tests/fleet_art_probe.tscn
+godot --windowed --path . --resolution 1280x720 --fixed-fps 60 --audio-driver Dummy \
+  --write-movie "$out/combat.avi" res://tests/fleet_art_probe.tscn -- capture "$out"
+godot --windowed --path . --resolution 1280x720 --fixed-fps 60 --audio-driver Dummy \
+  res://tests/impact_scope_probe.tscn -- verify "$out"
+```
+
+最后一条命令逐像素比较 14 个接触点样本。带盾母舰在改图前已有独立的 16×6 青色划痕，旧测试误拿 11×11 通用火花作参照。现在主炮、激光和溅射都与改图前的 [母舰盾面样本](../deliverables/pixelfx/reference/boss-shield-4062ec0.png) 比对，并检查采样后护盾仍在。含保存检查共 44 项。
+
+## 日蚀航线
+
+首页插画由日蚀、行星夜面和独立的雨燕近景组成。标志逐字绘制在透明底上。日冕、云团和城市灯群离线生成，运行时只移动前景、星点和尾光。战场沿用两层星野，巡航和母舰交战各有一张低亮全景。前景敌弹使用中性灰阶贴图，避免红色底图把速度色重复染红。
+
+重新出图需要 Python 3、NumPy 和 Pillow。下面的生成流程全程离线，运行游戏只需导入成品贴图。以下命令在仓库根目录执行，会覆盖对应的 44 张图片。
+
+```bash
+python3 scripts/generate_assets/make_backdrops.py
+python3 scripts/generate_assets/make_launch_art.py
+python3 scripts/generate_assets/make_swift.py
+python3 scripts/generate_assets/make_rift_mothership.py
+python3 scripts/generate_assets/make_rounds.py
+python3 scripts/generate_assets/make_rupture.py
+python3 scripts/generate_assets/make_supplies.py
+python3 scripts/generate_assets/make_skill_icon.py eclipse
+godot --headless --path . --import
+godot --headless --fixed-fps 60 --path . res://tests/combat_visual_probe.tscn
+```
+
+首页保留 800×640 的上下余幅。雨燕和两道尾光各自绘制，僚机只在首页有足够宽度时入画。战场使用 800×450 的等比裁切全景。换景持续 0.92 秒，重复收到同一状态时继续当前进度。三枚技能图标在 32×32 网格上作画，再按最近邻放大四倍。
+
+先按[入口走查](entry_ui.md#复跑)检查焦点、僚机与窄屏。再按[战斗回放](#战斗界面远行与裂隙)检查光束穿过三选一时的轮廓，逐行比较背景开启与隐藏的同种子轨迹。Godot 4.6.2 本机复跑中，背景两组各通过 9 项，轨迹相同。16:9 的战斗回放通过 30 项，20:9 加模拟触摸和安全区后通过 53 项。
 
 ## 普通首只母舰的音画提示
 
@@ -149,7 +193,7 @@ godot --headless --fixed-fps 60 res://tests/combat_visual_probe.tscn
 
 配乐采用原创草案的 `cruise-softlead-loop.wav` 与 `boss-softlead-loop.wav`。两段都是 132 BPM（每分钟拍数）、八小节，柔起音的制作逻辑由 `compose.py` 与 `lead-ab.py` 保存。验收在相同输出电平下听巡航、激光报警、命中和玩家受伤，检查循环跨接、重试及离开场景时的播放实例数。
 
-太空底图由 `scripts/generate_assets/make_backdrops.py` 离线生成，源自本项目的 `SBH-Space-Background-AB.png` 与 `space.py`。巡航的冰蓝行星斜切右缘，裂隙的冷紫尘带环绕外侧。生产场景用两张 800×450 底图和两层平铺星野，各自按本机画布显示。每块星野合计 36 个星点。图像生成需 NumPy 和 Pillow，Godot 运行时读取 PNG。
+巡航时行星弧面斜切右缘，母舰入场时日冕围住暗盘。两层平铺星野合计每块 36 个星点，随本机画布铺开。底图生成与当前验收见[日蚀航线](#日蚀航线)。下方实拍和混音数据来自最初的远行与裂隙版本。
 
 两段 WAV 均为 44.1 kHz 双声道，641455 个采样帧（约 14.545 秒）。在 Godot 中整段循环，换段由同一个音乐播放器先淡出 160 毫秒、切流、再淡入 340 毫秒。激光预警与玩家受击沿用原有声部，并让音乐短暂降 6 dB。连续受击会延长衰减窗口。房主与加入端收到相同的阶段值，各自淡入淡出。重试回到巡航，从战斗退回标题时停播。
 
@@ -292,17 +336,20 @@ bash tests/run_probe.sh 18753 feedback
 | 敌人（3 种类型） | `create_enemy_sprite(type)` |
 | 精英 | `create_elite_sprite()` |
 | 子弹（带缓存） | `create_bullet_sprite(is_player, level)` |
-| 道具（5 种形状，带缓存） | `create_powerup_sprite(type)` |
+| 道具（6 种图案，带缓存） | `create_powerup_sprite(type)` |
 | 小行星纹理 | `apply_asteroid_texture(sprite, size)` |
 | 爆炸序列帧 | `create_explosion_frames()` |
 | 战斗背景 | `make_backdrops.py` 生成全幅图，`battle_backdrop.gd` 生成两层星野 |
 
-### 外部资产（仅此几处）
+### 离线生成的主要贴图
 
 | 资源 | 路径 | 说明 |
 |------|------|------|
 | Boss 贴图 | `assets/sprites/enemies/boss/boss_01.png`~`boss_05.png` | 项目脚本生成，沿用出场轮换与阶段换型 |
 | 玩家等级外形 | `assets/sprites/player/variants/lv01.png`~`lv05.png` | 每 5 级一档 |
+| 火力 | `assets/sprites/bullets/` | 四档主炮、炮口、追踪弹、挂舱和敌弹 |
+| 补给 | `assets/sprites/powerups/` | 回复、强化、加速、散射、炸弹和核心 |
+| 大型爆炸 | `assets/sprites/explosion/rupture.png` | 每帧 160×160 |
 | 技能图标 | `assets/sprites/ui/skill_{laser,skill,dash}.png` | HUD 技能槽，**规格见下节** |
 | 图标 | `assets/sprites/ui/icon.png` | 项目图标 |
 
@@ -310,9 +357,9 @@ bash tests/run_probe.sh 18753 feedback
 
 ### 第一档雨燕
 
-第一档雨燕用 `python3 scripts/generate_assets/make_swift.py` 离线生成。两架 48×48 机体采用同一透明轮廓，色阶与机腹标记分别绘制，短尾焰共用一张贴图。双炮口对应机身局部坐标 (±12, −24)，尾焰节点在 (0, 32)。关闭 `feedback_controller.gd` 的 `USE_SWIFT_HULL` 即可恢复首档旧外形。旧等级贴图和缺图时的程序化机体继续可用。
+第一档雨燕用 `python3 scripts/generate_assets/make_swift.py` 离线生成。两架 48×48 机体采用同一透明轮廓，色阶与机腹标记分别绘制，短尾焰共用一张贴图。双炮口对应机身局部坐标 (±12, −24)，尾焰节点在 (0, 32)。关闭 `feedback_controller.gd` 的 `USE_SWIFT_HULL` 时，首档也走等级贴图。缺图时沿用程序化机体。
 
-八个朝向都用游戏里的慢速敌弹做了对照。本机渲染时，品红色与原有红色弹体贴图相乘，弹芯实际偏红（取样 `#DC1118`）。P2 靠机腹的两个亮点与 P1 区分。以后调整慢弹贴图时，应把两架雨燕一起放回弹幕里复看。
+两架雨燕沿用相同的透明轮廓，P2 靠机腹的两个亮点与 P1 区分。旧红色贴图曾把品红慢弹染成近红。现在 `combat_visual_probe.gd` 从实弹中心取样，乘上精灵与父节点的调色值，核对弹芯仍为慢弹色（当前为 `#FF57CC`）。改图后还要把两架雨燕放回弹幕里复看。
 
 P1 精修以 `3d960c3` 为对照，只在既有剪影内调整像素。用连续亮边勾出机头与掠翼，座舱受光面和机腹暗面分开，两个喷口各有暗槽。机腹保留一条中线，最亮的一段落在真实碰撞圆的圆心。验收用同一段密集弹幕，以 1280×720 原倍率看 P1 机头、圆心和旁边的 P2 双标记。
 
@@ -347,13 +394,13 @@ P1 精修以 `3d960c3` 为对照，只在既有剪影内调整像素。用连续
 
 | 效果 | 实现 |
 |------|------|
-| 玩家护盾环 | `shield_ring.gd` `draw_arc()` |
+| 玩家护盾环 | `shield_ring.gd` 根据护盾余量绘制两段弧线 |
 | 普通命中 / 核心确认 | `hit_effect.gd` 在世界层级 −1 绘制 0.10 秒冰色火花或 0.30 秒金色断环。沿用 `Pool` 取用与释放，每次效果共用一个绘制节点。 |
 | 精英护盾光晕 | `shield_circle.gd` |
 | 母舰护盾细弧 | `boss.gd` 按房主盾相位绘制。冷青为打盾触点，暖白为打本体，破盾用原位短碎片。[验证](boss_shield_rhythm.md) |
 | 破盾碎裂 | `shield_shatter_burst.gd` |
-| 激光光束 | `laser_bolt.gd` `_draw()` 三层线叠加 |
-| 闪电链 | `lightning_line.gd` 锯齿线 |
+| 激光光束 | `laser_bolt.gd` 绘制尖端和分段光迹 |
+| 闪电链 | `lightning_line.gd` 在相邻命中点之间绘制电弧、分叉和触点 |
 | 终局激光 | `boss_ultimate_laser_visual.gd` 绘制蓄力和余烬，`boss_laser_beam.gdshader` 绘制圆端帽与两圈危险边界 |
 
 ## 音频

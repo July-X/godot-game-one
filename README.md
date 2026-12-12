@@ -2,6 +2,10 @@
 
 Godot 4.6 的 2D 俯视角 Roguelike 弹幕射击游戏，支持 2 人 Wi-Fi LAN / 鸿蒙近场联机合作。
 
+**日蚀航线** · 在首页选中「双人联机」，紫色僚机会追上雨燕。出击后，巡航时的行星灯火会在母舰入场时渐隐，留下日冕与断环。美术可在本地离线生成，详见[贴图与实机回放](./docs/art_audio_pipeline.md#日蚀航线)。
+
+**舰队与火力** · 雨燕有五档机翼，母舰有五款装甲。按 W 让十六发散射弹向外展开，按 Q 打出三束连锁激光，按 Shift 穿过弹幕，回看双喷口留下的轨迹。[战斗美术与录制方法](./docs/art_audio_pipeline.md#舰队火力与碎光)
+
 ## 参考文档
 
 - [Agent 指南](./agents.md)
@@ -108,8 +112,7 @@ godot-game-one/
 
 游戏直接使用仓库内的贴图和程序化音源。
 
-- **贴图**：`scripts/visuals/sprite_factory.gd` 生成玩家/敌人/精英/子弹/道具/爆炸序列帧/星空
-- **例外**：Boss（`boss_01`~`boss_05`）与玩家等级外形（`lv01`~`lv05`）使用仓库 AI 生成的 PNG
+- **贴图** · 标题、全景、舰队、弹体、补给、爆燃图集和技能图标在 `scripts/generate_assets/` 离线生成。`scripts/visuals/sprite_factory.gd` 负责战斗精灵的加载、缓存和缺图回退。普通敌机的预警与机体按实际攻击阶段绘制。
 - 普通命中和普通敌机击毁使用离线生成的 PixelFX 图集。冰蓝火花标记接触处，暖色碎片标记击毁中心。[实拍与素材归属](./docs/art_audio_pipeline.md#普通命中与普通敌机击毁的-pixelfx-对照)
 - **音效**：`scripts/audio/sfx_manager.gd` 程序化合成 8-bit 风格音效
 - **背景音乐**：巡航与 Boss 使用同一原创四音动机，保留两段各自的编排和循环。激光预警、玩家受击时音乐短暂衰减。[战斗界面、背景与音画复跑](./docs/art_audio_pipeline.md#战斗界面远行与裂隙)

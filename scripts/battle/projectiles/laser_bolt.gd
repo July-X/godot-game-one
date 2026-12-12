@@ -1,6 +1,8 @@
 extends Area2D
 
 const Palette = preload("res://scripts/visuals/palette.gd")
+const LANCE_Z := -1
+const TRAIL_SAMPLES := 11
 
 var _direction: Vector2 = Vector2.ZERO
 var _speed: float = 1200.0
@@ -30,21 +32,23 @@ func setup(pos: Vector2, angle: float, damage: float, owner_id: int = -1) -> voi
 	_damage = damage
 	_target = null
 	set_bounced(false)
+	z_index = LANCE_Z
+	_line_points.clear()
+	_line_points.append(pos)
+	queue_redraw()
 	owner_peer_id = owner_id
 
 func set_bounced(value: bool) -> void:
 	if value == _has_bounced:
 		return
 	_has_bounced = value
-	z_index = Palette.FRIENDLY_RICOCHET_Z if value else 0
+	z_index = Palette.FRIENDLY_RICOCHET_Z if value else LANCE_Z
 	_line_points.clear()
 	queue_redraw()
 
 
 func set_network_ghost(v: bool) -> void:
 	_is_network_ghost = v
-
-var _trail_frame_skip: int = 0
 
 func _physics_process(delta: float) -> void:
 	## 自动寻敌：在锥形范围内找最近敌人
@@ -61,7 +65,10 @@ func _physics_process(delta: float) -> void:
 	global_position += _direction * _speed * delta
 	_lifetime -= delta
 	if not _has_bounced:
+		if _line_points.size() >= TRAIL_SAMPLES:
+			_line_points.remove_at(0)
 		_line_points.append(global_position)
+		queue_redraw()
 
 	if _lifetime <= 0:
 		queue_free()
@@ -87,10 +94,6 @@ func _physics_process(delta: float) -> void:
 	if global_position.x < -margin or global_position.x > screen.x + margin \
 		or global_position.y < -margin or global_position.y > screen.y + margin:
 		queue_free()
-
-	_trail_frame_skip += 1
-	if _trail_frame_skip % 2 == 0:
-		queue_redraw()
 
 func _find_target_in_cone() -> void:
 	if _target != null and is_instance_valid(_target):
@@ -126,16 +129,37 @@ func _draw() -> void:
 		# _draw 坐标已经随弹体转向，尾迹从局部 -X 伸出。
 		draw_line(Vector2(-11.0, 0.0), Vector2.ZERO, Palette.FRIENDLY_RICOCHET, 2.0, true)
 		return
-	if _line_points.size() > 1:
-		var pts: PackedVector2Array = []
-		for p in _line_points:
-			pts.append(to_local(p))
-		draw_polyline(pts, Color(0.5, 0.2, 1.0, 0.5), 3.0)
-		draw_polyline(pts, Color(0.8, 0.5, 1.0, 0.35), 5.0)
-	var tail := Vector2.RIGHT.rotated(-rotation) * 32
-	draw_line(tail, Vector2.ZERO, Color(0.3, 0.3, 1.0, 0.95), 3.0)
-	draw_line(tail, Vector2.ZERO, Color(0.6, 0.9, 1.0, 0.7), 7.0)
-	draw_line(tail, Vector2.ZERO, Color(0.3, 0.8, 1.0, 0.35), 12.0)
+	# 弹头始终在局部 +X。光痕按真实位置衰减，不提前照亮还没经过的路段。
+	if _line_points.size() >= 2:
+		_draw_wake(global_transform.affine_inverse() * _line_points)
+	var wings := PackedVector2Array([Vector2(8, 0), Vector2(-5, -6), Vector2(-22, -8),
+		Vector2(-16, 0), Vector2(-22, 8), Vector2(-5, 6)])
+	draw_colored_polygon(wings, Color("#734dffbf"))
+	for side in [-1, 1]:
+		var edge := PackedVector2Array([Vector2(-26, 8 * side), Vector2(-6, 4 * side), Vector2(7, 0)])
+		draw_polyline(edge, Color("#5fe9ff"), 2.0)
+		draw_line(Vector2(-13, 6 * side), Vector2(-18, 9 * side), Color("#82cfff"), 1.0)
+	draw_colored_polygon(PackedVector2Array([Vector2(8, 0), Vector2(-7, -3),
+		Vector2(-27, 0), Vector2(-7, 3)]), Color("#f5ffff"))
+
+
+func _draw_wake(points: PackedVector2Array) -> void:
+	var halo := PackedColorArray()
+	var plasma := PackedColorArray()
+	var core := PackedColorArray()
+	for i in points.size():
+		var t := float(i) / (points.size() - 1)
+		halo.append(Color(0.45, 0.26, 1.0, 0.2 * t))
+		plasma.append(Color("#7d41ff00").lerp(Color("#524cfff5"), t))
+		core.append(Color("#be79ff00").lerp(Color("#d7fdff"), t))
+		if i > 0 and i % 2 == 0:
+			var tangent := (points[i] - points[i - 1]).normalized()
+			var normal := tangent.orthogonal() * (12.0 - 5.0 * t)
+			var offset := points[i] + normal * (-1 if i % 4 else 1)
+			draw_line(offset, offset - tangent * 10.0, core[i], 1.5)
+	draw_polyline_colors(points, halo, 12.0)
+	draw_polyline_colors(points, plasma, 6.0)
+	draw_polyline_colors(points, core, 2.4)
 
 func _on_body_entered(body: Node2D) -> void:
 	if not GameState.game_running:

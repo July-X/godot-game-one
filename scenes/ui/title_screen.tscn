@@ -6,30 +6,6 @@
 [ext_resource type="Theme" path="res://scenes/ui/entry_theme.tres" id="4"]
 [ext_resource type="Script" path="res://scripts/ui/entry_card.gd" id="5"]
 
-[sub_resource type="Shader" id="LogoContrast"]
-code = "shader_type canvas_item;
-void fragment() {
-	// The existing 512 px artwork cuts through the last word.
-	// Extend its canvas and reuse the full pixel L already in BULLET.
-	float x = UV.x * 576.0;
-	float source_x = x;
-	if (x >= 512.0) {
-		source_x = 18.0;
-		if (UV.y >= 0.52 && UV.y < 0.87) {
-			if (x < 518.0) {
-				source_x = x - 276.0;
-			} else if (x >= 524.0 && x < 566.0) {
-				source_x = x - 324.0;
-			}
-		}
-	}
-	vec4 ink = texture(TEXTURE, vec2(source_x / 512.0, UV.y));
-	COLOR = vec4(min(ink.rgb * 2.7, vec3(1.0)), ink.a);
-}"
-
-[sub_resource type="ShaderMaterial" id="LogoMaterial"]
-shader = SubResource("LogoContrast")
-
 [node name="TitleScreen" type="CanvasLayer"]
 script = ExtResource("2")
 
@@ -45,18 +21,17 @@ layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
 texture_filter = 1
-material = SubResource("LogoMaterial")
 texture = ExtResource("1")
 expand_mode = 1
-stretch_mode = 0
+stretch_mode = 5
 
 [node name="Name" type="Label" parent="Hero"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.6, 0.78, 0.88, 1)
+theme_override_colors/font_color = Color(0.99, 0.82, 0.56, 1)
 theme_override_font_sizes/font_size = 17
 horizontal_alignment = 1
-text = "太空战机"
+text = "太   空   战   机"
 
 [node name="Menu" type="VBoxContainer" parent="."]
 theme = ExtResource("4")
@@ -68,18 +43,21 @@ theme_type_variation = &"LaunchCard"
 text = "单人出击"
 script = ExtResource("5")
 detail = "进入标准弹幕战斗"
+emblem = 1
 
 [node name="BtnMultiplayer" type="Button" parent="Menu"]
 layout_mode = 2
 text = "双人联机"
 script = ExtResource("5")
 detail = "创建房间，或加入附近搭档"
+emblem = 2
 
 [node name="BtnTrials" type="Button" parent="Menu"]
 layout_mode = 2
 text = "试飞任务"
 script = ExtResource("5")
 detail = "选择短程练习与裂隙航道"
+emblem = 3
 
 [node name="TrialHub" type="VBoxContainer" parent="."]
 visible = false

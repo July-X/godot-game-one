@@ -6,6 +6,7 @@ const LASER := preload("res://scenes/entities/laser_bolt.tscn")
 const MISSILE := preload("res://scenes/entities/homing_missile.tscn")
 const HIT := "res://scenes/effects/hit_effect.tscn"
 const REFS := "res://deliverables/pixelfx/reference/"
+const BOSS_CONTACT := "boss-shield-4062ec0"
 const POINT := Vector2(640, 360)
 var main
 var canvas := SubViewport.new()
@@ -72,10 +73,12 @@ func _run() -> void:
 	await _weapon(BULLET, elite, "shield", "shield-0939598")
 	await _weapon(LASER, elite, "laser_shield", "legacy-0939598")
 	elite.apply_network_shield(0, elite.get_network_max_shield())
+	# 带盾母舰有独立的青色双划痕。用改造前的图形基准逐像素比对。
+	var references := {mob: "ordinary-3681e25", elite: "legacy-0939598", boss: BOSS_CONTACT}
 	for row in [[BULLET, mob, "bullet_mob"], [LASER, mob, "laser_mob"], [MISSILE, mob, "missile_mob"],
 			[BULLET, elite, "bullet_elite"], [LASER, boss, "laser_boss"], [MISSILE, elite, "missile_elite"],
 			[BULLET, boss, "bullet_boss"]]:
-		await _weapon(row[0], row[1], row[2], "ordinary-3681e25" if row[1] == mob else "legacy-0939598")
+		await _weapon(row[0], row[1], row[2], references[row[1]])
 	var splash = BULLET.instantiate()
 	main.add_child(splash)
 	splash.position = POINT
@@ -83,8 +86,8 @@ func _run() -> void:
 	splash.set_physics_process(false)
 	for target in [mob, boss]:
 		splash._splash_damage([target])
-		await _sample("splash_mob" if target == mob else "splash_boss",
-				"ordinary-3681e25" if target == mob else "legacy-0939598")
+		await _sample("splash_mob" if target == mob else "splash_boss", references[target])
+	_check("all_boss_samples_used_raised_shield", boss.has_impact_shield())
 	print("[scope] SUMMARY pass=%d failed=%d" % [passed, failed])
 	get_tree().quit(1 if failed else 0)
 

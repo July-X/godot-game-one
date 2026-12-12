@@ -134,12 +134,17 @@ func set_bounced(value: bool) -> void:
 
 func _apply_bullet_appearance() -> void:
 	z_index = Palette.FRIENDLY_RICOCHET_Z if _is_player_bullet and _has_bounced else 0
+	# 玩家直射与散射只把图像降一层，在交叉处让敌弹保持完整轮廓。
+	_sprite.z_index = -1 if _is_player_bullet and not _has_bounced else 0
+	_sprite.offset = Vector2.ZERO
 	if _is_player_bullet and _has_bounced:
 		_sprite.texture = SpriteFactory.create_ricochet_sprite()
 		_sprite.scale = Vector2.ONE
 		_sprite.modulate = Palette.FRIENDLY_RICOCHET
 	elif _is_player_bullet:
-		_sprite.texture = SpriteFactory.create_bullet_sprite(true, _level)
+		# 最高外形沿用第四档，射速和伤害仍使用原始等级。光尾只向弹芯后方延伸。
+		_sprite.texture = SpriteFactory.create_bullet_sprite(true, mini(_level, 4))
+		_sprite.offset.y = maxf(0.0, (_sprite.texture.get_height() - 32.0) * 0.5)
 		var scale_val: float = (0.6 + min(_damage * 0.08, 0.6)) * 0.55
 		_sprite.scale = Vector2(scale_val, scale_val)
 		_sprite.modulate = Palette.PLAYER_BULLET

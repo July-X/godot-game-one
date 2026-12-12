@@ -12,6 +12,7 @@ extends Node
 const USE_SWIFT_HULL := true
 const SWIFT_EXHAUST := "res://assets/sprites/player/swift_exhaust.png"
 const DOWNED_HULL := preload("res://scripts/player/downed_hull.gdshader")
+var _wake := preload("res://scripts/visuals/flight_wake.gd").new()
 var _using_swift := false
 var _downed_tween: Tween
 
@@ -22,6 +23,11 @@ var _reward_body_cue: Node2D
 var _reward_speed_before := -1.0
 var _reward_exhaust_boost := 0.0
 var _reward_exhaust_tween: Tween
+
+
+func _ready() -> void:
+	_wake.name = "FlightWake"
+	_player.add_child(_wake)
 
 
 func update(delta: float) -> void:
@@ -175,10 +181,11 @@ func update_appearance() -> void:
 	if _engine_glow:
 		_engine_glow.visible = not _player.is_downed
 		_engine_glow.position.y = 32.0
-		_base_breath_alpha = 0.6 + shoot_level * 0.2
+		_base_breath_alpha = minf(0.76 + shoot_level * 0.05, 1.0)
 		_engine_glow.modulate = Color(1.0, 0.6, 0.2, _base_breath_alpha)
 		_engine_glow.texture = _original_exhaust
-		if _using_swift and ResourceLoader.exists(SWIFT_EXHAUST):
+		# 五档机体共用两个喷口，原有引擎光作为缺图回退。
+		if ResourceLoader.exists(SWIFT_EXHAUST):
 			_engine_glow.texture = load(SWIFT_EXHAUST)
 			_engine_glow.modulate = Color("#c8b7fa") if _player.peer_id != 1 else Color("#9ef2ff")
 		## 尾焰纵向随射速等级变长：给"变强了"一个持续可见的视觉反馈，
@@ -201,8 +208,8 @@ func _apply_peer_tint() -> void:
 		## 房主：偏青蓝
 		_sprite.modulate = Color(0.75, 0.95, 1.25, 1.0)
 	else:
-		## 加入者：偏橙红
-		_sprite.modulate = Color(1.25, 0.85, 0.65, 1.0)
+		## 加入者沿用首档的紫晶色。
+		_sprite.modulate = Color(1.13, 0.77, 1.22, 1.0)
 
 
 func _get_visual_tier() -> int:
@@ -274,31 +281,8 @@ func spawn_explosion() -> void:
 	SFX.play_explosion()
 
 
-## 闪避残影：冲刺时留一串半透明拷贝，让"我刚才冲过去了"看得见
-const DASH_AFTERIMAGE_COUNT: int = 5
-var _dash_afterimages: Array[Sprite2D] = []
-
-
 func trigger_dash() -> void:
-	if _sprite == null:
-		return
-	_dash_afterimages.clear()
-	var dir: Vector2 = _player.velocity.normalized()
-	if dir.length() < 0.01:
-		dir = Vector2.UP
-	for i in range(DASH_AFTERIMAGE_COUNT):
-		var ghost := Sprite2D.new()
-		ghost.texture = _sprite.texture
-		ghost.scale = _sprite.scale
-		ghost.rotation = _sprite.rotation
-		ghost.global_position = _sprite.global_position - dir * float(i) * 16.0
-		ghost.modulate = Color(0.5, 0.85, 1.0, 0.55 - float(i) * 0.1)
-		ghost.z_index = _sprite.z_index - 1
-		get_tree().current_scene.add_child(ghost)
-		_dash_afterimages.append(ghost)
-		var tw := ghost.create_tween()
-		tw.tween_property(ghost, "modulate:a", 0.0, 0.26)
-		tw.tween_callback(ghost.queue_free)
+	_wake.ignite()
 
 
 func play_level_up_effect() -> void:

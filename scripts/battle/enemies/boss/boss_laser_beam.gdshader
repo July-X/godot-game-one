@@ -61,6 +61,23 @@ void fragment() {
 	vec3 gold = mix(vec3(1.0, 0.47, 0.13), vec3(1.0, 0.93, 0.60), hot);
 	vec4 color = mix(fringe, vec4(gold, 0.87 + 0.08 * hot), core);
 
+	// Interlaced plasma threads and discrete packets run down the barrel.
+	// Everything is evaluated in beam space, clipped by the damage capsule above.
+	float longitudinal = pixel.x - time * 286.0;
+	float helix = sin(longitudinal * 0.041 + flow * 1.7) * core_radius * 0.64;
+	float ribbon = 1.0 - smoothstep(0.6, 3.8, abs(pixel.y - helix));
+	float ribbon_b = 1.0 - smoothstep(0.6, 2.8, abs(pixel.y + helix));
+	float flare = max(0.0, 1.0 - abs(fract(longitudinal * 0.0065) - 0.5) * 5.0);
+	float highlight = max(ribbon * 0.85, ribbon_b * 0.55) + flare * 0.45 + spine * 0.24;
+	color.rgb = mix(color.rgb, vec3(1.0, 0.99, 0.87), core * clamp(highlight, 0.0, 1.0));
+
+	// Short bright cinders shear away from the core. The outer edge stays translucent.
+	vec2 grid = vec2(pixel.x - time * 390.0 - shear, pixel.y) / vec2(51.0, 4.0);
+	float particle = step(0.78, cell_hash(floor(grid))) * (1.0 - smoothstep(0.06, 0.40, fract(grid.x)));
+	float ash = particle * smoothstep(0.03, 0.24, outer) * (1.0 - smoothstep(0.56, 0.92, outer));
+	color.rgb = mix(color.rgb, vec3(1.0, 0.64, 0.22), ash * 0.85);
+	color.a += ash * 0.21 * (1.0 - color.a);
+
 	// The fade still travels from muzzle to tip. Leave a textured low-light fill
 	// within the same damage bands; don't bring back rigid capsule outlines.
 	if (wind_down > 0.0) {

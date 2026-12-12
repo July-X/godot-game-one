@@ -1,23 +1,65 @@
 extends Button
 
+enum Emblem { NONE, SOLO, DUO, ORBIT }
+
 @export var detail := ""
+@export var emblem := Emblem.NONE
+var _note := Label.new()
 
 func _ready() -> void:
-	if theme_type_variation.is_empty():
+	if emblem != Emblem.NONE:
+		theme_type_variation = &"FlightCard"
+		focus_entered.connect(_sync_ink)
+		focus_exited.connect(_sync_ink)
+	elif theme_type_variation.is_empty():
 		theme_type_variation = &"EntryCard"
 	alignment = HORIZONTAL_ALIGNMENT_LEFT
 	text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	clip_text = true
 	custom_minimum_size.y = maxf(custom_minimum_size.y, 72.0)
-	var note := Label.new()
-	note.text = detail
-	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	note.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	note.add_theme_font_size_override("font_size", 14)
-	note.add_theme_color_override("font_color", Color("#a2b9cf"))
-	add_child(note)
-	note.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	note.offset_left = 18
-	note.offset_right = -16
-	note.offset_top = -32
-	note.offset_bottom = -9
+	_note.text = detail
+	_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_note.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_note.add_theme_font_size_override("font_size", 14)
+	add_child(_note)
+	_note.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_note.offset_left = 78 if emblem != Emblem.NONE else 18
+	_note.offset_right = -46 if emblem != Emblem.NONE else -16
+	_note.offset_top = -32
+	_note.offset_bottom = -9
+	_sync_ink()
+
+func _sync_ink() -> void:
+	var lit := has_focus() and emblem != Emblem.NONE
+	if emblem != Emblem.NONE:
+		add_theme_color_override("font_hover_color", Color("#10182b") if lit else Color("#f5faff"))
+	_note.add_theme_color_override("font_color", Color("#453425") if lit else Color("#b1c6dd"))
+	queue_redraw()
+
+func _draw() -> void:
+	if emblem == Emblem.NONE:
+		return
+	var ink := Color("#1b2133") if has_focus() else Color("#a5d9ee")
+	var at := Vector2(36, size.y * 0.5)
+	match emblem:
+		Emblem.SOLO:
+			_wing(at, 1.0, ink)
+		Emblem.DUO:
+			_wing(at + Vector2(-9, 5), 0.61, ink)
+			_wing(at + Vector2(8, -6), 0.65, ink)
+		Emblem.ORBIT:
+			draw_arc(at, 13, -0.8, TAU - 1.15, 32, ink, 2, true)
+			draw_circle(at, 4, ink)
+			draw_line(at + Vector2(-17, 10), at + Vector2(17, -10), ink, 2, true)
+			draw_circle(at + Vector2(10, -9), 3, ink)
+	draw_line(Vector2(64, 15), Vector2(64, size.y - 15), Color(ink, 0.3), 1)
+	var arrow := Vector2(size.x - 26, at.y)
+	draw_polyline([arrow - Vector2(5, 7), arrow + Vector2(2, 0), arrow + Vector2(-5, 7)], ink, 2, true)
+
+func _wing(at: Vector2, factor: float, ink: Color) -> void:
+	var wing := PackedVector2Array()
+	for point: Vector2 in [Vector2(0, -17), Vector2(4, -3), Vector2(15, 10), Vector2(4, 6),
+			Vector2(0, 12), Vector2(-4, 6), Vector2(-15, 10), Vector2(-4, -3)]:
+		wing.append(at + point * factor)
+	draw_colored_polygon(wing, ink)
+	draw_line(at + Vector2(-3, 15)*factor, at + Vector2(3, 15)*factor, ink, 2)

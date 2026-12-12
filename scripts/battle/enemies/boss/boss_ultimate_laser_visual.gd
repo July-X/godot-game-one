@@ -89,6 +89,24 @@ func _draw_charge() -> void:
 			draw_dashed_line(edge + _charge_direction * 58.0, edge + _charge_direction * 210.0,
 				Color(AMBER, 0.46), 2.0, 13.0)
 	var time := floorf(_age * 30.0) / 30.0
+	# 对转的两圈弧片在收能末尾靠近。只在真实锁向后点亮两列导引刻度。
+	var aperture := lerpf(110.0, 53.0, level * level)
+	for i in 6:
+		var start := time * 0.65 + i * TAU / 6.0
+		var opposite := i * TAU / 6.0 - time * 0.9
+		var inner := aperture - 12.0
+		draw_arc(Vector2.ZERO, aperture, start, start + 0.54, 12, Color(EMBER, 0.16 + 0.48 * level), 2.0)
+		draw_arc(Vector2.ZERO, inner, opposite, opposite + 0.29, 7, Color(AMBER, 0.15 + 0.72 * level), 2.0)
+		var arm := Vector2.from_angle(start)
+		draw_line(arm * aperture, arm * (aperture + 7.0), Color(AMBER, level * 0.86), 2.0)
+	if not _charge_direction.is_zero_approx():
+		var normal := _charge_direction.orthogonal()
+		var gate := Boss.BOSS_ULTIMATE_LASER_WIDTH * 0.5
+		for sign_y: float in [-1.0, 1.0]:
+			for i in 3:
+				var point := _charge_direction * (84.0 + i * 16.0) + normal * gate * sign_y
+				draw_line(point, point - normal * sign_y * (10.0 - i * 2.0) - _charge_direction * 6.0,
+					Color(AMBER, 0.86 - i * 0.21), 2.0)
 	for i in 28:
 		var amount := fposmod(time * (1.25 + (i % 5) * 0.17) + i * 0.618, 1.0)
 		var axis := Vector2.from_angle(i * 2.4 + amount * 0.32)

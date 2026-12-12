@@ -105,7 +105,7 @@ func _ready() -> void:
 	_update_platform_hints()
 	_draft_time_bar.max_value = UpgradeDraft.DRAFT_TIMEOUT_SECONDS
 	_draft_time_bar.add_theme_stylebox_override("background", _surface(Color("#243244")))
-	_draft_time_bar.add_theme_stylebox_override("fill", _surface(Color("#79afc6")))
+	_draft_time_bar.add_theme_stylebox_override("fill", _surface(Color("#ffc45e")))
 	_setup_skill_bar()
 	_layout_battle_hud()
 	get_viewport().size_changed.connect(_layout_battle_hud)
@@ -193,7 +193,7 @@ func _populate_draft(cards: Array) -> void:
 		card_name.name = "CardName"
 		var description := _label(18, Vector2.ZERO, Vector2.ZERO)
 		description.name = "Description"
-		description.add_theme_color_override("font_color", Color("#b0c4d6"))
+		description.add_theme_color_override("font_color", Color("#d1e0ed"))
 		var button := Button.new()
 		button.focus_mode = Control.FOCUS_NONE
 		button.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -300,19 +300,19 @@ func _setup_skill_bar() -> void:
 			"name": "激光",
 			"action": "laser", "key": KEY_Q,
 			"touch_offset": Vector2(142, 228),
-			"bar_color": Color(0.25, 0.12, 0.85),
+			"bar_color": Color("#9999ff"),
 		},
 		{
 			"name": "散射",
 			"action": "skill", "key": KEY_W,
 			"touch_offset": Vector2(224, 145),
-			"bar_color": Color(0.15, 0.72, 0.28),
+			"bar_color": Color("#ffb85a"),
 		},
 		{
 			"name": "闪避",
 			"action": "dash", "key": KEY_SHIFT,
 			"touch_offset": Vector2(105, 110),
-			"bar_color": Color(0.15, 0.62, 0.78),
+			"bar_color": Color("#55cfe6"),
 		},
 	]
 
@@ -324,7 +324,7 @@ func _create_skill_slot(data: Dictionary) -> void:
 	var btn := SkillButton.new()
 	btn.mouse_filter = Control.MOUSE_FILTER_PASS
 	btn.focus_mode = Control.FOCUS_NONE
-	btn.accent = (data.bar_color as Color).lightened(0.60)
+	btn.accent = (data.bar_color as Color).lightened(0.25)
 	_style_desktop_skill_button(btn)
 	btn.pressed.connect(_on_skill_slot_pressed.bind(data))
 	btn.gui_input.connect(_on_skill_slot_touch.bind(btn, data))
@@ -363,7 +363,7 @@ func _create_skill_slot(data: Dictionary) -> void:
 	})
 
 func _style_desktop_skill_button(btn: Button) -> void:
-	btn.add_theme_stylebox_override("normal", _surface(Color("#112034d4"), Color("#43677e")))
+	btn.add_theme_stylebox_override("normal", _surface(Color("#09162bed"), Color("#425878")))
 	btn.add_theme_stylebox_override("hover", _surface(Color("#20374bdc"), Palette.CARD_STYLE))
 	btn.add_theme_stylebox_override("pressed", _surface(Color("#2a455de8"), Palette.CARD_STYLE))
 
@@ -380,10 +380,10 @@ func _layout_in_safe_area(safe: Rect2) -> void:
 	var other_x := right if local_left else left
 	_local_pilot.position = Vector2(local_x, top)
 	_wingman.position = Vector2(other_x, top)
-	_graze_label.position = Vector2(local_x, top + 63)
-	_evolution_label.position = Vector2(local_x, top + 81)
+	_graze_label.position = Vector2(local_x, top + 70)
+	_evolution_label.position = Vector2(local_x, top + 87)
 	_evolution_label.size = Vector2(SIDE_WIDTH, 34)
-	_powerup_display.position = Vector2(local_x, top + 119)
+	_powerup_display.position = Vector2(local_x, top + 125)
 	_layout_score_rows()
 	_controls_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_controls_label.position = Vector2(left, safe.end.y - 32)
@@ -449,12 +449,16 @@ func _layout_draft_cards() -> void:
 	for i in columns:
 		var button := _draft_card_buttons[i]
 		button.custom_minimum_size = Vector2(width, height)
-		button.add_theme_stylebox_override("normal", _surface(Color("#132238d9" if compact else "#1322387a"), Color("#426480")))
-		button.add_theme_stylebox_override("hover", _surface(Color("#233b52e8" if compact else "#233b5290"), Palette.CARD_STYLE))
-		button.add_theme_stylebox_override("pressed", _surface(Color("#2c455de8" if compact else "#2c455d9c"), Palette.CARD_STYLE))
 		var icon := button.get_node("Icon") as Control
 		var title := button.get_node("CardName") as Label
 		var desc := button.get_node("Description") as Label
+		# 识别色只占上沿，保留穿过卡面的弹道。
+		var tint := title.get_theme_color("font_color")
+		var face := _surface(Color("#0b182ed9" if compact else "#07122580"), Color(tint, 0.68))
+		face.border_width_top = 2
+		button.add_theme_stylebox_override("normal", face)
+		button.add_theme_stylebox_override("hover", _surface(Color("#203651e8" if compact else "#20365190"), Color("#ffcc75")))
+		button.add_theme_stylebox_override("pressed", _surface(Color("#2c455de8" if compact else "#2c455d9c"), tint))
 		for label in [title, desc]:
 			label.add_theme_color_override("font_outline_color", Color("#0b1324"))
 			label.add_theme_constant_override("outline_size", 0 if compact else 4)
@@ -636,8 +640,8 @@ func _on_game_over(final_score: int, final_level: int) -> void:
 		_alert_label.hide()
 	_draft_panel.hide()
 	_update_platform_hints()
-	_final_score_label.text = "得分: %d" % final_score
-	_final_level_label.text = "等级: %d" % final_level
+	_final_score_label.text = "得分  %d" % final_score
+	_final_level_label.text = "等级  %d" % final_level
 	Leaderboard.add_entry(final_score, final_level, GameState.get_all_player_scores())
 	_refresh_leaderboard()
 
@@ -761,9 +765,9 @@ func _update_powerup_display() -> void:
 		child.queue_free()
 
 	var labels := {
-		"spread": {"name": "扩散", "color": Color(0.3, 1.0, 0.4), "bar": Color(0.2, 0.8, 0.3)},
-		"speed": {"name": "射速", "color": Color(0.4, 0.7, 1.0), "bar": Color(0.3, 0.6, 1.0)},
-		"power": {"name": "威力", "color": Color(1.0, 0.4, 0.3), "bar": Color(0.9, 0.3, 0.2)},
+		"spread": {"name": "扩散", "color": Color("#94e6c5"), "bar": Color("#349c86")},
+		"speed": {"name": "射速", "color": Color("#98d3ff"), "bar": Color("#438fc4")},
+		"power": {"name": "威力", "color": Color("#ffce81"), "bar": Color("#d99142")},
 	}
 	var ordered_types: Array[String] = ["spread", "speed", "power"]
 	for type in ordered_types:
@@ -873,7 +877,7 @@ func _add_powerup_bar(name: String, name_color: Color, bar_color: Color, fill_w:
 	var bg := ColorRect.new()
 	bg.custom_minimum_size = Vector2(POWERUP_BAR_WIDTH, POWERUP_BAR_HEIGHT)
 	bg.size = Vector2(POWERUP_BAR_WIDTH, POWERUP_BAR_HEIGHT)
-	bg.color = Color(0.08, 0.08, 0.15, 0.7)
+	bg.color = Color("#182741d6")
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(bg)
 
@@ -890,6 +894,8 @@ func _add_powerup_bar(name: String, name_color: Color, bar_color: Color, fill_w:
 	val_lbl.text = value_text
 	val_lbl.add_theme_color_override("font_color", Color(1, 1, 1, 0.95))
 	val_lbl.add_theme_font_size_override("font_size", 10)
+	val_lbl.add_theme_color_override("font_outline_color", Color("#0b1428"))
+	val_lbl.add_theme_constant_override("outline_size", 2)
 	val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	val_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	val_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1017,7 +1023,7 @@ func _refresh_leaderboard() -> void:
 	for entry in entries:
 		var history := Label.new()
 		history.add_theme_font_size_override("font_size", 10)
-		history.add_theme_color_override("font_color", Color(0.52, 0.66, 0.9, 0.72))
+		history.add_theme_color_override("font_color", Color("#a8bfd8"))
 		history.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		history.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		var players_text := _format_leaderboard_players(entry)
@@ -1243,8 +1249,9 @@ func _surface(color: Color, border := Color.TRANSPARENT) -> StyleBoxFlat:
 	surface.border_color = border
 	if border.a > 0.0:
 		surface.set_border_width_all(1)
-		surface.corner_radius_top_right = 6
-		surface.corner_radius_bottom_left = 6
+		surface.corner_radius_top_right = 9
+		surface.corner_radius_bottom_left = 9
+		surface.corner_detail = 1
 	return surface
 
 func _label(font_size: int, at: Vector2, extent: Vector2, alignment := HORIZONTAL_ALIGNMENT_LEFT) -> Label:

@@ -5,8 +5,17 @@ const RING_RADIUS := 72.0
 const LOCK_SETTLE_SECONDS := 0.18
 
 static func draw_shield_ring(canvas: CanvasItem) -> void:
+	canvas.draw_circle(Vector2.ZERO, RING_RADIUS - 2.0, Color("#509eb926"), false, 9.0)
 	canvas.draw_circle(Vector2.ZERO, RING_RADIUS, Color("#355672a0"), false, 4.0, true)
 	canvas.draw_circle(Vector2.ZERO, RING_RADIUS, Color("#9dd2e3be"), false, 1.6, true)
+	# 四片加强甲对应回盾的四段弧，断盾时一同消失。
+	for side in 4:
+		var angle := PI * 0.25 + side * PI * 0.5
+		canvas.draw_arc(Vector2.ZERO, RING_RADIUS - 4, angle - 0.24, angle + 0.24, 12,
+			Color("#88b5d580"), 2.0, true)
+		for end: float in [-0.24, 0.24]:
+			var axis := Vector2.from_angle(angle + end)
+			canvas.draw_line(axis * (RING_RADIUS - 5), axis * RING_RADIUS, Color("#c1f6ffce"), 2.0)
 
 static func draw_exposed_core(canvas: CanvasItem) -> void:
 	# 低亮机芯是本体上的固定形状，着色与真实命中闪光相互独立。
@@ -20,7 +29,11 @@ static func draw_exposed_core(canvas: CanvasItem) -> void:
 		Vector2(0, 12), Vector2(-5, 7), Vector2(-6, -8),
 	])
 	canvas.draw_colored_polygon(core, Color("#ab6746"))
+	canvas.draw_colored_polygon(PackedVector2Array([Vector2(0, -16), Vector2(6, -8),
+		Vector2(0, 12)]), Color("#fdb459"))
+	canvas.draw_circle(Vector2.ZERO, 12.0, Color("#ff813354"))
 	canvas.draw_rect(Rect2(-2, -8, 4, 12), Color("#ecb481"))
+	canvas.draw_rect(Rect2(-1, -6, 2, 8), Color("#ffe786"))
 	for side in [-1.0, 1.0]:
 		var edge := Vector2(side * 13.0, 2.0)
 		canvas.draw_line(edge - Vector2(0, 6), edge + Vector2(0, 6), Color("#ce886085"), 2.0)

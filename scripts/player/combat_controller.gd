@@ -1,5 +1,8 @@
 extends Node
 const Palette = preload("res://scripts/visuals/palette.gd")
+const ScatterBloom = preload("res://scripts/visuals/scatter_bloom.gd")
+const PORT_FLARE := preload("res://assets/sprites/bullets/muzzle.png")
+const SEEKER_POD := preload("res://assets/sprites/bullets/seeker_pod.png")
 ## 战斗控制器
 ##
 ## 负责：普攻、技能（散射/激光）、追踪导弹、自动拾取。
@@ -10,6 +13,8 @@ const Palette = preload("res://scripts/visuals/palette.gd")
 
 var _shoot_timer: float = 0.0
 var _muzzle_tween: Tween
+var _ports := PackedVector3Array()
+var _port_flashes: Node2D
 var _missile_timer: float = 0.0
 
 var _bullet_scene = preload("res://scenes/entities/bullet.tscn")
@@ -48,6 +53,16 @@ func update(delta: float) -> void:
 func _ready() -> void:
 	GameState.skill_used.connect(_on_skill_used)
 	GameState.laser_used.connect(_on_laser_used)
+	# 让所有炮口共用原来的闪光时钟和一个画布，保留原贴图用于首领奖励提示。
+	var muzzle := _player.get_node_or_null("MuzzleFlash") as Sprite2D
+	if not muzzle:
+		return
+	muzzle.self_modulate.a = 0.0
+	_port_flashes = Node2D.new()
+	muzzle.add_child(_port_flashes)
+	_port_flashes.z_index = -1
+	_port_flashes.position = -muzzle.position
+	_port_flashes.draw.connect(_draw_ports)
 
 
 func reset_shoot_timer() -> void:
@@ -62,6 +77,9 @@ func cancel_pending_casts() -> void:
 ## ── 子弹生成辅助（消除多人同步代码重复） ──────────────
 
 func _spawn_bullet(pos: Vector2, angle: float, damage: int, is_player: bool, level: int, speed: float, scatter := false) -> void:
+	if is_player and not scatter:
+		var port := _player.to_local(pos)
+		_ports.append(Vector3(port.x, port.y, angle - _player.global_rotation + PI * 0.5))
 	if _capture_first_boss_volley:
 		_first_boss_volley_positions.append(pos)
 	var owner_peer: int = _player.peer_id if is_player else -1
@@ -87,6 +105,7 @@ func _spawn_bullet(pos: Vector2, angle: float, damage: int, is_player: bool, lev
 ## ── 普攻 ────────────────────────────────────────────
 
 func _shoot() -> void:
+	_ports.clear()
 	if NetworkManager.is_online() and not multiplayer.is_server():
 		var battle := _player.get_parent()
 		if battle.get("_entry_shot_trace"):
@@ -256,6 +275,9 @@ func fire_ring_shotgun() -> void:
 	var perp: Vector2 = Vector2(-sin(base_angle), cos(base_angle))
 	var engine_offset: Vector2 = Vector2.from_angle(base_angle) * 24
 	var damage: int = GameState.get_bullet_damage(_player.peer_id) + 2
+	var bloom := ScatterBloom.new()
+	get_tree().current_scene.add_child(bloom)
+	bloom.launch(_player.global_position + engine_offset + perp * 8.0, base_angle, count)
 	for i in range(count):
 		var a: float = base_angle + i * TAU / count
 		var offset: Vector2 = perp * 8.0 + Vector2(cos(a), sin(a)) * 4.0
@@ -299,16 +321,24 @@ func show_calibration_flash() -> void:
 	tween.chain().tween_callback(ring.queue_free)
 
 
+func _draw_ports() -> void:
+	var size := Vector2.ONE * (0.74 if _ports.size() > 4 else 1.0)
+	for port in _ports:
+		_port_flashes.draw_set_transform(Vector2(port.x, port.y), port.z, size)
+		_port_flashes.draw_texture(PORT_FLARE, Vector2(-16, -23))
+
+
 func _show_muzzle_flash() -> void:
-	var muzzle_flash := _player.get_node("MuzzleFlash") as Sprite2D if _player.has_node("MuzzleFlash") else null
+	var muzzle_flash := _player.get_node_or_null("MuzzleFlash") as Sprite2D
 	if not muzzle_flash:
 		return
 	if _muzzle_tween:
 		_muzzle_tween.kill()
-	muzzle_flash.modulate.a = 0.85
+	_port_flashes.queue_redraw()
+	muzzle_flash.modulate.a = 1.0
 	muzzle_flash.show()
 	_muzzle_tween = create_tween()
-	_muzzle_tween.tween_property(muzzle_flash, "modulate:a", 0.0, 0.055)
+	_muzzle_tween.tween_property(muzzle_flash, "modulate:a", 0.0, 0.072)
 	_muzzle_tween.tween_callback(muzzle_flash.hide)
 
 
@@ -361,29 +391,10 @@ func _build_missile_pods() -> void:
 	_missile_pod_built = tier
 	for i in range(tier):
 		var pod := Sprite2D.new()
-		pod.texture = _make_pod_texture(Color(0.9, 0.3, 0.15))
-		pod.scale = Vector2(0.5, 0.5)
-		pod.z_index = 2
+		pod.texture = SEEKER_POD
+		pod.z_index = -1
 		_player.add_child(pod)
 		_missile_pods.append(pod)
-
-func _make_pod_texture(col: Color) -> ImageTexture:
-	var size: int = 10
-	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	var cx: int = size / 2
-	var cy: int = size / 2
-	for y in range(size):
-		for x in range(size):
-			var dx: float = float(x - cx)
-			var dy: float = float(y - cy)
-			var d: float = sqrt(dx * dx + dy * dy)
-			if d < cx - 1:
-				img.set_pixel(x, y, col)
-				if d > cx - 3:
-					img.set_pixel(x, y, col.lightened(0.3))
-	var tex := ImageTexture.create_from_image(img)
-	return tex
 
 func _update_missile_pods() -> void:
 	var tier: int = _get_missile_tier()
@@ -393,10 +404,11 @@ func _update_missile_pods() -> void:
 	var perp: Vector2 = Vector2.UP.rotated(_player.rotation)
 	var spacing: float = 18.0
 	var start: float = -(tier - 1) * spacing * 0.5
+	var charge := clampf(_missile_timer / _get_missile_interval(), 0.0, 1.0) if tier > 0 else 0.0
 	for i in range(tier):
 		if i < _missile_pods.size():
 			_missile_pods[i].global_position = _player.global_position + rear + perp * (start + i * spacing)
-			_missile_pods[i].rotation = _player.rotation + PI
+			_missile_pods[i].modulate = Color("#5992be").lerp(Color.WHITE, charge)
 
 func _spawn_homing_missiles(delta: float) -> void:
 	var tier: int = _get_missile_tier()

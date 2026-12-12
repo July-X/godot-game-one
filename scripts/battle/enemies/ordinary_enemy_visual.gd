@@ -60,10 +60,22 @@ func _draw() -> void:
 func _draw_transport() -> void:
 	# 两节方货舱与并列短尾迹使用同一轴线，静音时也能看出行进方向。
 	_hull([Vector2(-10, -20), Vector2(10, -20), Vector2(18, -10), Vector2(18, 17),
-		Vector2(11, 20), Vector2(-11, 20), Vector2(-18, 17), Vector2(-18, -10)], Color("#b99458"))
-	_rect(-11, -9, 22, 10, Color("#ebd99d"))
-	_rect(-11, 4, 22, 9, Color("#ebd99d"))
-	_rect(-7, -17, 14, 4, COOL)
+		Vector2(11, 20), Vector2(-11, 20), Vector2(-18, 17), Vector2(-18, -10)], Color("#78504a"))
+	_rect(-9, -18, 18, 7, INK)
+	_rect(-7, -17, 14, 3, COOL)
+	_rect(-5, -17, 6, 1, Color("#e6fff7"))
+	for y in [-9, 4]:
+		_rect(-12, y, 24, 11, INK)
+		_rect(-11, y + 1, 22, 8, Color("#dea659"))
+		_rect(-11, y + 1, 22, 2, Color("#ffe7a5"))
+		_rect(-11, y + 8, 22, 1, Color("#996141"))
+		for x in [-8, 5]:
+			_rect(x, y, 3, 10, Color("#714546"))
+			_rect(x, y + 1, 2, 3, Color("#fff5c2"))
+	for side in [-1, 1]:
+		draw_polyline([Vector2(10 * side, -18), Vector2(16 * side, -9), Vector2(16 * side, 13)],
+			Color("#edbd7d"), 2.0)
+		_rect(side * 9 - 3, 15, 6, 5, INK)
 	for x: float in [-11.0, 7.0]:
 		_rect(x, 19, 4, 8, COOL)
 		_rect(x, 31, 4, 6 + int(fmod(_flight_time * 22.0, 5.0)), Color(0.42, 0.90, 0.95, 0.45))
@@ -119,14 +131,21 @@ func _hull(points: Array, color: Color) -> void:
 
 func _jet(at: Vector2, recovering: bool) -> void:
 	var length := 3 if recovering else 6 + int(fmod(_flight_time * 18.0, 4.0))
-	_rect(at.x - 3, at.y, 6, length, Color("#245777"))
-	_rect(at.x - 1, at.y, 2, length - 1, COOL)
+	# 针尖的命中火花会出现在尾端半径 20 处。实色焰芯留在半径内，外侧只画薄光。
+	var core := mini(length, 4) if ship.enemy_type == 0 else length
+	draw_colored_polygon([at + Vector2(-4, 0), at + Vector2(4, 0),
+		at + Vector2(0, length * 1.7)], Color("#56caff55"))
+	_rect(at.x - 3, at.y, 6, core, Color("#245777"))
+	_rect(at.x - 1, at.y, 2, core - 1, COOL)
 
 func _muzzle(at: Vector2, charging: bool, firing: bool) -> void:
 	_rect(at.x - 3, at.y, 6, 7, INK)
 	_rect(at.x - 1, at.y + 1, 2, 4, HOT if charging or firing else Color("#b2d4dd"))
 	if charging:
+		draw_colored_polygon([at + Vector2(0, -8), at + Vector2(6, -2),
+			at + Vector2(0, 5), at + Vector2(-6, -2)], Color("#ff92453d"))
 		_rect(at.x - 3, at.y - 3, 6, 2, HOT)
+		_rect(at.x - 1, at.y - 4, 2, 4, Color("#fff8d4"))
 	if firing:
 		_rect(at.x - 4, at.y - 8, 8, 4, HOT)
 		_rect(at.x - 1, at.y - 13, 2, 8, Color("#fff2bd"))
@@ -137,9 +156,19 @@ func _draw_needle(charging: bool, firing: bool, recovering: bool) -> void:
 		_jet(Vector2(0, 15), recovering)
 	_hull([Vector2(0, -22), Vector2(6, -10), Vector2(wing, 8), Vector2(wing, 13),
 		Vector2(4, 10), Vector2(3, 17), Vector2(-3, 17), Vector2(-4, 10),
-		Vector2(-wing, 13), Vector2(-wing, 8), Vector2(-6, -10)], Color("#b35b64"))
-	_rect(-2, -10, 4, 18, Color("#f0a184"))
-	_rect(-3, 0, 6, 7, Color("#58394e"))
+		Vector2(-wing, 13), Vector2(-wing, 8), Vector2(-6, -10)], Color("#873857"))
+	for side in [-1, 1]:
+		draw_colored_polygon([Vector2(0, -19), Vector2(side * 5, -9), Vector2(side * (wing - 1), 9),
+			Vector2(side * 3, 4)], Color("#ff926a") if side < 0 else Color("#d85056"))
+		draw_polyline([Vector2(0, -18), Vector2(side * 5, -7), Vector2(side * (wing - 1), 9)],
+			Color("#ffd3ab"), 1)
+		draw_line(Vector2(side * 4, 3), Vector2(side * (wing - 2), 9), INK, 1)
+	_hull([Vector2(0, -12), Vector2(4, -3), Vector2(3, 7), Vector2(0, 10),
+		Vector2(-3, 7), Vector2(-4, -3)], Color("#ffab81"))
+	_rect(-1, -6, 2, 7, Color("#fff4c5"))
+	_rect(-2, 4, 4, 2, Color("#992743"))
+	_rect(-2, 11, 4, 2, INK)
+	_rect(-2, 14, 4, 1, HOT)
 	_muzzle(Vector2(0, -22), charging, firing)
 
 func _draw_shear(charging: bool, firing: bool, recovering: bool, split: bool) -> void:
@@ -150,18 +179,34 @@ func _draw_shear(charging: bool, firing: bool, recovering: bool, split: bool) ->
 			_jet(Vector2(side * 11, 11), recovering)
 		_hull([Vector2(side * 5, -9), Vector2(side * tip, -6 + skew), Vector2(side * tip, 1 + skew),
 			Vector2(side * 15, 9), Vector2(side * 6, 8)], Color("#589f8c"))
-		_rect(side * 15 - 3, -3 + skew, 6, 3, Color("#b4d9b2"))
+		draw_colored_polygon([Vector2(side * 7, -8), Vector2(side * (tip - 1), -5 + skew),
+			Vector2(side * 13, 1 + skew), Vector2(side * 8, 3)], Color("#99dcb3"))
+		draw_line(Vector2(side * 14, 7), Vector2(side * (tip - 1), skew), Color("#ffbe73"), 1)
+		_rect(side * 13 - 2, 1 + skew, 4, 6, Color("#215264"))
+		_rect(side * 13 - 1, 1 + skew, 2, 4, COOL)
+		_rect(side * 15 - 3, -4 + skew, 6, 2, Color("#ebefbe"))
 		_muzzle(Vector2(side * 11, -14 + skew), charging, firing)
 	_hull([Vector2(-4, -16), Vector2(4, -16), Vector2(9, -4), Vector2(7, 12),
 		Vector2(-7, 12), Vector2(-9, -4)], Color("#375b60"))
-	_rect(-3, -8, 6, 7, COOL)
+	draw_colored_polygon([Vector2(-4, -14), Vector2(-7, -4), Vector2(-5, 10),
+		Vector2(-2, 5), Vector2(-2, -13)], Color("#75a79b"))
+	for side in [-1, 1]:
+		draw_polyline([Vector2(2 * side, -14), Vector2(7 * side, -4), Vector2(5 * side, 5)],
+			Color("#b6f2c6"), 1)
+	_rect(-3, -10, 6, 12, INK)
+	_rect(-2, -9, 4, 8, COOL)
+	_rect(-2, -9, 3, 3, Color("#e5ffe1"))
+	for y in [4, 7]:
+		_rect(-3, y, 6, 1, INK)
 
 func _draw_ring(charging: bool, firing: bool, recovering: bool) -> void:
 	var radius := 17.0 if charging else 11.0
 	var spin := 0.0 if charging else _flight_time * 1.8
 	draw_circle(Vector2.ZERO, 10, INK)
 	draw_circle(Vector2.ZERO, 7, Color("#8b75ba"))
+	draw_circle(Vector2.ZERO, 5, INK)
 	_rect(-3, -3, 6, 6, HOT if charging else COOL)
+	_rect(-2, -2, 2, 2, Color("#ffe8dc"))
 	for index in range(3):
 		var angle := TAU * index / 3.0 + spin
 		var at := (Vector2.DOWN.rotated(angle) * radius).round()
@@ -170,5 +215,11 @@ func _draw_ring(charging: bool, firing: bool, recovering: bool) -> void:
 			_jet(Vector2(0, 8), recovering)
 		_hull([Vector2(-6, -5), Vector2(6, -5), Vector2(8, 3), Vector2(4, 9),
 			Vector2(-4, 9), Vector2(-8, 3)], Color("#a083bd"))
-		_rect(-4, 1, 8, 3, HOT if charging or firing else Color("#e0aace"))
+		draw_colored_polygon([Vector2(-6, -4), Vector2(-2, -4), Vector2(-4, 6),
+			Vector2(-7, 3)], Color("#f4ccee"))
+		draw_line(Vector2(6, 1), Vector2(3, 7), Color("#efd4ad"), 1)
+		_rect(-3, -5, 6, 2, Color("#d8b3f1"))
+		_rect(-4, -2, 9, 6, Color("#573661"))
+		_rect(-3, -1, 7, 3, HOT if charging or firing else Color("#fbb5de"))
+		_rect(-2, 5, 4, 2, INK)
 	draw_set_transform(Vector2.ZERO)

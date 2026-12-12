@@ -1,5 +1,7 @@
 extends CharacterBody2D
 
+const Palette := preload("res://scripts/visuals/palette.gd")
+
 signal boss_died
 signal phase_changed(phase_name: String)
 signal shield_released
@@ -1268,11 +1270,17 @@ func _draw_coop_pulse() -> void:
 			var tail := tip - direction * 17.0
 			draw_polyline(PackedVector2Array([tail + side * .38, tip, tail - side * .38]), tone, 2.5, true)
 	else:
+		# 固定脉冲与蓄力用同一对端点。热芯、外晕都限定在原来的带宽内。
 		var heat := Color("#f16c365c")
 		draw_line(start, end, heat, COOP_PULSE_RADIUS * 2.0)
 		draw_circle(start, COOP_PULSE_RADIUS, heat)
 		draw_circle(end, COOP_PULSE_RADIUS, heat)
+		draw_line(start, end, Color("#ff723586"), COOP_PULSE_RADIUS * 1.1)
+		for sign_y: float in [-1.0, 1.0]:
+			var filament := side * sign_y * 0.60
+			draw_dashed_line(start + filament, end + filament, Color("#ffb450ae"), 2.0, 11.0)
 		draw_line(start, end, tone, 7.0)
+		draw_line(start, end, Color("#fff1bf"), 2.0)
 	var angle := direction.angle()
 	draw_arc(start, COOP_PULSE_RADIUS, angle + PI * 0.5, angle + PI * 1.5, 14, tone, width)
 	draw_arc(end, COOP_PULSE_RADIUS, angle - PI * 0.5, angle + PI * 0.5, 14, tone, width)
@@ -1298,7 +1306,7 @@ func _do_fan_spread() -> void:
 		if i == count / 2:
 			continue
 		var a := base - spread * 0.5 + spread * i / (count - 1)
-		_spawn_enemy_bullet(global_position + Vector2.from_angle(a) * 20, a, _get_boss_attack_damage(), 560.0, Color(0.4, 0.5, 1.0))
+		_spawn_enemy_bullet(global_position + Vector2.from_angle(a) * 20, a, _get_boss_attack_damage(), 560.0, Palette.ENEMY_BULLET_MID)
 
 func _apply_close_range_escape(delta: float) -> void:
 	if not _target or not is_instance_valid(_target):

@@ -413,8 +413,7 @@ func _rebuild_shields() -> void:
 	if layers <= 0:
 		return
 	var ring := ShieldRing.new()
-	ring.setup(layers, 1.0)
-	ring.z_index = 3
+	ring.setup(layers, GameState.get_shield_max_hp(peer_id), peer_id != 1)
 	_shield_container.add_child(ring)
 
 

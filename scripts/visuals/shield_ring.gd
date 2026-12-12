@@ -1,55 +1,40 @@
 extends Node2D
-## 土星环式护盾效果
-## draw_polyline 绘制椭圆环，半径固定（按最大飞机尺寸），层数控制光晕数量
+## 护盾像两片弧翼护住机腹。弧长随耐久收短，保留机头、尾喷和中心的视野。
+const RADIUS := 39.0
+var _strength := 0.0
+var _age := 0.0
+var _rim := Color("#6fd6ff")
 
-var _base_radius: float = 48.0
-var _layer_count: int = 0
-var _ring_angle: float = 0.0
-var _opacity: float = 1.0
-
-## 椭圆比例（x 轴拉伸，y 轴压缩 = 透视效果）
-const ELLIPSE_X: float = 1.6
-const ELLIPSE_Y: float = 0.5
-
-func setup(layers: int, opacity: float = 1.0) -> void:
-	_layer_count = layers
-	_opacity = opacity
+func setup(layers: int, maximum: int, second: bool) -> void:
+	_strength = clampf(float(layers) / maxi(1, maximum), 0.0, 1.0)
+	_rim = Color("#c4a3ff") if second else Color("#6fd6ff")
+	z_index = -1
+	queue_redraw()
 
 func _process(delta: float) -> void:
-	_ring_angle += delta * 0.3  # 缓慢自转
+	_age += delta
 	queue_redraw()
 
 func _draw() -> void:
-	if _layer_count <= 0:
+	if _strength <= 0.0:
 		return
-
-	var segments: int = 28
-	var rings: Array[Dictionary] = []
-
-	## 根据层数生成环数：层 1→1环，层 5→3环，层 10→5环，层 30→7环
-	var ring_count: int = mini(2 + _layer_count / 5, 7)
-
-	for r in range(ring_count):
-		var t: float = float(r) / float(max(ring_count - 1, 1))
-		var radius_offset: float = 6.0 + t * 28.0  # 环从内到外扩散
-		var alpha: float = (0.3 + 0.5 * (1.0 - t)) * _opacity
-		var thick: float = 2.0 + (1.0 - t) * 4.0  # 内环粗外环细
-		var hue_shift: float = t * 0.15
-		rings.append({
-			"radius": _base_radius + radius_offset,
-			"color": Color(0.2 + hue_shift, 0.5 - hue_shift * 0.3, 1.0, alpha),
-			"thick": thick,
-		})
-
-	for ring in rings:
-		var r: float = ring.radius
-		var pts: PackedVector2Array = []
-		for i in range(segments + 1):
-			var a: float = TAU * i / segments + _ring_angle
-			var x: float = cos(a) * r * ELLIPSE_X
-			var y: float = sin(a) * r * ELLIPSE_Y
-			pts.append(Vector2(x, y))
-		## 更亮的尾迹效果：双层叠加，主色 2px + 辉光 5px
-		var glow := Color(ring.color.r, ring.color.g, ring.color.b, ring.color.a * 0.4)
-		draw_polyline(pts, glow, ring.thick + 4.0)
-		draw_polyline(pts, ring.color, ring.thick)
+	var arc := 0.22 + _strength * 0.90
+	var settle := pow(1.0 - minf(_age / 0.22, 1.0), 2)
+	var radius := RADIUS + settle * 4
+	var center := Vector2(0, 2)
+	for side: float in [-1.0, 1.0]:
+		var axis := 0.0 if side > 0 else PI
+		var start := axis - arc
+		var end := axis + arc
+		draw_arc(center, radius - 1.8, start, end, 24, Color(_rim, 0.09 + settle * 0.12), 7.5)
+		draw_arc(center, radius, start, end, 24, Color(_rim, 0.66), 1.6, true)
+		draw_arc(center, radius - 4.5, axis - 0.25, axis + 0.25, 8, Color(_rim, 0.48), 1.0)
+		# 沿弧缓慢滑动的短反光，收尾朝向机尾。
+		var phase := fposmod(_age * 0.59, 1.0)
+		var angle := axis + side * (phase - 0.5) * arc * 1.7
+		draw_arc(center, radius, angle - 0.10, angle + 0.10, 6,
+			Color(Color.WHITE, sin(phase * PI) * 0.92), 2.0, true)
+		for tip in [start, end]:
+			var normal := Vector2.from_angle(tip)
+			draw_line(center + normal * (radius - 3.0), center + normal * (radius + 1.0),
+				Color(_rim, 0.95), 2.0)

@@ -4,6 +4,7 @@ extends Node
 const MAIN := preload("res://scenes/main.tscn")
 const PICKUP := preload("res://scenes/entities/powerup.tscn")
 const HIT := preload("res://scenes/effects/hit_effect.tscn")
+const PALETTE := preload("res://scripts/visuals/palette.gd")
 const GOLD_POS := Vector2(652, 465)
 var _failed := 0
 var _passed := 0
@@ -49,11 +50,19 @@ func _run() -> void:
 			enemy._spawn_enemy_bullet(pos, 1.05, 1, 650, Color("#ff5940"))
 	# 这枚慢弹与断环右侧相交，录帧能直接看出谁在上层。
 	var shooter = get_tree().get_first_node_in_group("enemies")
-	shooter._spawn_enemy_bullet(GOLD_POS + Vector2(20, 0), PI / 2, 1,
-		shooter.SPEED_SLOW, preload("res://scripts/visuals/palette.gd").ENEMY_BULLET_SLOW)
+	var slow_pos := GOLD_POS + Vector2(20, 0)
+	shooter._spawn_enemy_bullet(slow_pos, PI / 2, 1, shooter.SPEED_SLOW, PALETTE.ENEMY_BULLET_SLOW)
 	var enemy_shots := get_tree().get_nodes_in_group("enemy_bullets")
+	var slow_core := Color.TRANSPARENT
 	for shot in enemy_shots:
 		shot.set_physics_process(false)
+		if shot.global_position.is_equal_approx(slow_pos):
+			# 只检查调色值会漏掉底图再次染红慢弹的问题，按实际节点顺序叠色。
+			var sprite: Sprite2D = shot.get_node("Sprite2D")
+			var mask := sprite.texture.get_image()
+			slow_core = mask.get_pixelv(mask.get_size() / 2) * sprite.modulate * shot.modulate
+	_check("slow_core_preserves_speed_color", slow_core.is_equal_approx(PALETTE.ENEMY_BULLET_SLOW),
+		slow_core.to_html())
 	var powerup = PICKUP.instantiate()
 	main.add_child(powerup)
 	powerup.position = GOLD_POS

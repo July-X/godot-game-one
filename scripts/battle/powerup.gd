@@ -4,7 +4,6 @@ var _screen_shake_scene = preload("res://scenes/effects/screen_shake.tscn")
 
 var _type: String = "spread"
 var _lifetime: float = 10.0
-var _bob_timer: float = 0.0
 var entity_id: int = 0
 var _is_network_ghost: bool = false
 
@@ -29,6 +28,8 @@ func get_powerup_type() -> String:
 
 func _apply_sprite() -> void:
 	_sprite.texture = SpriteFactory.create_powerup_sprite(_type)
+	# 精英和普通敌机会先挂节点再设置坐标。首帧在掉落点亮起，避免从左上角滑入。
+	reset_physics_interpolation()
 
 var _glow_time: float = 0.0
 var _magnet_target: Node2D = null
@@ -40,6 +41,7 @@ var _magnet_owner_peer_id: int = 0
 func _physics_process(delta: float) -> void:
 	if NetworkManager.is_online() and _is_network_ghost:
 		## 客户端幽灵掉落物只展示服务器同步位置，避免“来回拉扯”。
+		_float_symbol(delta)
 		return
 
 	## 磁铁吸引模式：向玩家飞行
@@ -61,20 +63,7 @@ func _physics_process(delta: float) -> void:
 		return  # 磁铁模式下跳过常规脉动，加载更少
 	_magnet_target = null
 
-	_bob_timer += delta * 3.0
-	_sprite.position.y = sin(_bob_timer) * 4.0
-	_sprite.rotation += delta * 1.5
-
-	_glow_time += delta
-	var t: float = _glow_time
-	var pulse: float = 0.4 + abs(sin(t * 12.0)) * 0.6
-	_sprite.modulate.a = pulse * 0.6 + 0.4
-
-	if _glow:
-		var glow_a: float = 0.2 + abs(sin(t * 8.0)) * 0.35
-		_glow.modulate.a = glow_a
-		var glow_s: float = 0.9 + abs(sin(t * 6.0)) * 0.2
-		_glow.scale = Vector2(glow_s, glow_s)
+	_float_symbol(delta)
 
 	_lifetime -= delta
 	if _lifetime <= 0:
@@ -187,32 +176,24 @@ func _kill_next() -> void:
 			return
 	_kill_queue.clear()
 
+const HALOS := {
+	"heal": Color("#43ff99"), "spread": Color("#60ffe5"), "speed": Color("#65baff"),
+	"power": Color("#ff7942"), "bomb": Color("#c49bff"), "core": Color("#ffc646"),
+}
+
+func _float_symbol(delta: float) -> void:
+	# 只移动图标，保持判定与吸附中心不动。首个爆点亮起时先让出中心。
+	_glow_time += delta
+	var emerge := smoothstep(0.0, 0.22, _glow_time)
+	var bob := sin(_glow_time * 3.2)
+	_sprite.position.y = roundf(1.5 * bob)
+	_sprite.modulate.a = 0.5 + 0.5 * emerge
+	_glow.position.y = _sprite.position.y
+	_glow.modulate.a = (0.36 + 0.12 * bob) * emerge
+
 func _setup_visual_style() -> void:
-	match _type:
-		"heal":
-			_sprite.modulate = Color(0.7, 1.0, 0.75, 1.0)
-			if _glow:
-				_glow.modulate = Color(0.8, 1.0, 0.85, 0.45)
-		"spread":
-			_sprite.modulate = Color(0.45, 1.0, 0.85, 1.0)
-			if _glow:
-				_glow.modulate = Color(0.55, 1.0, 0.9, 0.45)
-		"speed":
-			_sprite.modulate = Color(0.55, 0.8, 1.0, 1.0)
-			if _glow:
-				_glow.modulate = Color(0.5, 0.85, 1.0, 0.45)
-		"power":
-			_sprite.modulate = Color(1.0, 0.55, 0.3, 1.0)
-			if _glow:
-				_glow.modulate = Color(1.0, 0.5, 0.2, 0.5)
-		"bomb":
-			_sprite.modulate = Color(1.0, 0.9, 0.35, 1.0)
-			if _glow:
-				_glow.modulate = Color(1.0, 0.85, 0.2, 0.55)
-		"core":
-			_sprite.modulate = Color(1.0, 0.9, 0.35, 1.0)
-			if _glow:
-				_glow.modulate = Color(1.0, 0.82, 0.18, 0.62)
+	_glow.modulate = HALOS.get(_type, Color.WHITE)
+	_float_symbol(0.0)
 	## 注意：这里**不要**把 assigned_peer_id meta 缓存成成员变量。
 	## 三个生成路径（enemy / elite / boss）都是 add_child() → setup() → set_meta()，
 	## 缓存会永远读到空值；归属判断一律直接读 meta（见 start_magnet）。

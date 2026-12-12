@@ -1,5 +1,7 @@
 extends CharacterBody2D
 
+const Palette := preload("res://scripts/visuals/palette.gd")
+
 signal elite_died
 signal shield_broken_window_started
 
@@ -406,7 +408,7 @@ func _attack_narrow_fan() -> void:
 	var step: float = spread_angle / max(count - 1, 1)
 	for i in range(count):
 		var a: float = start_a + step * i
-		_spawn_enemy_bullet(global_position + Vector2.from_angle(a) * 28, a, 2.0, 520.0, Color(1.0, 0.42, 0.2, 1.0))
+		_spawn_enemy_bullet(global_position + Vector2.from_angle(a) * 28, a, 2.0, 520.0, Palette.ENEMY_BULLET_MID)
 	SFX.play_enemy_volley()
 
 func _attack_targeted_burst() -> void:
@@ -427,7 +429,7 @@ func _attack_ring() -> void:
 		if i % 7 == 0:
 			continue
 		var a: float = float(i) * TAU / float(count)
-		_spawn_enemy_bullet(global_position + Vector2.from_angle(a) * 28, a, 1.0, 380.0, Color(1.0, 0.62, 0.35, 0.95))
+		_spawn_enemy_bullet(global_position + Vector2.from_angle(a) * 28, a, 1.0, 380.0, Palette.ENEMY_BULLET_SLOW)
 	SFX.play_enemy_volley()
 	var scene_d := get_tree().current_scene
 	if scene_d != null and scene_d.has_method("emit_hit_feedback"):

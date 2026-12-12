@@ -49,10 +49,17 @@ func _run() -> void:
 	var cruise := panorama.texture
 	backdrop.set_boss_mode(true)
 	var rift := panorama.texture
+	backdrop.scroll(backdrop.FADE_SECONDS * 0.25)
+	var old: TextureRect = backdrop._previous
+	_check("cruise_fades_above_rift", old.visible and old.texture == cruise and is_equal_approx(old.modulate.a, 0.75))
+	backdrop.set_boss_mode(true)
+	_check("repeat_snapshot_keeps_fade", is_equal_approx(old.modulate.a, 0.75))
 	_check("both_stage_textures_cover_canvas", cruise != rift and panorama.get_global_rect().encloses(view))
 	_check("rift_center_is_dark", rift.get_image().get_pixel(400, 225).get_luminance() < 0.08)
 	backdrop.set_boss_mode(false)
+	_check("reversed_fade_is_continuous", old.texture == rift and is_equal_approx(old.modulate.a, 0.25))
 	backdrop.scroll(59.0)
+	_check("settled_panorama_has_one_visible_layer", not old.visible and panorama.texture == cruise)
 	var far: Sprite2D = backdrop._far_stars
 	var near: Sprite2D = backdrop._near_stars
 	_check("two_parallax_layers_wrap_without_gaps", backdrop.get_child_count() == 4

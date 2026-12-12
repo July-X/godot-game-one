@@ -64,7 +64,7 @@
 │       ├── title_screen.tscn  # 项目主场景，入口分流
 │       ├── opening_trial_choices.tscn # 复用标题页，从近身试飞返回二级选择
 │       ├── lobby.tscn         # 联机大厅（Host/Join）
-│       ├── entry_backdrop.tscn # 标题与大厅共用静态像素太空背景
+│       ├── entry_backdrop.tscn # 标题与大厅共用日蚀全景
 │       ├── entry_theme.tres   # 标题与大厅按钮、焦点和字号
 │       ├── hud.tscn           # 抬头显示 (CanvasLayer)
 │       └── mobile_controls.tscn # 移动端摇杆 + 技能按钮
@@ -78,16 +78,30 @@
 │   ├── player/                # 玩家入口、输入、移动、射击、受击表现
 │   ├── network/               # 联机生命周期、断线恢复、发现及鸿蒙桥接
 │   ├── ui/                    # 标题、大厅、HUD（抬头显示）、移动端控件
+│   │   └── entry_backdrop.gd  # 标题近景、尾光、僚机编队与子页调暗
 │   ├── audio/                 # 背景音乐和程序化音效
 │   ├── visuals/               # 通用战斗特效、视效、配色和贴图
+│   │   ├── flight_wake.gd     # 玩家双喷口轨迹和闪避残影
+│   │   ├── scatter_bloom.gd   # 散射起点与发射方向
+│   │   ├── mothership_drive.gd # 母舰喷口和随攻击状态点亮的导槽
+│   │   └── hull_meter.gd      # 普通敌机与精英的水平血条和盾条
 │   ├── persistence/           # 排行榜本地存储
 │   └── generate_assets/       # 离线美术和音频生成工具
+│       ├── make_backdrops.py  # 标题、巡航和母舰全景
+│       ├── make_launch_art.py # 标志、近景雨燕、尾光和应用图标
+│       ├── hull_art.py        # 以机体中心为原点的像素画工具
+│       ├── make_swift.py      # 两名机师与五档雨燕
+│       ├── make_rift_mothership.py # 母舰、精英和试飞敌机
+│       ├── make_rounds.py     # 敌弹灰阶底图、直射弹、闪光、飞梭与侧舱
+│       ├── make_supplies.py   # 六种补给图标
+│       └── make_rupture.py    # 大型爆燃图集
 ├── tests/
 │   ├── lan_probe.gd           # 双进程 headless 联机回归探针
 │   ├── lan_probe.tscn
 │   ├── curve_probe.gd         # 难度曲线门禁（数值不越界）
 │   ├── wave_probe.gd          # 波次编排门禁（节奏形状不塌陷）
 │   ├── combat_visual_probe.gd / .tscn   # 战斗画面、拾取时序、炮口和可选录帧
+│   ├── fleet_art_probe.gd / .tscn       # 五档机体、齐射、散射、追踪、连锁、闪避与击毁
 │   ├── pickup_lan_probe.gd / .tscn      # 双端拾取时序、归属、重试和边缘实拍
 │   ├── lan_resume_probe.gd / .tscn       # 同连接唤醒、实际重连、晚回前台和超时
 │   ├── lobby_start_probe.gd / .tscn      # 大厅同版本开局及混版提示
@@ -255,7 +269,9 @@ main._process(delta)
 
 外形按 `GameState.level` 每 5 级升一档，最多 5 档。联机 P2 沿用原有的落后一档规则，最低为第一档。
 第一档由 `feedback_controller.gd` 按飞机的 `peer_id` 选贴图。房主和单机使用 P1 冰蓝单中线，加入者使用 P2 淡紫双标记。两端以同一规则绘制本机和队友。机体和短尾焰由 `scripts/generate_assets/make_swift.py` 生成。
-关闭 `USE_SWIFT_HULL` 或缺少对应机体贴图时，第一档会用原有外形。其余档位沿用 `variants/lv02.png` 至 `lv05.png`。
+关闭 `USE_SWIFT_HULL` 或缺少对应机体贴图时，第一档走 `variants/lv01.png`。五档机体共用喷口位置。反馈控制器在每架飞机上挂一个 `FlightWake`，保留最近 13 次物理更新的位置与朝向。闪避只在真实输入成功时点亮残影，位置校正超过 48 像素、倒地或退出时清空轨迹。
+
+主炮复用原有闪光节点的时钟，每轮记录实际发射口。散射只有一层短暂的扇瓣。光刃与追踪飞梭分别保存 11 和 15 个路径采样。母舰的 `Sprite2D/Drive` 读取现有攻击窗口，实际束宽、前锋与收束仍由激光表现节点依据原来的时钟还原。上述绘制不发送新消息。[固定实弹回放](art_audio_pipeline.md#舰队火力与碎光)
 
 ---
 
@@ -585,7 +601,9 @@ Invalid packet received. Requested node was not found.
 
 ### 12.3 太空背景
 
-`scenes/main.tscn` 的 Backdrop 位于独立的显示画布，巡航和裂隙各用一张离线生成的全幅贴图。两层 512×512 星野各用一个平铺精灵，速度分别为每秒 12 和 28 逻辑像素，按贴图边长取模循环。加上底色与全幅贴图，背景共四个绘制节点。窗口比例变化时更新显示覆盖范围，战斗裁剪和坐标由原相机单独处理。
+`scenes/main.tscn` 的 Backdrop 位于独立的显示画布。底色、等比铺满的全景和两层 512×512 星野常驻显示。星野以每秒 12 和 28 逻辑像素向下滚动并略向右漂移，按贴图边长循环。窗口比例变化时更新显示覆盖范围，战斗裁剪和坐标由原相机单独处理。
+
+`battle_backdrop.gd` 接到母舰状态切换时，把上一张全景叠到新图上方，用 0.92 秒淡出并隐藏。相同状态不重播，中途反转时交换贴图并沿用画面比例。星野使用独立随机源，换景只消耗本机的显示时间。
 
 星野初始化使用自己的固定种子，滚动只改变位置。原有的 Boss 战阶段通知控制全幅贴图。用 `tests/battle_backdrop_probe.tscn` 对照背景显示与隐藏时的刷怪、抽卡和实际受击轨迹。
 

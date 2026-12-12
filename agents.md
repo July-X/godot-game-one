@@ -150,6 +150,10 @@ godot --headless --path . --scene res://scenes/main.tscn --quit-after 20
 
 改战斗背景、雨燕或拾取与命中特效时运行 `godot --headless --fixed-fps 60 --path . res://tests/combat_visual_probe.tscn`。用图形模式并追加 `-- capture /已有目录/前缀` 可保存四帧，在同一构图中检查敌弹遮挡。
 
+改日蚀航线贴图时同步修改[离线生成脚本](docs/art_audio_pipeline.md#日蚀航线)。改标题编队时按[入口复跑](docs/entry_ui.md#复跑)检查宽屏、堆叠布局、双人预览和真实进房。
+
+修改舰队、攻击或尾迹表现时运行 `godot --headless --fixed-fps 60 --path . res://tests/fleet_art_probe.tscn`。图形模式再检查闪电、护盾、冲刺和击毁的[同场回放](docs/art_audio_pipeline.md#舰队火力与碎光)。
+
 普通命中或普通敌机击毁改图时，`tests/pixelfx_probe.tscn` 可以回放 8 次接触和 4 次击毁。用图形模式核对火花首帧、危险弹像素与同节点重启。[录制和比对命令](docs/art_audio_pipeline.md#普通命中与普通敌机击毁的-pixelfx-对照)
 
 改战斗音画反馈时，运行 `godot --headless --fixed-fps 60 --path . res://tests/combat_feedback_probe.tscn` 和 `bash tests/run_probe.sh 7855 feedback`。前者复播固定事件，后者用两个进程检查两次破盾、命中与击毁。图形录制和电平对照见 `docs/art_audio_pipeline.md`。
