@@ -15,7 +15,7 @@ var _cover := false
 var _shoot_left := 0.0
 var _drops := 0
 var _evidence := ""
-var _cue_playbacks := {"lock": {}, "recharge": {}, "break": {}}
+var _cue_playbacks := {"lock": {}, "pulse": {}, "recharge": {}, "break": {}}
 
 
 func _run() -> void:
@@ -70,6 +70,8 @@ func _process(_delta: float) -> void:
 		var kind := ""
 		if voice.stream == SFX._stream_boss_pulse_lock:
 			kind = "lock"
+		elif voice.stream == SFX._stream_boss_pulse_fire:
+			kind = "pulse"
 		elif voice.stream == SFX._stream_boss_shield_recharge:
 			kind = "recharge"
 		elif voice.stream == SFX._stream_shield_break:
@@ -168,6 +170,7 @@ func _lock_on(label: String, expected: int) -> Dictionary:
 
 
 func _evade_and_cover(label: String, target: int) -> void:
+	var sounds := _cue_count("pulse")
 	var cue := await _lock_on(label, target)
 	var before := GameState.get_current_health(target)
 	var shield: float = _main._boss.get_shield_hp()
@@ -182,6 +185,7 @@ func _evade_and_cover(label: String, target: int) -> void:
 		and active.from == cue.from and active.to == cue.to, str(active))
 	_check(label + "_fire_clears_lock_marker", not _main._boss.first_boss_lock_visible() and _threat_text().is_empty(), "")
 	var stopped := await _wait_until(func(): return _phase() == OPEN, 0.6)
+	_check(label + "_one_pulse_blast", _cue_count("pulse") == sounds + 1, str(_cue_count("pulse")))
 	_steer = Vector2.ZERO
 	_cover = false
 	# 同一批已飞出的侧翼主炮可能在脉冲结束后才到舰体。两端都等实弹结算。

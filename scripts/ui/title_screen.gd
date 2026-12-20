@@ -15,6 +15,7 @@ var _active_menu: VBoxContainer
 var _departing := false
 
 func _ready() -> void:
+	BGM.play_title()
 	GameState.rift_remix = false
 	GameState.rift_dual_intercept = false
 	if not (OS.has_feature("android") or OS.has_feature("ios")):

@@ -59,6 +59,7 @@ func _exit_tree() -> void:
 	get_tree().quit_on_go_back = _saved_quit_on_go_back
 
 func _ready() -> void:
+	BGM.play_title()
 	_dual_intercept = GameState.rift_dual_intercept
 	_rift_rule.add_item(RouteRules.ORIGINAL)
 	_rift_rule.add_item(RouteRules.REMIX)

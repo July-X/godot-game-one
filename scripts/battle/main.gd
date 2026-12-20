@@ -290,7 +290,7 @@ func _debug_log_variant_assets() -> void:
 
 func _exit_tree() -> void:
 	_restore_remix_entry_throttle()
-	SFX.stop_first_boss_reward()
+	SFX.stop_all()
 	BGM.stop_bgm()
 
 func _spawn_player() -> void:
@@ -2710,6 +2710,7 @@ func _sync_boss_laser(stamp: int, origin: Vector2, target: Vector2, age: float, 
 		if has_visual and _boss_laser_stamp == stamp:
 			return
 		if live_edge and has_visual and _boss_laser_visual.finish_beam():
+			SFX.release_boss_beam()
 			_boss_laser_stamp = stamp
 		else:
 			_clear_boss_laser_visual()
@@ -2724,6 +2725,7 @@ func _sync_boss_laser(stamp: int, origin: Vector2, target: Vector2, age: float, 
 	_boss_laser_stamp = visual_stamp
 	if window == Boss.AttackWindow.CHARGING:
 		_boss_laser_visual = _show_boss_ultimate_laser_charge(origin, Boss.BOSS_ULTIMATE_LASER_CHARGE, age, live_edge)
+		SFX.charge_boss_beam(age)
 		if not origin.is_equal_approx(target):
 			_apply_boss_laser_aim(origin, target)
 	else:
@@ -2733,6 +2735,8 @@ func _sync_boss_laser(stamp: int, origin: Vector2, target: Vector2, age: float, 
 		add_child(visual)
 		visual.setup_beam(origin, target, Boss.BOSS_ULTIMATE_LASER_TRAVEL, Boss.BOSS_ULTIMATE_LASER_WIDTH, Boss.BOSS_ULTIMATE_LASER_HOLD_SECONDS, age)
 		_boss_laser_visual = visual
+		# 推进和持续共用一个 visual_stamp，补快照和持续阶段不重复点火。
+		SFX.fire_boss_beam(age, live_edge and window == Boss.AttackWindow.SWEEP)
 	if is_instance_valid(_boss) and not _boss._is_network_ghost:
 		_boss_laser_visual.authority_boss = _boss
 
@@ -2742,6 +2746,7 @@ func _apply_boss_laser_aim(origin: Vector2, target: Vector2) -> void:
 		_boss.apply_network_laser_lock(target - origin)
 
 func _clear_boss_laser_visual() -> void:
+	SFX.stop_boss_beam()
 	if is_instance_valid(_boss_laser_visual):
 		_boss_laser_visual.hide()
 		_boss_laser_visual.queue_free()

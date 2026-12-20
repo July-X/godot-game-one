@@ -96,11 +96,14 @@ func _walkthrough() -> void:
 	await _tap(title.get_node("RiftChoices/Back"))
 	_check("back_returns_to_parent_with_focus", title.get_node("TrialHub").visible and title.get_node("TrialHub/BtnRiftRoute").has_focus())
 	await _tap(title.get_node("TrialHub/Back"))
+	var title_music := BGM._bgm_player.get_stream_playback()
 	await _tap(title.get_node("Menu/BtnMultiplayer"))
 	if not await _wait_for(func(): return get_tree().current_scene != null and get_tree().current_scene.scene_file_path == LOBBY, 2.0):
 		_check("enter_lobby", false)
 		return
 	var lobby := get_tree().current_scene
+	_check("title_music_continues_in_lobby", title_music != null and BGM._target_stream == BGM._title
+		and BGM._bgm_player.get_stream_playback() == title_music)
 	safe = _simulate_insets(lobby)
 	await _frames()
 	_check("role_cards_and_back_in_safe_area", _fits(safe, [lobby._btn_be_host, lobby._btn_be_client, lobby._btn_back]))
@@ -173,6 +176,7 @@ func _walkthrough() -> void:
 	await _tap(lobby._btn_back)
 	await _tap(lobby._btn_back)
 	_check("roles_back_returns_title", await _wait_for(func(): return get_tree().current_scene != null and get_tree().current_scene.scene_file_path == TITLE, 2.0))
+	_check("return_keeps_title_cursor", BGM._bgm_player.get_stream_playback() == title_music)
 
 func _system_back() -> void:
 	# Window::_event_callback emits the notification before the SceneTree signal.

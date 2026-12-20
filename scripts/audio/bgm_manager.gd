@@ -7,6 +7,7 @@ const DUCK_DB := -6.0
 const DUCK_ATTACK := 0.025
 const DUCK_RELEASE := 0.32
 
+var _title: AudioStreamWAV
 var _cruise: AudioStreamWAV
 var _boss: AudioStreamWAV
 var _bgm_player: AudioStreamPlayer
@@ -22,6 +23,7 @@ func _ready() -> void:
 	_bgm_player.max_polyphony = 1
 	add_child(_bgm_player)
 	_update_volume()
+	_title = _load_loop("res://assets/audio/title-softlead-loop.wav")
 	_cruise = _load_loop("res://assets/audio/cruise-softlead-loop.wav")
 	_boss = _load_loop("res://assets/audio/boss-softlead-loop.wav")
 	SFX.priority_cue.connect(_duck_for)
@@ -33,6 +35,10 @@ func _load_loop(path: String) -> AudioStreamWAV:
 	stream.loop_begin = 0
 	stream.loop_end = roundi(stream.get_length() * stream.mix_rate)
 	return stream
+
+## 首页与大厅使用同一条声轨，来回切换保留播放位置。
+func play_title() -> void:
+	_select(_title)
 
 func play_bgm() -> void:
 	_select(_cruise)

@@ -131,8 +131,8 @@
 | Autoload | 脚本 | 职责 |
 |----------|------|------|
 | `GameState` | `scripts/battle/game_state.gd` | 全局状态真理源，信号广播中心 |
-| `SFX` | `scripts/audio/sfx_manager.gd` | 程序化音源，8 个开火声部，12 个共享声部。玩家受击、激光预警、破盾、精英击毁各用 1 个专用声部 |
-| `BGM` | `scripts/audio/bgm_manager.gd` | 原创巡航与 Boss 循环、切换与预警衰减 |
+| `SFX` | `scripts/audio/sfx_manager.gd` | 8 个开火声部，11 个共享声部。玩家受击、激光预警、破盾、精英击毁、母舰光束各用 1 个专用声部。主场景按激光阶段同步声音，双人定向脉冲与究极激光互斥，共用光束声部。 |
+| `BGM` | `scripts/audio/bgm_manager.gd` | 首页与大厅续播、巡航与母舰切换、预警衰减。`scripts/generate_assets/music/compose.py` 编曲并调用同目录 `synth.py` 和 `effects.py`，输出到 `assets/audio/` 与 `assets/audio/fx/` |
 | `SpriteFactory` | `scripts/visuals/sprite_factory.gd` | 程序化贴图生成与缓存 |
 | `Leaderboard` | `scripts/persistence/leaderboard.gd` | `ConfigFile` 排行榜持久化 |
 | `Pool` | `scripts/battle/pool.gd` | 子弹 / 命中特效的取用与回收入口，不做节点复用（见 §12） |
@@ -679,6 +679,8 @@ Main 在房主和加入端的 `_rpc_set_boss_bg` 里应用同一个阶段值并�
 ---
 
 ## 16. 验证
+
+`tests/battle_music_probe.gd` 用实时时钟检查切歌、循环、警报衰减和武器声部复用。固定帧率的启动、战斗反馈测试在退出前通过 `tests/audio_drain.gd` 给独立混音线程留出释放时间。
 
 `scenes/offense_window_trial.tscn` 由标题单独启动。它继承战斗主场景，在 `scripts/battle/trials/offense_window_trial.gd` 接管试飞的出生和发射时钟。扇弹复用普通敌机的弹体生成入口，由后排在场状态决定。新版在发射者的死亡信号上核对当前蓄力的截止帧，用试飞自带的绘制节点和短音反馈中断。选卡前可切到 `offense_window_trial_v1.tscn` 的旧版预设。重试沿用预设，离场清除临时选卡。[搭配与复跑](offense_window_trial.md)
 

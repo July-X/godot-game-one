@@ -956,7 +956,7 @@ func apply_network_coop_pulse(next: Dictionary, live_edge := false) -> void:
 	if _pulse.phase == PulsePhase.LOCK or _pulse.phase == PulsePhase.FIRE:
 		face_laser_direction(Vector2(_pulse.to - _pulse.from).normalized())
 	if live_edge and _pulse.phase == PulsePhase.FIRE:
-		SFX.play_enemy_volley()
+		SFX.play_boss_pulse_fire()
 	if uses_first_boss_cues():
 		if was_locked and _pulse.phase != PulsePhase.LOCK:
 			SFX.stop_boss_pulse_lock()
@@ -1563,4 +1563,4 @@ func _spawn_explosion(death_pos: Vector2) -> void:
 	battle.add_child(exp)
 	exp.global_position = death_pos
 	exp.scale = Vector2(4, 4)
-	SFX.play_explosion()
+	SFX.play_mothership_death()

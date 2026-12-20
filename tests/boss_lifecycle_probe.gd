@@ -161,6 +161,12 @@ func _count_overlapping_volley(node: Node) -> void:
 	if is_instance_valid(node) and node.is_in_group("enemy_bullets"):
 		beam_overlapping_volleys += 1
 
+func _beam_playback(stage: String) -> AudioStreamPlayback:
+	var voice: AudioStreamPlayer = SFX.get("_beam_voice")
+	if voice and voice.playing and voice.stream == SFX.get("_stream_beam_" + stage):
+		return voice.get_stream_playback()
+	return null
+
 func _shield_cycle() -> bool:
 	var hull_hp: float = _boss.get_network_health()
 	var after_open_hit := hull_hp - 3.0 * BossModel.BOSS_EXPOSED_DAMAGE_MULTIPLIER
@@ -198,6 +204,7 @@ func _shield_cycle() -> bool:
 	if not _require("physical_break_cancels_unfired_charge", await _wait_until(func():
 			return not _has_boss_shield() and _boss.get_attack_window() == BossModel.AttackWindow.OPEN, 2.1)):
 		return false
+	_check("broken_charge_is_silent", _beam_playback("charge") == null and _beam_playback("fire") == null, "")
 	_check("breaker_does_not_spill_into_hull", _boss.get_network_health() == hull_hp and release_cues == 1
 		and not is_instance_valid(_main._boss_laser_visual), "")
 	_check("hud_break_keeps_hull_full", await _wait_until(func():
@@ -233,6 +240,7 @@ func _shield_cycle() -> bool:
 				and not _boss._laser_locked_direction.is_zero_approx()), 6.0)):
 		return false
 	var locked_aim: Vector2 = _boss._laser_locked_direction
+	_check("charge_audible_after_warning", _beam_playback("charge") != null, "")
 	if _role != "client":
 		_main._player.global_position = Vector2(970, 660)
 	if not _require("locked_aim_does_not_follow_moving_pilot", await _wait_until(func():
@@ -240,6 +248,7 @@ func _shield_cycle() -> bool:
 				and is_instance_valid(_main._boss_laser_visual)
 				and _main._boss_laser_visual._beam_start.direction_to(_main._boss_laser_visual._beam_end).dot(locked_aim) > 0.9999), 1.5)):
 		return false
+	_check("flame_starts_with_sweep", _beam_playback("fire") != null, "")
 	if _role == "client":
 		if not await _check_mid_beam_snapshot():
 			return false
@@ -299,6 +308,7 @@ func _shield_cycle() -> bool:
 	if not _require("same_laser_continues_into_hold", await _wait_until(func():
 			return _boss.get_attack_window() == BossModel.AttackWindow.HOLD, 4.0)):
 		return false
+	_check("flame_survives_shield_break", _beam_playback("fire") != null, "")
 	var hold: LaserModel = _main._boss_laser_visual
 	_check("hold_nose_points_along_beam_after_pilot_moves", _faces_laser_beam()
 		and hold._beam_start.is_equal_approx(in_flight_from) and hold._beam_end.is_equal_approx(in_flight_to), "")
@@ -308,8 +318,10 @@ func _shield_cycle() -> bool:
 		_boss.apply_network_rotation(_boss.global_rotation + PI * 0.5)
 		_check("late_rotation_cannot_steer_firing_boss", _faces_laser_beam()
 			and is_equal_approx(_boss._network_target_rotation, locked_heading), "")
+	var sustained := _beam_playback("fire")
 	_check("shield_refills_during_the_same_live_beam", await _wait_until(func():
 		return _has_boss_shield() and _boss.get_attack_window() == BossModel.AttackWindow.HOLD, 5.0), "")
+	_check("same_flame_after_recharge", sustained != null and sustained == _beam_playback("fire"), "")
 	if not _require("laser_ends_independently_of_raised_shield", await _wait_until(func():
 			return _boss.get_attack_window() == BossModel.AttackWindow.OPEN and _has_boss_shield(), 12.0)):
 		return false
@@ -318,7 +330,9 @@ func _shield_cycle() -> bool:
 	_boss.set_physics_process(false)
 	var cooling: LaserModel = _main._boss_laser_visual
 	_check("open_replaces_danger_with_cooling", is_instance_valid(cooling) and cooling._mode == LaserModel.VisualMode.COOLING, "")
+	_check("flame_releases_at_cooling", _beam_playback("release") != null, "")
 	await _wait_seconds(0.55)
+	_check("no_lingering_flame", _beam_playback("fire") == null and _beam_playback("release") == null, "")
 	_check("cooling_expires_without_extra_shield_release", not is_instance_valid(cooling)
 		and not is_instance_valid(_main._boss_laser_visual) and release_cues == 2 and not is_instance_id_valid(bursts[1]), "")
 	_check("two_distinct_physical_contact_colors", contacts.has(HitModel.ARMOR) and contacts.has(HitModel.HULL), str(contacts.keys()))
@@ -370,13 +384,16 @@ func _check_mid_beam_snapshot() -> bool:
 	var beam: Node2D = _main._boss_laser_visual
 	var original_age: float = beam._age
 	var original_origin: Vector2 = beam._beam_start
+	var original_voice := _beam_playback("fire")
 	_check("active_snapshot_roundtrip", await _resnapshot(), "")
+	_check("snapshot_keeps_flame_playback", original_voice != null and original_voice == _beam_playback("fire"), "")
 	_check("active_snapshot_keeps_node_and_beam", is_same(_boss, _main._boss) and is_same(beam, _main._boss_laser_visual)
 		and beam._age >= original_age and _has_boss_shield(), "")
 	# 模拟渲染副本缺失，实体和主客连接继续运行。
 	_main._clear_boss_laser_visual()
 	_check("missing_beam_snapshot_roundtrip", await _resnapshot(), "")
 	var restored: Node2D = _main._boss_laser_visual
+	_check("snapshot_restores_flame", _beam_playback("fire") != null, "")
 	_check("resnapshot_restores_beam_at_live_age", is_instance_valid(restored) and not is_same(restored, beam)
 		and restored._age >= original_age - 0.10 and restored._beam_start.is_equal_approx(original_origin) and release_cues == 1,
 		"beam_age=%.3f → %.3f" % [original_age, restored._age if is_instance_valid(restored) else -1.0])
@@ -546,6 +563,7 @@ func _alternate_death() -> void:
 			_check("no_late_loot", drops.is_empty() and get_tree().get_nodes_in_group("powerups").is_empty(), str(drops.size()))
 			_check("no_shards_after_exit", bursts.size() == 1 and not is_instance_id_valid(bursts[0]), "")
 			_check("no_laser_after_exit", not is_instance_valid(cooling), "")
+			_check("no_flame_audio_after_exit", not SFX._beam_voice.playing, "")
 
 func _beam_kill_matrix() -> void:
 	_main._wave_director._cooldown = INF
@@ -720,7 +738,9 @@ func _retry_and_leave() -> void:
 		var scene := get_tree().current_scene
 		return scene != null and scene.scene_file_path == "res://scenes/ui/title_screen.tscn", 5)
 	await _wait_seconds(0.6)
-	_check("leaving_battle_cancels_music", title_loaded and not BGM._bgm_player.playing and BGM._target_stream == null, "")
+	_check("leaving_battle_replaces_combat_music", title_loaded and BGM._bgm_player.playing
+		and BGM._target_stream == BGM._title and BGM._bgm_player.stream == BGM._title
+		and is_zero_approx(BGM._duck_db) and BGM.get_child_count() == 1, "")
 
 @rpc("authority", "reliable", "call_local")
 func _leave_battle() -> void:

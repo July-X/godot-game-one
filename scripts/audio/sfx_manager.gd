@@ -5,8 +5,10 @@ signal priority_cue(duration: float)
 var _players: Array[AudioStreamPlayer] = []
 var _shoot_players: Array[AudioStreamPlayer] = []
 # 总预算 24 声部；密集命中只能占用共享池。
-const SHARED_VOICES := 12
+const SHARED_VOICES := 11
 const SHOOT_VOICES := 8
+const BEAM_LOOP_START := 1.0  # effects.py 的第一秒只在点火时播放
+var _beam_voice: AudioStreamPlayer
 var _hurt_voice: AudioStreamPlayer
 var _warning_voice: AudioStreamPlayer
 var _break_voice: AudioStreamPlayer
@@ -15,81 +17,63 @@ var _mix_time := 0.0
 var _next_play := {}
 var _shoot_index: int = 0
 
-var _stream_shoot: AudioStreamWAV
-var _stream_enemy_death: AudioStreamWAV
-var _stream_elite_death: AudioStreamWAV
-var _stream_shield_hit: AudioStreamWAV
-var _stream_shield_break: AudioStreamWAV
-var _stream_boss_warning: AudioStreamWAV
-var _stream_boss_approach: AudioStreamWAV
-var _stream_boss_shield_recharge: AudioStreamWAV
-var _stream_boss_pulse_lock: AudioStreamWAV
-var _stream_boss_reward: AudioStreamWAV
-var _stream_transport_approach: AudioStreamWAV
-var _stream_volley: AudioStreamWAV
-var _stream_laser: AudioStreamWAV
-var _stream_player_hurt: AudioStreamWAV
-var _stream_ui_confirm: AudioStreamWAV
-var _stream_ui_select: AudioStreamWAV
-var _stream_explosion: AudioStreamWAV
-## 命中确认音按强度分档生成：轻微命中用高频短促"叮"，强度高时降低音高、
-## 拉长尾巴，听感上就是"这一下更重"。比播放同一个音再调音量更有质感。
-var _hit_streams: Array[AudioStreamWAV] = []
-## 擦弹 tick 音：单个高频短音，靠 pitch_scale 变化
-var _graze_stream: AudioStreamWAV = null
-## 闪避音效：下行扫频，听感上是一声呼
-var _stream_dash: AudioStreamWAV
-## 连击计数：连续命中时逐步升调，中断后回落。极低成本却最能放大"我打中了"的感觉。
+# 自动加载脚本会先于新素材的首次导入被解析，等实例创建时再加载音色。
+var _stream_shoot: AudioStreamWAV = _effect("shoot")
+var _stream_enemy_death: AudioStreamWAV = _effect("enemy_death")
+var _stream_elite_death: AudioStreamWAV = _effect("elite_death")
+var _stream_shield_hit: AudioStreamWAV = _effect("shield_hit")
+var _stream_shield_break: AudioStreamWAV = _effect("shield_break")
+var _stream_boss_warning: AudioStreamWAV = _effect("warning")
+var _stream_beam_charge: AudioStreamWAV = _effect("beam_charge")
+var _stream_beam_fire: AudioStreamWAV = _effect("beam_fire")
+var _stream_beam_release: AudioStreamWAV = _effect("beam_release")
+var _stream_boss_approach: AudioStreamWAV = _effect("approach")
+var _stream_boss_shield_recharge: AudioStreamWAV = _effect("recharge")
+var _stream_boss_pulse_lock: AudioStreamWAV = _effect("pulse")
+var _stream_boss_pulse_fire: AudioStreamWAV = _effect("boss_pulse_fire")
+var _stream_boss_reward: AudioStreamWAV = _effect("reward")
+var _stream_transport_approach: AudioStreamWAV = _effect("transport")
+var _stream_volley: AudioStreamWAV = _effect("volley")
+var _stream_laser: AudioStreamWAV = _effect("laser")
+var _stream_player_hurt: AudioStreamWAV = _effect("hurt")
+var _stream_ui_confirm: AudioStreamWAV = _effect("confirm")
+var _stream_ui_select: AudioStreamWAV = _effect("select")
+var _stream_explosion: AudioStreamWAV = _effect("explosion")
+var _stream_dash: AudioStreamWAV = _effect("dash")
+var _stream_fusion: AudioStreamWAV = _effect("fusion")
+var _stream_cannon: AudioStreamWAV = _effect("cannon")
+var _stream_mothership: AudioStreamWAV = _effect("mothership")
+var _graze_stream: AudioStreamWAV = _effect("graze")
+var _hit_streams: Array[AudioStreamWAV] = [
+	_effect("hit_0"), _effect("hit_1"),
+	_effect("hit_2"), _effect("hit_3"),
+]
+
+## 连续命中时逐步升调，中断后回落。
 var _combo: int = 0
 var _combo_decay_left: float = 0.0
 const COMBO_WINDOW: float = 1.2
 const COMBO_MAX_PITCH_STEPS: int = 8
 const COMBO_PITCH_RATIO: float = 1.0595  ## 每个半音（2^(1/12)）
 
+## 只有本管理器拥有这套音色，与 BGM 一样独立于全局资源缓存。
+func _effect(key: String) -> AudioStreamWAV:
+	return ResourceLoader.load("res://assets/audio/fx/%s.wav" % key, "AudioStreamWAV",
+		ResourceLoader.CACHE_MODE_IGNORE) as AudioStreamWAV
+
 func _ready() -> void:
-	_stream_shoot = _percussion(830, 285, 0.055, 0.24, 0.16)
-	_stream_laser = _generate_sweep(1200, 400, 0.06, 0.15)
-	_stream_enemy_death = _percussion(445, 90, 0.13, 0.44, 0.36)
-	_stream_elite_death = _percussion(235, 48, 0.27, 0.68, 0.32, 0.088)
-	_stream_shield_hit = _percussion(1950, 830, 0.075, 0.34, 0.23)
-	_stream_shield_break = _percussion(1450, 165, 0.18, 0.57, 0.66, 0.050)
-	_stream_volley = _percussion(470, 250, 0.085, 0.20, 0.12)
-	_stream_boss_warning = _generate_tone(880, 0.16, 0.42)
-	var gap := PackedByteArray()
-	gap.resize(roundi(0.065 * _stream_boss_warning.mix_rate) * 2)
-	_stream_boss_warning.data += gap + _generate_tone(1245, 0.23, 0.45).data
-	_stream_boss_approach = _generate_tone(523.25, 0.12, 0.35)
-	_stream_boss_approach.data += gap + _generate_tone(349.23, 0.22, 0.39).data
-	_stream_boss_shield_recharge = _generate_sweep(315.0, 850.0, 0.29, 0.23, 0.085)
-	_stream_boss_pulse_lock = _generate_tone(720.0, 0.085, 0.15)
-	_stream_boss_reward = _generate_tone(466.16, 0.085, 0.15)
-	_stream_boss_reward.data += _generate_tone(698.46, 0.125, 0.14).data
-	_stream_transport_approach = _generate_sweep(380.0, 250.0, 0.18, 0.18)
-	_stream_player_hurt = _generate_tone(200.0, 0.2, 0.4)
-	_stream_ui_confirm = _generate_tone(800.0, 0.08, 0.25)
-	_stream_ui_select = _generate_tone(500.0, 0.05, 0.15)
-	_stream_explosion = _generate_noise(0.3, 0.4)
-	## 4 档命中音：强度越高，基频越低、尾巴越长
-	var hit_specs: Array = [
-		{freq = 990.0, dur = 0.045, vol = 0.17},
-		{freq = 840.0, dur = 0.055, vol = 0.20},
-		{freq = 700.0, dur = 0.07, vol = 0.24},
-		{freq = 590.0, dur = 0.09, vol = 0.28},
-	]
-	for spec in hit_specs:
-		_hit_streams.append(_generate_tone(float(spec.freq), float(spec.dur), float(spec.vol)))
-	_graze_stream = _generate_tone(2400.0, 0.03, 0.16)
-	_stream_dash = _generate_sweep(900.0, 260.0, 0.14, 0.28)
 	_hurt_voice = _new_voice(_stream_player_hurt)
 	_warning_voice = _new_voice(_stream_boss_warning)
+	_stream_beam_fire.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	_stream_beam_fire.loop_begin = roundi(BEAM_LOOP_START * _stream_beam_fire.mix_rate)
+	_stream_beam_fire.loop_end = roundi(_stream_beam_fire.get_length() * _stream_beam_fire.mix_rate)
+	_beam_voice = _new_voice()
 	_break_voice = _new_voice(_stream_shield_break)
 	_elite_voice = _new_voice(_stream_elite_death)
 	for i in SHARED_VOICES:
 		_players.append(_new_voice())
 	for i in SHOOT_VOICES:
-		var player := _new_voice()
-		player.volume_db = 1.5
-		_shoot_players.append(player)
+		_shoot_players.append(_new_voice())
 
 func _new_voice(stream: AudioStream = null) -> AudioStreamPlayer:
 	var voice := AudioStreamPlayer.new()
@@ -103,6 +87,7 @@ func _get_available_player(pool: Array[AudioStreamPlayer]) -> AudioStreamPlayer:
 			return player
 	return null
 
+## 进攻窗口试飞保留独立的双音对照样本。
 func _generate_tone(freq: float, duration: float, volume: float = 0.3, sample_rate: int = 44100) -> AudioStreamWAV:
 	var num_samples := int(duration * sample_rate)
 	var data := PackedByteArray()
@@ -125,78 +110,6 @@ func _generate_tone(freq: float, duration: float, volume: float = 0.3, sample_ra
 	stream.data = data
 	return stream
 
-func _generate_sweep(start_f: float, end_f: float, duration: float, volume: float = 0.3, fade_in: float = 0.0) -> AudioStreamWAV:
-	var sample_rate := 44100
-	var num_samples := int(duration * sample_rate)
-	var data := PackedByteArray()
-	data.resize(num_samples * 2)
-	var phase := 0.0
-	for i in num_samples:
-		var t: float = float(i) / num_samples
-		var freq: float = lerp(start_f, end_f, t)
-		var decay: float = 1.0 - t * 0.7
-		if fade_in > 0.0:
-			decay *= minf(float(i) / (fade_in * sample_rate), 1.0)
-			decay *= minf((num_samples - i) / (0.045 * sample_rate), 1.0)
-		phase = fmod(phase + freq / sample_rate, 1.0)
-		var sv: float = sin(phase * TAU) * volume * decay
-		var si: int = clampi(int(sv * 32767), -32768, 32767)
-		data[i * 2] = si & 0xFF
-		data[i * 2 + 1] = (si >> 8) & 0xFF
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.stereo = false
-	stream.mix_rate = 44100
-	stream.data = data
-	return stream
-
-func _generate_noise(duration: float, volume: float = 0.3) -> AudioStreamWAV:
-	var sample_rate := 44100
-	var num_samples := int(duration * sample_rate)
-	var data := PackedByteArray()
-	data.resize(num_samples * 2)
-	var decay: float = 1.0
-	var decay_step: float = 1.0 / num_samples
-	for i in num_samples:
-		decay = maxf(decay - decay_step * 1.5, 0.0)
-		var sv: float = randf_range(-1.0, 1.0) * volume * decay
-		var si: int = clampi(int(sv * 32767), -32768, 32767)
-		data[i * 2] = si & 0xFF
-		data[i * 2 + 1] = (si >> 8) & 0xFF
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.stereo = false
-	stream.mix_rate = 44100
-	stream.data = data
-	return stream
-
-## 仅在初始化时合成。噪声使用独立种子，不消耗战斗的随机序列。
-func _percussion(start_hz: float, end_hz: float, duration: float, gain: float,
-		grit: float, second_strike: float = 0.0) -> AudioStreamWAV:
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = 44100
-	var samples := roundi(duration * wav.mix_rate)
-	var pcm := PackedByteArray()
-	pcm.resize(samples * 2)
-	var noise := RandomNumberGenerator.new()
-	noise.seed = 20261120
-	var phase := 0.0
-	for i in samples:
-		var time := float(i) / wav.mix_rate
-		var tail := second_strike > 0 and time >= second_strike
-		var age := time - second_strike if tail else time
-		var span := duration - second_strike if tail else duration
-		var t := age / span
-		var pitch := lerpf(start_hz * (0.52 if tail else 1.0), end_hz, 1.0 - pow(1.0 - t, 3))
-		phase += TAU * pitch / wav.mix_rate
-		var body := 0.78 * sin(phase) + 0.22 * sin(2.37 * phase)
-		var sample_value := lerpf(body, noise.randf_range(-1, 1), grit * exp(-3.0 * t))
-		var envelope := minf(age / 0.0015, 1.0) * exp(-4.8 * t) * (1.0 - t)
-		pcm.encode_s16(i * 2, roundi(32767 * gain * sample_value * envelope * (0.55 if tail else 1.0)))
-	wav.data = pcm
-	return wav
-
 func _admit(stream: AudioStream, interval: float) -> bool:
 	if _mix_time < float(_next_play.get(stream, 0.0)):
 		return false
@@ -210,11 +123,24 @@ func play_shoot() -> void:
 func play_laser() -> void:
 	_play_shot(_stream_laser)
 
-func _play_shot(stream: AudioStreamWAV) -> void:
+func play_fusion() -> void:
+	_play_stream(_stream_fusion, _players)
+
+func play_cannon(strength: float) -> void:
+	# 与炮口亮度共用已经同步的蓄力值，满能时重心下沉。
+	var power := clampf(strength, 0.0, 1.0)
+	_play_shot(_stream_cannon, lerpf(1.24, 0.88, power), lerpf(-5.0, 0.0, power))
+
+func play_mothership_death() -> void:
+	_play_stream(_stream_mothership, _players)
+
+func _play_shot(stream: AudioStreamWAV, pitch := 1.0, gain_db := 1.5) -> void:
 	var p := _shoot_players[_shoot_index % _shoot_players.size()]
 	_shoot_index += 1
 	p.stop()
 	p.stream = stream
+	p.pitch_scale = pitch
+	p.volume_db = gain_db
 	p.play()
 
 func play_enemy_death() -> void:
@@ -237,6 +163,30 @@ func play_elite_death() -> void:
 func play_boss_warning() -> void:
 	_play_priority_warning(_stream_boss_warning)
 
+func charge_boss_beam(age: float) -> void:
+	if age < _stream_beam_charge.get_length():
+		_beam_voice.stream = _stream_beam_charge
+		_beam_voice.play(maxf(0.0, age))
+
+func fire_boss_beam(age: float, ignition: bool) -> void:
+	_beam_voice.stream = _stream_beam_fire
+	if ignition:
+		_beam_voice.play()
+		priority_cue.emit(0.48)
+	else:
+		# 快照只恢复持续声。即使还在推进第一秒，也不补播一次爆发。
+		var period := _stream_beam_fire.get_length() - BEAM_LOOP_START
+		_beam_voice.play(BEAM_LOOP_START + fposmod(age - BEAM_LOOP_START, period))
+
+func release_boss_beam() -> void:
+	_beam_voice.stream = _stream_beam_release
+	_beam_voice.play()
+
+func stop_boss_beam() -> void:
+	_beam_voice.stop()
+	if _warning_voice.stream == _stream_boss_warning:
+		_warning_voice.stop()
+
 func play_boss_approach() -> void:
 	_play_priority_warning(_stream_boss_approach)
 
@@ -245,6 +195,11 @@ func play_boss_shield_recharge() -> void:
 
 func play_boss_pulse_lock() -> void:
 	_play_stream(_stream_boss_pulse_lock, _players)
+
+func play_boss_pulse_fire() -> void:
+	# 定向脉冲和持续激光互斥，短炮也能避开普通命中声部的限额。
+	_beam_voice.stream = _stream_boss_pulse_fire
+	_beam_voice.play()
 
 func play_first_boss_reward() -> void:
 	_play_stream(_stream_boss_reward, _players)
@@ -270,6 +225,13 @@ func stop_first_boss_cues(include_break := false) -> void:
 	if include_break:
 		_break_voice.stop()
 
+## 声部属于全局节点。离场时清掉残响和限频状态，避免下一局沿用上局的声音。
+func stop_all() -> void:
+	for voice: AudioStreamPlayer in get_children():
+		voice.stop()
+	_next_play.clear()
+	reset_combo()
+
 func _play_priority_warning(stream: AudioStreamWAV) -> void:
 	_warning_voice.stream = stream
 	_warning_voice.play()
@@ -289,13 +251,11 @@ func play_explosion() -> void:
 	_play_stream(_stream_explosion, _players)
 
 
-## 擦弹 tick：音高随层数上升，形成"越擦越亮"的连续反馈。
-## 用短促高频的正弦（不是扫频），因为它要密集触发、需要和射击音区分开。
-## 闪避音效
 func play_dash() -> void:
 	_play_stream(_stream_dash, _players)
 
 
+## 随层数升调，保留与主炮不同的音区。
 func play_graze_tick(stacks: int) -> void:
 	if _graze_stream == null:
 		return

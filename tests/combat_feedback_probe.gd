@@ -175,5 +175,10 @@ func _process(_delta: float) -> void:
 			if OS.get_cmdline_user_args().has("audio-tail"):
 				_check("hurt_finished_under_fire", hurt_finished)
 			print("[feedback] SUMMARY pass=%d failed=%d" % [passed, failed])
+			if DisplayServer.get_name() == "headless":
+				set_process(false)
+				main.queue_free()
+				await get_tree().process_frame
+				await preload("res://tests/audio_drain.gd").finish(get_tree())
 			get_tree().quit(1 if failed else 0)
 	tick += 1

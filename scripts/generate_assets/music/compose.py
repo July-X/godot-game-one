@@ -1,109 +1,173 @@
-import numpy as np, wave
+"""Eclipse Route • render the complete score and effects with Python + NumPy."""
+import argparse
 from pathlib import Path
-R=44100; BPM=132; B=60/BPM; N=round(32*B*R); tw=2*np.pi
-rng=np.random.default_rng(61412)
-def ts(s):return np.arange(max(0,round(s*R)))/R
-def hz(n):return 440*2**((n-69)/12)
-def gate(t,s,a,d):return np.clip(t/a,0,1)*np.clip((s-t)/d,0,1)
-def add(m,t,s,pan=0):
-    ix=(round(t*R)+np.arange(len(s)))%len(m)
-    m[ix,0]+=s*np.sqrt((1-pan)/2); m[ix,1]+=s*np.sqrt((1+pan)/2)
-def sine(f,t):return np.sin(tw*f*t)
-def voice(note,s,kind='lead'):
-    t=ts(s);f=hz(note)
-    if kind=='lead':
-        v=np.sin(tw*f*t+.05*np.sin(tw*5.6*t))+.24*sine(f*2,t)+.29*sine(f*3,t)+.09*sine(f*5,t)
-        v+=.12*sine(f*1.006,t)
-        return v*gate(t,s,.012,.062)*(.70+.30*np.exp(-t*6))
-    if kind=='bass':
-        return (sine(f,t)+.24*sine(f*2,t)+.18*sine(f*3,t))*gate(t,s,.009,.037)*(.52+.48*np.exp(-t*8))
-    if kind=='counter':
-        return (sine(f,t)+.21*sine(f*2.01,t)+.12*sine(f*3,t))*gate(t,s,.013,.11)*np.exp(-t*3.9)
-    return (sine(f,t)+.31*sine(f*1.005,t)+.16*sine(f*2,t))*gate(t,s,.51,.72)
-def drum(k):
-    s={'kick':.22,'snare':.17,'hat':.081,'tom':.25}[k];t=ts(s)
-    n=rng.uniform(-1,1,len(t))
-    if k=='kick':v=np.sin(tw*(50*t+1.52*(1-np.exp(-t*29))))*np.exp(-t*18)+.13*n*np.exp(-t*85)
-    if k=='tom':v=np.sin(tw*(88*t+1.4*(1-np.exp(-t*18))))*np.exp(-t*13)
-    if k=='snare':v=(n*.9+sin_bend(t)*.41)*np.exp(-t*24)
-    if k=='hat':v=(n-np.roll(n,1))*.53*np.exp(-t*57)
-    return v*gate(t,s,.002,.025)
-def sin_bend(t):return np.sin(tw*(154*t+1.25*(1-np.exp(-t*19))))
-# D minor. The four-note hook is D, F, G, A, with a rest between the answer and next cell.
-# Positions are in quarter beats. Melody is written, not derived from a reference recording.
-H=[
-[(0,74,.30),(.5,77,.23),(1.25,79,.24),(1.5,81,.76),(2.75,79,.23),(3,77,.54)],
-[(0,74,.26),(.5,77,.23),(1.25,81,.23),(1.5,84,1.0),(3,81,.24),(3.5,79,.34)],
-[(0,77,.3),(.5,79,.26),(1.25,81,.23),(1.5,86,.82),(2.75,84,.22),(3,81,.6)],
-[(.25,79,.26),(.75,77,.31),(1.5,74,1.04),(3.5,72,.25)],
-[(0,74,.30),(.5,77,.23),(1.25,79,.24),(1.5,81,.79),(2.75,84,.23),(3,86,.66)],
-[(0,84,.27),(.5,81,.29),(1.25,79,.24),(1.5,77,.88),(3,79,.48)],
-[(0,81,.26),(.5,82,.25),(1.25,81,.25),(1.5,79,.64),(2.5,76,.25),(3,73,.55)],
-[(0,74,1.25),(1.75,69,.3),(2.25,72,.32),(3,73,.38)]
+
+import numpy as np
+
+from synth import Mix, RATE, drums, gate, instrument, save, time, wind
+
+# Bass, then close upper voicings. Pitch numbers use middle C = 60.
+CHORDS = {
+    "d": (38, 57, 62, 65, 76), "b": (34, 57, 62, 65, 70),
+    "f": (41, 57, 60, 65, 72), "c": (36, 55, 60, 64, 74),
+    "g": (31, 55, 58, 65, 69), "a": (33, 55, 61, 64, 69),
+    "e": (39, 58, 63, 67, 74), "s": (33, 55, 62, 64, 69),
+}
+# Onset, pitch, duration in quarter notes. Four related eight-bar phrases.
+HOOK = [
+    [(0,74,.62), (.75,77,.38), (1.5,79,.46), (2,81,1.7)],
+    [(.5,79,.4), (1,77,1.12), (2.5,74,.49), (3.25,69,.5)],
+    [(0,72,1.25), (1.5,77,.4), (2,79,.64), (2.75,81,.75)],
+    [(0,76,1.7), (2.5,72,.37), (3,74,.75)],
+    [(0,74,.62), (.75,77,.38), (1.5,79,.46), (2,81,.6), (2.75,84,1)],
+    [(0,86,1.32), (1.5,84,.36), (2,81,.86), (3,77,.65)],
+    [(0,79,1.1), (1.25,77,.38), (2,76,.94), (3.25,72,.43)],
+    [(0,73,1.4), (2.5,69,.4), (3.25,73,.53)],
 ]
-BOSS=[
-H[0],[(0,74,.30),(.5,77,.23),(1.25,79,.24),(1.5,82,.85),(3.25,81,.46)],
-[(0,74,.30),(.5,77,.23),(1.25,79,.24),(1.5,81,.78),(3,76,.41)],
-[(0,77,.36),(.75,75,.25),(1.5,74,1.34)],
-H[0],[(0,74,.30),(.5,77,.23),(1.25,79,.24),(1.5,82,.85),(3,84,.44)],
-[(0,81,.30),(.5,79,.31),(1.25,77,.31),(1.75,76,.70),(3,73,.46)],
-[(0,74,1.2),(2.50,72,.31),(3,73,.64)]
+ANSWER = [
+    [(0,69,1.4), (2.5,72,.56), (3.25,74,1.25)],
+    [(1,77,1.8)], [(0,70,1.4), (2,74,.6), (2.75,77,1.3)],
+    [(1,76,1.65), (3.25,67,.38)],
+    [(0,69,1.1), (1.5,72,.32), (2,77,1.7)],
+    [(.5,74,.72), (1.5,69,1.12)], [(0,70,1.7), (2.5,69,.45), (3,67,.68)],
+    [(0,64,1.6), (2,69,.6), (2.75,73,.96)],
 ]
-def song(boss=False):
-    m=np.zeros((N,2)); drums={k:drum(k) for k in ['kick','snare','hat','tom']}
-    chords=([[38,45,50,53],[38,46,50,53],[39,46,50,55],[38,45,51,57],[38,45,50,53],[38,46,50,55],[33,45,49,55],[38,45,50,53]] if boss else
-    [[38,45,50,53],[38,45,53,57],[34,46,53,57],[36,48,55,58],[38,45,50,53],[41,48,53,57],[33,45,49,55],[38,45,50,53]])
-    for j,ch in enumerate(chords):
-        o=j*4
-        for p,n,l in (BOSS if boss else H)[j]:
-            if boss:n-=12
-            v=voice(n,l*B,'lead')
-            add(m,(o+p)*B,v*(.124 if boss else .147),-.05)
-            add(m,(o+p)*B+.76*B,v*.028,.62)
-            add(m,(o+p)*B+1.23*B,v*.014,-.69)
-        for i,n in enumerate(ch[1:]):
-            add(m,(o-.54)*B,voice(n+12,4.75*B,'pad')*(.028 if boss else .036),(-.67,0,.68)[i])
-        basspat=[(0,0,.4),(.5,0,.33),(1.25,7,.23),(1.75,0,.28),(2.5,0,.36),(3,12,.36),(3.5,0,.31)]
-        if boss:basspat=[(0,0,.72),(.75,0,.24),(1.5,0,.32),(2.5,7,.26),(3,0,.38),(3.5,1 if j in (1,3,5) else 0,.33)]
-        for p,n,l in basspat:
-            add(m,(o+p)*B,voice(ch[0]+n,l*B,'bass')*(.175 if boss else .137))
-        if not boss and (j==1 or j==3 or j==5 or j==7):
-            for p,n in [(2.75,ch[1]+24),(3.25,ch[2]+24)]:
-                add(m,(o+p)*B,voice(n,.48*B,'counter')*.066,.45)
-        for p in ([0,1.5,2.75,3.5] if boss else [0,1.5,2.5]):
-            add(m,(o+p)*B,drums['kick']*(.23 if boss else .176))
-        for p in ([2] if boss else [1,3]):add(m,(o+p)*B,drums['snare']*.17,-.10)
-        for p in (1.25,3.25) if boss else (.5,1.5,2.5,3.5):
-            add(m,(o+p)*B,drums['hat']*(.029 if boss else .046),.27)
-        if j in (3,7):
-            for p,a in [(3.25,.072),(3.50,.095),(3.75,.107)]:
-                add(m,(o+p)*B,drums['tom']*a,-.28)
-    return m
-def save(p,x):
-    with wave.open(p,'wb') as a:
-        a.setparams((2,2,R,0,'NONE','not compressed'))
-        a.writeframes(np.int16(np.clip(x,-.999,.999)*32767).tobytes())
-def win(m):
-    t=ts(len(m)/R);return m*(np.minimum(t/.015,1)*np.minimum((len(m)/R-t)/.18,1))[:,None]
-def rms(m):return np.sqrt(np.mean(m*m))
-flight=song(); boss=song(True); boss*=rms(flight)/rms(boss)*.97
-clip=np.vstack((win(flight),np.zeros((round(.45*R),2)),win(boss)))
-clip*= .83/np.max(np.abs(clip))
-save('arcade-theme.wav',clip)
-# Offline check using the exact generated effects from the Godot source.
-W=Path('/tmp/sbh-ui-draft/audio-engine')
-def read(n):
-    with wave.open(str(W/(n+'.wav'))) as w:
-        return np.frombuffer(w.readframes(w.getnframes()),dtype='<i2').astype(float)/32768
-if W.exists():
-    beat=win(boss)*.50; fx=np.zeros_like(beat); t=ts(len(beat)/R); g=t*0+1
-    for i in (1.1,1.27,1.44,2.8,3.0,3.2,5.00,5.19,5.4,6.8,7.0,9.5,9.7,10.4,12.1,12.3):
-        a=read('shoot')*1.18; p=round(i*R); fx[p:p+len(a)]+=a[:,None]
-    for i,k in [(1.45,'hit'),(3.29,'hit'),(4.0,'boss_warning'),(5.46,'enemy_death'),(7.35,'player_hurt'),(10.8,'shield_break'),(12.5,'hit')]:
-        a=read(k); p=round(i*R); fx[p:p+len(a)]+=a[:,None]
-        if k in ('boss_warning','player_hurt'):
-            g=np.minimum(g,1-.43*np.clip((t-i+.035)/.035,0,1)*np.exp(-np.maximum(t-i,0)/.30))
-    mix=beat*g[:,None]+fx
-    print('cue-mix peak',round(20*np.log10(abs(mix).max()),1),'dBFS')
-    save('arcade-cue-preview.wav',mix)
-print('stage',round(N/R,3),'sec each; clip',round(len(clip)/R,3),'sec', 'peak',round(20*np.log10(abs(clip).max()),1),'dBFS', 'rms',round(20*np.log10(rms(clip)),1),'dBFS')
+SHADOW = [
+    HOOK[0], [(.5,82,.4), (1.25,81,.6), (2,77,1.42)],
+    [(0,79,.6), (.75,75,1.0), (2.5,74,1.15)], [(0,69,1.55), (3,72,.65)],
+    [(0,74,.45), (.75,77,.55), (1.5,79,.46), (2,82,1.62)],
+    [(.5,84,.4), (1,82,.42), (1.75,79,1.5)],
+    [(0,75,1.3), (1.5,74,.44), (2,70,1.2)], HOOK[7],
+]
+# Each section changes both orchestration and harmony, including the final reprise.
+SCORE = {
+    "title": (96, [("dbfcdbca", HOOK), ("fdbcfdga", ANSWER)]),
+    "cruise": (120, [("dbfcdbca", HOOK), ("fdbcfdga", ANSWER), ("dbfcgbca", HOOK)]),
+    "boss": (144, [("dbedbgea", SHADOW), ("dbgcdbea", SHADOW), ("dbedbgea", SHADOW)]),
+}
+
+
+def compose(stage):
+    bpm, sections = SCORE[stage]
+    beat = 60 / bpm
+    seconds = 32 * len(sections) * beat
+    music, rhythm = Mix(seconds, True), Mix(seconds, True)
+    kit = drums()
+    home, boss = stage == "title", stage == "boss"
+    for section, (harmony, melody) in enumerate(sections):
+        for bar, key in enumerate(harmony):
+            start = 32*section + 4*bar
+            bass, *chord = CHORDS[key]
+            sparse = section == 1 and bar < 4
+            reprise = section == 2
+
+            def play(voice, pos, note, length, level, pan=0, delay=0):
+                sound = instrument(voice, note, length * beat)
+                onset = (start+pos)*beat
+                bus = rhythm if voice == "bass" else music
+                bus.place(onset, sound, level, pan)
+                if delay:
+                    bus.place(onset+.75*beat, sound, level*delay, .65)
+                    bus.place(onset+1.5*beat, sound, level*delay*.47, -.7)
+
+            # Give the horizon a slow stereo movement, with the bass in mono.
+            for pitch, pan in zip(chord, [-.65, .38, -.27, .75]):
+                play("strings", -.41, pitch, 4.95, .115 if home else .079, pan)
+            for pos, note, length in melody[bar]:
+                if home:
+                    play("glass", pos+.33, note-12, length+1.3, .48, -.18, .25)
+                elif boss:
+                    if sparse:
+                        play("glass", pos, note, length+.75, .33, .23, .27)
+                    else:
+                        play("brass", pos, note-12, length, .39, -.1, .18)
+                        if reprise and length >= .6:
+                            play("lead", pos, note, length, .25, .18, .16)
+                else:
+                    play("lead", pos, note, length, .43, -.08, .21)
+                    if reprise:
+                        play("brass", pos, note-12, length, .19, .23)
+            # Off-beat arpeggios answer the melody from the opposite side.
+            steps = [0, 2, 1, 3, 2, 1, 3, 1]
+            for i, step in enumerate(steps):
+                if (home or sparse) and i not in (1, 4, 6):
+                    continue
+                at = i*.5 + (.25 if boss else .04*(i % 2))
+                play("glass" if home else "pluck", at, chord[step]+(12 if home else 0),
+                     1.15 if home else .46, .119 if i % 2 else .083, (-1)**i*.55)
+            if home:
+                play("strings", -.2, bass, 4.63, .24)
+                if section and bar < 7:
+                    rhythm.place(start*beat, kit["kick"], .22)
+                continue
+
+            # 3+3+2 brass accents over a half-time backbeat in the boss section.
+            if sparse:
+                pattern = [(0,0,1.6), (2.5,7,.7)]
+            elif boss:
+                pattern = [(0,0,.68), (.75,0,.5), (1.5,12,.37), (2.5,0,.36), (3,0,.68)]
+                for pos, weight in [(0,.23), (.75,.17), (1.5,.21), (3,.16)]:
+                    play("brass", pos, bass+12, .55, weight, -.36)
+                    play("brass", pos, bass+19, .5, weight*.67, .38)
+                for at, length in [(0,.65), (.75,.64), (1.5,.42), (2.5,.35), (3,.78)]:
+                    play("wire", at, bass, length, .37, -.56)
+                    play("wire", at+.027, bass+.13, length, .36, .56)
+                if bar in (0, 4):
+                    t = time(1.6)
+                    for side in (-1, 1):
+                        wash = wind(t, 72+side, 3300, 12500) * gate(t, .008) * np.exp(-3*t)
+                        music.place(start*beat, wash, .14, .83*side)
+                    hit_tone = np.sin(2*np.pi*(39*t + 2.4*(1-np.exp(-t*19))))
+                    rhythm.place(start*beat, hit_tone*gate(t)*np.exp(-3*t), .56)
+            else:
+                pattern = [(.12,0,.55), (.75,12,.33), (1.5,0,.6), (2.25,7,.43),
+                           (2.95,0,.44), (3.5,12,.38)]
+            for pos, interval, length in pattern:
+                play("bass", pos, bass+interval, length, .54 if boss else .48)
+
+            def hit(name, pos, gain, pan=0):
+                rhythm.place((start+pos)*beat, kit[name], gain, pan)
+
+            kicks = [0] if sparse else ([0,.75,1.5,2.75,3.5] if boss else [0,1.5,2,3.5])
+            for pos in kicks:
+                hit("kick", pos, .78 if boss else .67)
+            for pos in ([2] if boss or sparse else [1,3]):
+                hit("snare", pos, .43 if boss else .34)
+                hit("snare", pos+.042, .105, -.57)
+            if not sparse:
+                for i in range(8):
+                    hit("open" if i == 5 else "hat", i*.5, .085 if i%2 else .042, .32)
+                    if reprise and i%2:
+                        hit("hat", i*.5+.25, .046, -.41)
+            if bar in (3, 7):
+                for i in range(3):
+                    hit("tom", 3.25+i*.25, .25+i*.09, i*.42-.42)
+                t = time(beat*3)
+                swell = wind(t, bar+section, 1700, 7200)*gate(t,.13,.08)*(t/t[-1])**3
+                music.place((start+1)*beat, swell, .091, -.3)
+
+    # Reflect only the melodic instruments. Wrap the tails into the first bar.
+    wet = music.data.copy()
+    if home:
+        for i in range(1, 7):
+            wet += np.roll(music.data[:, ::-1], round(i*beat*RATE*.75), axis=0) * .24 * .72**i
+    for i, ms in enumerate([39, 71, 109, 163, 231, 313, 421, 569, 737, 947]):
+        wet += np.roll(music.data[:, ::-1], round(RATE*ms/1000), axis=0) * .12 * .83**i
+    mix = wet + rhythm.data
+    mix -= mix.mean(axis=0)
+    mix = np.tanh(.79*mix)
+    return mix * ((.042 if home else .055) / np.sqrt(np.mean(mix**2)))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--only", choices=(*SCORE, "fx"))
+    args = parser.parse_args()
+    args.output.mkdir(parents=True, exist_ok=True)
+    for stage in SCORE:
+        if not args.only or args.only == stage:
+            save(args.output / f"{stage}-softlead-loop.wav", compose(stage))
+    if args.only in (None, "fx"):
+        from effects import render
+        render(args.output / "fx")
