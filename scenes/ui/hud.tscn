@@ -37,24 +37,26 @@ script = ExtResource("1")
 theme_override_colors/font_color = Color(1, 0.85, 0.57, 1)
 theme_override_colors/font_outline_color = Color(0.025, 0.05, 0.11, 1)
 theme_override_constants/outline_size = 3
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 24
 text = "总分 0"
 
 [node name="LevelLabel" type="Label" parent="."]
 theme_override_colors/font_color = Color(0.73, 0.81, 0.93, 1)
 theme_override_colors/font_outline_color = Color(0.025, 0.05, 0.11, 1)
 theme_override_constants/outline_size = 3
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 20
 text = "等级 1"
 
 [node name="PhaseLabel" type="Label" parent="."]
 theme_override_colors/font_outline_color = Color(0.025, 0.05, 0.11, 1)
 theme_override_constants/outline_size = 3
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 18
 
 [node name="PlayerScoresLabel" type="Label" parent="."]
-theme_override_colors/font_color = Color(0.57, 0.68, 0.79, 1)
-theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.78, 0.87, 0.99, 1)
+theme_override_font_sizes/font_size = 17
+theme_override_colors/font_outline_color = Color(0.025, 0.05, 0.11, 1)
+theme_override_constants/outline_size = 3
 
 [node name="LocalPilot" parent="." instance=ExtResource("2")]
 
@@ -66,18 +68,22 @@ theme_override_constants/separation = 2
 
 [node name="GrazeLabel" type="Label" parent="."]
 theme_override_colors/font_color = Color(0.55, 0.9, 1, 1)
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 18
+theme_override_colors/font_outline_color = Color(0.025, 0.05, 0.11, 1)
+theme_override_constants/outline_size = 3
 
 [node name="EvolutionLabel" type="Label" parent="."]
 visible = false
 theme_override_colors/font_color = Color(1, 0.85, 0.45, 1)
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 17
 autowrap_mode = 3
+theme_override_colors/font_outline_color = Color(0.025, 0.05, 0.11, 1)
+theme_override_constants/outline_size = 3
 
 [node name="DownedLabel" type="Label" parent="."]
 visible = false
 mouse_filter = 2
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 21
 theme_override_colors/font_outline_color = Color(0.04, 0.07, 0.12, 1)
 theme_override_constants/outline_size = 4
 text_overrun_behavior = 3
@@ -93,20 +99,20 @@ theme_override_constants/separation = 3
 [node name="DraftTitle" type="Label" parent="DraftPanel/Heading"]
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.59, 0.84, 0.94, 1)
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 21
 
 [node name="Countdown" type="Label" parent="DraftPanel/Heading"]
 theme_override_colors/font_color = Color(1, 0.85, 0.57, 1)
 theme_override_colors/font_outline_color = Color(0.025, 0.05, 0.11, 1)
 theme_override_constants/outline_size = 4
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 22
 
 [node name="CardRow" type="HBoxContainer" parent="DraftPanel"]
 theme_override_constants/separation = 8
 alignment = 1
 
 [node name="TimeBar" type="ProgressBar" parent="DraftPanel"]
-custom_minimum_size = Vector2(0, 3)
+custom_minimum_size = Vector2(0, 5)
 show_percentage = false
 
 [node name="ControlsLabel" type="Label" parent="."]
@@ -118,7 +124,7 @@ offset_top = 12.0
 offset_right = -16.0
 offset_bottom = 90.0
 theme_override_colors/font_color = Color(0.64, 0.74, 0.86, 0.9)
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 17
 text = "Q 激光   W 散射   Shift 闪避   Esc 释放鼠标"
 horizontal_alignment = 2
 vertical_alignment = 0
@@ -132,7 +138,7 @@ offset_top = 94.0
 offset_right = -16.0
 offset_bottom = 112.0
 theme_override_colors/font_color = Color(0.58, 0.95, 0.65, 0.85)
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 15
 text = "FPS: 0"
 horizontal_alignment = 2
 
@@ -146,16 +152,16 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -200.0
-offset_top = -200.0
-offset_right = 200.0
-offset_bottom = 200.0
+offset_left = -270.0
+offset_top = -270.0
+offset_right = 270.0
+offset_bottom = 270.0
 theme_override_styles/panel = SubResource("3")
 
 [node name="Sunrise" type="TextureRect" parent="GameOverPanel"]
 offset_left = 1.0
 offset_top = 1.0
-offset_right = 399.0
+offset_right = 539.0
 offset_bottom = 85.0
 mouse_filter = 2
 texture = SubResource("Sunrise")
@@ -167,10 +173,10 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -160.0
-offset_top = -188.0
-offset_right = 160.0
-offset_bottom = 188.0
+offset_left = -238.0
+offset_top = -250.0
+offset_right = 238.0
+offset_bottom = 250.0
 theme_override_constants/separation = 8
 
 [node name="TitleLabel" type="Label" parent="GameOverPanel/VBox"]
@@ -179,7 +185,7 @@ custom_minimum_size = Vector2(0, 70)
 theme_override_colors/font_color = Color(1, 0.96, 0.85, 1)
 theme_override_colors/font_outline_color = Color(0.03, 0.05, 0.1, 0.86)
 theme_override_constants/outline_size = 5
-theme_override_font_sizes/font_size = 30
+theme_override_font_sizes/font_size = 36
 text = "航 程 结 束"
 vertical_alignment = 1
 horizontal_alignment = 1
@@ -187,20 +193,20 @@ horizontal_alignment = 1
 [node name="FinalScoreLabel" type="Label" parent="GameOverPanel/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.84, 0.51, 1)
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 28
 text = "得分: 0"
 horizontal_alignment = 1
 
 [node name="FinalLevelLabel" type="Label" parent="GameOverPanel/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.79, 0.87, 0.96, 1)
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 21
 text = "等级: 1"
 horizontal_alignment = 1
 
 [node name="Restart" type="Button" parent="GameOverPanel/VBox"]
 layout_mode = 2
-custom_minimum_size = Vector2(0, 54)
+custom_minimum_size = Vector2(0, 64)
 theme_override_styles/normal = SubResource("Retry")
 theme_override_styles/hover = SubResource("RetryHover")
 theme_override_styles/pressed = SubResource("Retry")
@@ -208,7 +214,7 @@ theme_override_colors/font_color = Color(0.055, 0.088, 0.16, 1)
 theme_override_colors/font_focus_color = Color(0.055, 0.088, 0.16, 1)
 theme_override_colors/font_hover_color = Color(0.055, 0.088, 0.16, 1)
 theme_override_colors/font_pressed_color = Color(0.055, 0.088, 0.16, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 24
 text = "重新开始 · R"
 
 [node name="LeaderboardDivider" type="HSeparator" parent="GameOverPanel/VBox"]
@@ -217,7 +223,7 @@ layout_mode = 2
 [node name="LeaderboardTitle" type="Label" parent="GameOverPanel/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.58, 0.85, 0.96, 1)
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 20
 text = "最高分记录"
 horizontal_alignment = 1
 

@@ -23,7 +23,7 @@ bg_color = Color(0.55, 0.91, 0.74, 1)
 bg_color = Color(1, 1, 1, 1)
 
 [node name="PilotStatus" type="PanelContainer"]
-custom_minimum_size = Vector2(198, 0)
+custom_minimum_size = Vector2(264, 0)
 mouse_filter = 2
 theme_override_styles/panel = SubResource("panel")
 
@@ -32,21 +32,21 @@ mouse_filter = 2
 theme_override_constants/separation = 3
 
 [node name="Callsign" type="Label" parent="Rows"]
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 18
 
 [node name="Readout" type="Label" parent="Rows"]
 theme_override_colors/font_color = Color(0.82, 0.88, 0.95, 1)
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 20
 
 [node name="Hull" type="ProgressBar" parent="Rows"]
-custom_minimum_size = Vector2(0, 5)
+custom_minimum_size = Vector2(0, 9)
 mouse_filter = 2
 theme_override_styles/background = SubResource("track")
 theme_override_styles/fill = SubResource("hull")
 show_percentage = false
 
 [node name="Shield" type="ProgressBar" parent="Rows"]
-custom_minimum_size = Vector2(0, 3)
+custom_minimum_size = Vector2(0, 6)
 mouse_filter = 2
 theme_override_styles/background = SubResource("track")
 theme_override_styles/fill = SubResource("shield")

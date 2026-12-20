@@ -66,22 +66,23 @@ var first_boss_bonus_presentation := false
 var _first_boss_laser_pending := false
 var _first_boss_laser_tween: Tween
 var _first_boss_laser_icon: TextureRect
-const BOSS_BAR_SIZE := Vector2(520, 39)
+const BOSS_BAR_SIZE := Vector2(520, 54)
 const EDGE_MARGIN := 18.0
-const SIDE_WIDTH := 198.0
+const SIDE_WIDTH := 264.0
+var _side_width := SIDE_WIDTH
 const SCORE_CORNER_INSET := Vector2(40.0, 32.0)
-const POWERUP_BAR_WIDTH: int = 110
-const POWERUP_BAR_HEIGHT: int = 12
+const POWERUP_BAR_WIDTH: int = 136
+const POWERUP_BAR_HEIGHT: int = 22
 const BOSS_BONUS_LASER_CD_MAX: float = 5.0
 const BOSS_BONUS_BULLET_COUNT_MAX: float = 4.0
 const BOSS_BONUS_DAMAGE_MAX: float = 20.0
 const BOSS_BONUS_MOVE_SPEED_MAX: float = 0.5
-const SKILL_SLOT_DESKTOP: Vector2 = Vector2(80, 80)
-const TOUCH_SKILL_SIZE := 94.0
-const TOUCH_DASH_SIZE := 114.0
+const SKILL_SLOT_DESKTOP: Vector2 = Vector2(96, 100)
+const TOUCH_SKILL_SIZE := 106.0
+const TOUCH_DASH_SIZE := 128.0
 ## 原尺寸下，从安全区右下角到技能组包围框两角的距离。
-const TOUCH_GROUP_ORIGIN := Vector2(271, 275)
-const TOUCH_SKILL_INSET := Vector2(48, 53)
+const TOUCH_GROUP_ORIGIN := Vector2(297, 297)
+const TOUCH_SKILL_INSET := Vector2(44, 48)
 
 ## 图标资源缺失时的字形兜底（见 _create_skill_slot）
 const SKILL_GLYPH: Dictionary = {
@@ -97,7 +98,12 @@ func _ready() -> void:
 	for label in _score_rows:
 		label.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		label.minimum_size_changed.connect(_on_score_size_changed)
+	_wingman.resized.connect(_on_score_size_changed)
 	_draft_panel.minimum_size_changed.connect(_position_draft_panel)
+	_draft_panel.visibility_changed.connect(_position_draft_panel)
+	for detail in [_graze_label, _evolution_label]:
+		detail.visibility_changed.connect(_layout_powerups)
+	_powerup_display.resized.connect(_layout_powerups)
 	_restart_button.mouse_filter = Control.MOUSE_FILTER_STOP
 	_restart_button.pressed.connect(Callable(get_parent(), "_restart"), CONNECT_DEFERRED)
 	_restart_button.gui_input.connect(_on_restart_touch)
@@ -299,19 +305,19 @@ func _setup_skill_bar() -> void:
 		{
 			"name": "激光",
 			"action": "laser", "key": KEY_Q,
-			"touch_offset": Vector2(142, 228),
+			"touch_offset": Vector2(149, 244),
 			"bar_color": Color("#9999ff"),
 		},
 		{
 			"name": "散射",
 			"action": "skill", "key": KEY_W,
-			"touch_offset": Vector2(224, 145),
+			"touch_offset": Vector2(244, 148),
 			"bar_color": Color("#ffb85a"),
 		},
 		{
 			"name": "闪避",
 			"action": "dash", "key": KEY_SHIFT,
-			"touch_offset": Vector2(105, 110),
+			"touch_offset": Vector2(108, 112),
 			"bar_color": Color("#55cfe6"),
 		},
 	]
@@ -343,14 +349,15 @@ func _create_skill_slot(data: Dictionary) -> void:
 		icon.add_child(fallback)
 	btn.add_child(icon)
 
-	var key_label := _label(10, Vector2(6, 3), Vector2(36, 14))
+	var key_label := _label(15, Vector2(6, 2), Vector2(42, 19))
 	key_label.text = OS.get_keycode_string(data.key)
-	key_label.add_theme_color_override("font_color", Color("#9bb1c7"))
+	key_label.add_theme_color_override("font_color", Color("#cbdef2"))
 	btn.add_child(key_label)
-	var action_label := _label(13, Vector2.ZERO, Vector2.ZERO, HORIZONTAL_ALIGNMENT_CENTER)
+	var action_label := _label(19, Vector2.ZERO, Vector2.ZERO, HORIZONTAL_ALIGNMENT_CENTER)
 	action_label.text = data.name
 	btn.add_child(action_label)
-	var cooldown := _label(11, Vector2.ZERO, Vector2.ZERO, HORIZONTAL_ALIGNMENT_CENTER)
+	var cooldown := _label(16, Vector2.ZERO, Vector2.ZERO, HORIZONTAL_ALIGNMENT_CENTER)
+	cooldown.add_theme_color_override("font_outline_color", Color("#071024"))
 	btn.add_child(cooldown)
 	var progress := ColorRect.new()
 	progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -372,58 +379,103 @@ func _layout_battle_hud() -> void:
 
 func _layout_in_safe_area(safe: Rect2) -> void:
 	_safe_rect = safe
+	# 两侧为机师留位。即使队友还未连接，中间也留出母舰状态条的位置。
+	_side_width = clampf(floorf((safe.size.x - BOSS_BAR_SIZE.x) * 0.5) - EDGE_MARGIN - 8, 192, SIDE_WIDTH)
+	var compact := _side_width < 240
+	for panel: Control in [_local_pilot, _wingman]:
+		panel.custom_minimum_size = Vector2(_side_width, 84.0 if compact else 96.0)
+		panel.get_node("Rows/Callsign").add_theme_font_size_override("font_size", 16 if compact else 18)
+		panel.get_node("Rows/Readout").add_theme_font_size_override("font_size", 16 if compact else 20)
+		panel.size = panel.custom_minimum_size
 	var left := safe.position.x + EDGE_MARGIN
-	var right := safe.end.x - EDGE_MARGIN - SIDE_WIDTH
+	var right := safe.end.x - EDGE_MARGIN - _side_width
 	var top := safe.position.y + 12.0
 	var local_left := _local_peer_id() == 1
 	var local_x := left if local_left else right
 	var other_x := right if local_left else left
 	_local_pilot.position = Vector2(local_x, top)
 	_wingman.position = Vector2(other_x, top)
-	_graze_label.position = Vector2(local_x, top + 70)
-	_evolution_label.position = Vector2(local_x, top + 87)
-	_evolution_label.size = Vector2(SIDE_WIDTH, 34)
-	_powerup_display.position = Vector2(local_x, top + 125)
-	_layout_score_rows()
+	_graze_label.position = Vector2(local_x, _local_pilot.get_rect().end.y + 3)
+	_evolution_label.position.x = local_x
+	_evolution_label.size = Vector2(_side_width, 48)
 	_controls_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_controls_label.position = Vector2(left, safe.end.y - 32)
-	_controls_label.size = Vector2(310, 17)
+	_controls_label.position = Vector2(left, safe.end.y - 38)
+	_controls_label.size = Vector2(310, 26)
 	_layout_skill_bar()
 	_game_over_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_game_over_panel.position = safe.get_center() - _game_over_panel.size * 0.5
+	_game_over_panel.scale = Vector2.ONE * minf(1.0, (minf(safe.size.x, safe.size.y) - 24.0) / 540.0)
+	_game_over_panel.position = safe.get_center() - _game_over_panel.size * _game_over_panel.scale * 0.5
 	if not _draft_cards.is_empty():
 		_layout_draft_cards()
 	_layout_top_rows()
 
+func _layout_powerups() -> void:
+	# 只在发生遮挡时暂收次要读数，选卡结束自动恢复。
+	var y := _graze_label.position.y + (28.0 if _graze_label.visible else 0.0)
+	_evolution_label.position.y = y
+	if _evolution_label.visible:
+		y += _evolution_label.size.y
+	var x := _local_pilot.position.x
+	if _local_peer_id() != 1:
+		x += _side_width - _powerup_display.size.x
+	_powerup_display.position = Vector2(x, y + 6.0)
+	_powerup_display.visible = not _covered_by_draft(_powerup_display)
+	for detail in [_graze_label, _evolution_label]:
+		detail.self_modulate.a = 0.0 if _covered_by_draft(detail) else 1.0
+
+func _covered_by_draft(item: Control) -> bool:
+	return _draft_panel.visible and item.get_rect().grow(6).intersects(_draft_panel.get_rect())
+
 func _on_score_size_changed() -> void:
-	if _is_touch_platform() and _safe_rect.has_area():
+	if _safe_rect.has_area():
 		_layout_score_rows()
 
 func _layout_score_rows() -> void:
 	var on_right := _local_peer_id() == 1
 	var touch := _is_touch_platform()
-	var y := _safe_rect.position.y + (75.0 if NetworkManager.is_online() else 12.0)
+	var y := _safe_rect.position.y + 12.0
+	if NetworkManager.is_online():
+		y = _wingman.get_rect().end.y + 6.0
 	var edge := _safe_rect.end.x - EDGE_MARGIN if on_right else _safe_rect.position.x + EDGE_MARGIN
 	if touch:
 		# 有切口时与矩形安全区取交集，圆角余量不会重复叠加。
 		var canvas := get_viewport().get_visible_rect()
 		y = maxf(y, canvas.position.y + SCORE_CORNER_INSET.y)
 		edge = minf(edge, canvas.end.x - SCORE_CORNER_INSET.x) if on_right else maxf(edge, canvas.position.x + SCORE_CORNER_INSET.x)
+	# 极长总分需避开居中的母舰条；普通分数始终用大字。
+	var room := absf(edge - _safe_rect.get_center().x) - BOSS_BAR_SIZE.x * 0.5 - 8
+	var score_size := 24
+	var font := _score_label.get_theme_font("font")
+	while score_size > 18 and font.get_string_size(_score_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, score_size).x > maxf(room, _side_width):
+		score_size -= 1
+	if score_size != _score_label.get_theme_font_size("font_size"):
+		_score_label.add_theme_font_size_override("font_size", score_size)
 	for i in _score_rows.size():
 		var label := _score_rows[i]
-		var width := maxf(SIDE_WIDTH, label.get_combined_minimum_size().x) if touch else SIDE_WIDTH
-		label.size = Vector2(width, 18.0)
-		label.position = Vector2(edge - width if on_right else edge, y + 18.0 * i)
+		var minimum := label.get_combined_minimum_size()
+		var width := maxf(_side_width, minimum.x)
+		label.size = Vector2(width, minimum.y)
+		label.position = Vector2(edge - width if on_right else edge, y)
+		label.self_modulate.a = 0.0 if _covered_by_draft(label) else 1.0
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if on_right else HORIZONTAL_ALIGNMENT_LEFT
+		if label.visible:
+			y += label.size.y + 2.0
 
 func _layout_top_rows() -> void:
 	var center := _safe_rect.get_center().x
 	var top := _safe_rect.position.y + 12.0
-	var rescue_width := minf(360.0, _safe_rect.size.x - EDGE_MARGIN * 2.0)
-	_downed_label.position = Vector2(center - rescue_width * 0.5, top + 42.0)
-	_downed_label.size = Vector2(rescue_width, 24)
+	var rescue_width := minf(460.0, _safe_rect.size.x - EDGE_MARGIN * 2.0)
+	_downed_label.position = Vector2(center - rescue_width * 0.5, top + BOSS_BAR_SIZE.y + 4)
+	_downed_label.size = Vector2(rescue_width, 30)
 	if is_instance_valid(_boss_status_root):
-		_boss_status_root.position = Vector2(center - BOSS_BAR_SIZE.x * 0.5, top)
+		var room := _safe_rect.size.x - 2.0 * (_side_width + EDGE_MARGIN + 8.0)
+		var stacked := room < BOSS_BAR_SIZE.x * 0.8
+		if stacked:
+			room = _safe_rect.size.x - 2.0 * EDGE_MARGIN
+		var ratio := minf(1.0, room / BOSS_BAR_SIZE.x)
+		_boss_status_root.scale = Vector2.ONE * ratio
+		_boss_status_root.position = Vector2(center - BOSS_BAR_SIZE.x * ratio * 0.5,
+			_local_pilot.get_rect().end.y + 6.0 if stacked else top)
 	if is_instance_valid(_alert_label):
 		_alert_label.position = Vector2(center - _alert_label.size.x * 0.5, top)
 	_position_draft_panel()
@@ -433,16 +485,16 @@ func _layout_draft_cards() -> void:
 	var short_view := not compact and _is_touch_platform() and _safe_rect.size.y < 420.0
 	var columns := _draft_cards.size()
 	var gap := 8.0 if compact else 12.0
-	var width := floorf(minf(204.0 if compact else 272.0,
+	var width := floorf(minf(232.0 if compact else 300.0,
 		(_safe_rect.size.x - EDGE_MARGIN * 2.0 - gap * (columns - 1)) / columns))
-	var height := 50.0 if compact else 144.0 if width < 148.0 else 120.0
+	var height := 62.0 if compact else 148.0 if width < 148.0 else 136.0
 	if short_view:
 		height = 80.0
 	var narrow := width < 188.0
 	_draft_row.add_theme_constant_override("separation", int(gap))
 	_draft_panel.add_theme_constant_override("separation", 3 if compact else 4 if short_view else 8)
-	_draft_title.add_theme_font_size_override("font_size", 13 if compact else 16 if short_view else 18)
-	_draft_clock.add_theme_font_size_override("font_size", 14 if compact else 15 if short_view else 18)
+	_draft_title.add_theme_font_size_override("font_size", 16 if compact else 17 if short_view else 22)
+	_draft_clock.add_theme_font_size_override("font_size", 18 if compact or short_view else 22)
 	_draft_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_draft_title.add_theme_color_override("font_outline_color", Color("#0b1324"))
 	_draft_title.add_theme_constant_override("outline_size", 4)
@@ -463,41 +515,55 @@ func _layout_draft_cards() -> void:
 			label.add_theme_color_override("font_outline_color", Color("#0b1324"))
 			label.add_theme_constant_override("outline_size", 0 if compact else 4)
 		icon.position = Vector2(8, 6) if compact else Vector2(12, 5 if short_view else 12)
-		icon.size = Vector2(37, 38) if compact else Vector2.ONE * (28 if short_view else 34)
+		icon.size = Vector2(37, 38) if compact else Vector2.ONE * (28 if short_view else 40)
 		icon.visible = not narrow
-		var title_x := 12.0 if narrow else 48.0 if compact else 56.0
+		var title_x := 12.0 if narrow else 50.0 if compact else 60.0
 		title.position = Vector2(title_x, 5 if compact or short_view else 14)
-		title.add_theme_font_size_override("font_size", 15 if compact or width < 128.0 else 19 if narrow else 22)
-		title.size = Vector2(width - title_x - 10.0, 22 if compact else 32)
+		title.add_theme_font_size_override("font_size", 17 if compact or width < 128.0 else 21 if narrow or short_view else 26)
+		title.size = Vector2(width - title_x - 10.0, 24 if compact else 34)
 		var desc_x := title_x if compact else 14.0
-		var description_top := 27.0 if compact else 35.0 if short_view else 55.0
+		var description_top := 31.0 if compact else 35.0 if short_view else 58.0
 		desc.position = Vector2(desc_x, description_top)
 		desc.autowrap_mode = TextServer.AUTOWRAP_OFF if compact else TextServer.AUTOWRAP_WORD_SMART
 		desc.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if compact else TextServer.OVERRUN_NO_TRIMMING
-		desc.add_theme_font_size_override("font_size", 12 if compact else 16 if narrow else 18)
-		desc.size = Vector2(width - desc_x - 12.0, 18 if compact else height - description_top - 7.0)
+		desc.add_theme_font_size_override("font_size", 15 if compact or short_view else 17 if narrow else 20)
+		desc.size = Vector2(width - desc_x - 12.0, 24 if compact else height - description_top - 7.0)
 	_draft_panel.size = Vector2(width * columns + gap * (columns - 1), 0)
 	_position_draft_panel()
 
 func _position_draft_panel() -> void:
 	if not _draft_panel.visible:
+		_layout_powerups()
+		_layout_score_rows()
 		return
 	_draft_panel.size.y = _draft_panel.get_combined_minimum_size().y
 	var top := _safe_rect.position.y + 12.0
 	var boss_visible := is_instance_valid(_boss_status_root) and _boss_status_root.visible
 	var alert_visible := is_instance_valid(_alert_label) and _alert_label.visible
-	if boss_visible or alert_visible:
-		top += 42.0
+	if boss_visible:
+		top = _boss_status_root.get_global_rect().end.y + 6.0
+	elif alert_visible:
+		top += BOSS_BAR_SIZE.y + 6.0
 	if _downed_label.visible:
 		top = maxf(top, _downed_label.position.y + _downed_label.size.y + 6.0)
-	var y := top if not _draft_prompt.is_empty() else maxf(top, _safe_rect.get_center().y - _draft_panel.size.y * 0.5)
+	var y := maxf(top, _safe_rect.get_center().y - _draft_panel.size.y * 0.5)
+	if not _draft_prompt.is_empty():
+		y = maxf(top, _local_pilot.get_rect().end.y + 16.0)
 	if _is_touch_platform() and _draft_prompt.is_empty():
 		y = maxf(top, minf(y, _skill_bar.position.y - _draft_panel.size.y - 8.0))
 	_draft_panel.position = Vector2(_safe_rect.get_center().x - _draft_panel.size.x * 0.5, y)
+	_layout_powerups()
+	_layout_score_rows()
 
 func _layout_skill_bar() -> void:
 	var touch := _is_touch_platform()
 	var dock_scale := clampf(minf(_safe_rect.size.x / 680.0, _safe_rect.size.y / 540.0), 0.65, 1.0)
+	# 矮屏将圆弧展开，保留按钮直径和可触摸的间距。
+	var shallow := touch and _safe_rect.size.y < 420.0
+	var origin := Vector2(409, 225) if shallow else TOUCH_GROUP_ORIGIN
+	var shallow_offsets := [Vector2(238, 172), Vector2(356, 104), Vector2(108, 112)]
+	if shallow:
+		dock_scale = minf(dock_scale, _safe_rect.size.x / 825.0)
 	var bounds := Vector2.ZERO
 	for i in _skill_slots.size():
 		var slot := _skill_slots[i]
@@ -510,23 +576,26 @@ func _layout_skill_bar() -> void:
 		var slot_size := SKILL_SLOT_DESKTOP
 		if touch:
 			slot_size = Vector2.ONE * (TOUCH_DASH_SIZE if dash else TOUCH_SKILL_SIZE) * dock_scale
-			btn.position = (TOUCH_GROUP_ORIGIN - slot.data.touch_offset) * dock_scale - slot_size * 0.5
+			var offset: Vector2 = shallow_offsets[i] if shallow else slot.data.touch_offset
+			btn.position = (origin - offset) * dock_scale - slot_size * 0.5
 		else:
 			btn.position = Vector2(i * (slot_size.x + 8), 0)
 		btn.custom_minimum_size = slot_size
 		btn.size = slot_size
 		bounds = bounds.max(btn.position + slot_size)
 		slot.key.visible = not touch
-		slot.name.visible = not touch
 		slot.cd_label.visible = not (touch and dash)
-		var icon_size := (62.0 if dash else 48.0) * dock_scale if touch else 42.0
+		var icon_size := (64.0 if dash else 56.0) * dock_scale if touch else 48.0
 		slot.icon.size = Vector2.ONE * icon_size
-		slot.icon.position = Vector2((slot_size.x - icon_size) * 0.5, (slot_size.y - icon_size) * 0.5 - (0.0 if dash else 5.0) if touch else 5.0)
-		slot.name.position = Vector2(0, slot_size.y - 36)
-		slot.name.size = Vector2(slot_size.x, 18)
-		slot.cd_label.add_theme_font_size_override("font_size", int(lerpf(11, 14, dock_scale)) if touch else 11)
-		slot.cd_label.position = Vector2(0, slot_size.y - (20.0 * dock_scale + 7.0 if touch else 21.0))
-		slot.cd_label.size = Vector2(slot_size.x, 15)
+		slot.icon.position = (slot_size - slot.icon.size) * 0.5 - Vector2(0, 11 * dock_scale) if touch else Vector2(30, 4)
+		slot.name.add_theme_font_size_override("font_size", maxi(14, roundi(19 * dock_scale)) if touch else 19)
+		slot.name.position = Vector2(0, slot_size.y - 36 * dock_scale if touch else 48)
+		slot.name.size = Vector2(slot_size.x, 26 * dock_scale if touch else 25)
+		# 手机上冷却数字压在图标中央，名称始终可读。
+		slot.cd_label.add_theme_font_size_override("font_size", roundi(26 * dock_scale) if touch else 16)
+		slot.cd_label.add_theme_constant_override("outline_size", 5 if touch else 2)
+		slot.cd_label.position = Vector2(0, slot_size.y * 0.5 - 28 * dock_scale if touch else 74)
+		slot.cd_label.size = Vector2(slot_size.x, 34 * dock_scale if touch else 22)
 		slot.progress.position = Vector2(4, slot_size.y - 3)
 	_skill_bar.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_skill_bar.size = bounds
@@ -743,7 +812,7 @@ func _update_pilot(panel: Control, peer_id: int, role: String) -> void:
 	shield.max_value = GameState.get_shield_max_hp(peer_id)
 	shield.value = GameState.get_shield_layers(peer_id)
 	shield.modulate = tint
-	readout.text = "机体 %d/%d   护盾 %d/%d" % [hull.value, hull.max_value, shield.value, shield.max_value]
+	readout.text = "机体 %d/%d  护盾 %d/%d" % [hull.value, hull.max_value, shield.value, shield.max_value]
 
 func _update_powerup_display() -> void:
 	var prev_spread_level := _cached_spread_level
@@ -851,7 +920,7 @@ func _add_boss_bonus_group_header() -> void:
 	title.add_theme_color_override("font_color", Color(1.0, 0.74, 0.28, 0.98))
 	title.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.88))
 	title.add_theme_constant_override("shadow_outline_size", 1)
-	title.add_theme_font_size_override("font_size", 11)
+	title.add_theme_font_size_override("font_size", 17)
 	title.set_meta("boss_bonus_label", true)
 	_powerup_display.add_child(title)
 
@@ -868,7 +937,7 @@ func _add_powerup_bar(name: String, name_color: Color, bar_color: Color, fill_w:
 	var name_lbl := Label.new()
 	name_lbl.text = name + "  "
 	name_lbl.add_theme_color_override("font_color", name_color)
-	name_lbl.add_theme_font_size_override("font_size", 12)
+	name_lbl.add_theme_font_size_override("font_size", 17)
 	name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if is_boss_bonus:
 		name_lbl.set_meta("boss_bonus_label", true)
@@ -893,7 +962,7 @@ func _add_powerup_bar(name: String, name_color: Color, bar_color: Color, fill_w:
 	val_lbl.size = Vector2(POWERUP_BAR_WIDTH, POWERUP_BAR_HEIGHT)
 	val_lbl.text = value_text
 	val_lbl.add_theme_color_override("font_color", Color(1, 1, 1, 0.95))
-	val_lbl.add_theme_font_size_override("font_size", 10)
+	val_lbl.add_theme_font_size_override("font_size", 16)
 	val_lbl.add_theme_color_override("font_outline_color", Color("#0b1428"))
 	val_lbl.add_theme_constant_override("outline_size", 2)
 	val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1012,7 +1081,7 @@ func _refresh_leaderboard() -> void:
 	for i in range(score_rows.size()):
 		var row: Dictionary = score_rows[i]
 		var label := Label.new()
-		label.add_theme_font_size_override("font_size", 12)
+		label.add_theme_font_size_override("font_size", 18)
 		label.add_theme_color_override("font_color", Color(0.72, 0.84, 1.0, 0.9))
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1022,7 +1091,7 @@ func _refresh_leaderboard() -> void:
 	var entries := Leaderboard.get_entries()
 	for entry in entries:
 		var history := Label.new()
-		history.add_theme_font_size_override("font_size", 10)
+		history.add_theme_font_size_override("font_size", 15)
 		history.add_theme_color_override("font_color", Color("#a8bfd8"))
 		history.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		history.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1146,7 +1215,7 @@ func show_center_banner(text: String, hold: float = 2.0, color: Color = Color(1.
 	if is_instance_valid(_boss_status_root) and _boss_status_root.visible:
 		return
 	if not is_instance_valid(_alert_label):
-		_alert_label = _label(19, Vector2.ZERO, BOSS_BAR_SIZE, HORIZONTAL_ALIGNMENT_CENTER)
+		_alert_label = _label(26, Vector2.ZERO, BOSS_BAR_SIZE, HORIZONTAL_ALIGNMENT_CENTER)
 		_alert_label.add_theme_color_override("font_shadow_color", Color("#050b18"))
 		_alert_label.add_theme_constant_override("shadow_outline_size", 2)
 		add_child(_alert_label)
@@ -1194,9 +1263,8 @@ func show_boss_status(current: float, maximum: float, shield: float, max_shield:
 	var separate_attack := first_ordinary and not attack_window.is_empty()
 	if _boss_attack_label.visible != separate_attack:
 		_boss_attack_label.visible = separate_attack
-		_boss_status_label.size.x = 192.0 if separate_attack else 265.0
-		_boss_status_phase.position.x = 355.0 if separate_attack else 273.0
-		_boss_status_phase.size.x = 155.0 if separate_attack else 237.0
+		_boss_status_phase.position.x = 385.0 if separate_attack else 255.0
+		_boss_status_phase.size.x = 125.0 if separate_attack else 255.0
 	_boss_attack_label.text = attack_window if separate_attack else ""
 	_boss_status_phase.text = status if first_ordinary or attack_window.is_empty() else status + " · " + attack_window
 	_boss_status_phase.add_theme_color_override("font_color", Color("#c3d6e2") if shield > 0.0 or recharging else Palette.CARD_STYLE)
@@ -1219,22 +1287,22 @@ func _ensure_boss_status_ui() -> void:
 	add_child(panel)
 	_boss_status_root = panel
 	panel.hide()
-	_boss_status_fill = _add_boss_track(panel, 26.0, Color("#e1827f"))
-	_boss_shield_fill = _add_boss_track(panel, 32.0, Color("#73bbdd"))
-	_boss_status_label = _label(15, Vector2(10, 2), Vector2(265, 24))
+	_boss_status_fill = _add_boss_track(panel, 32.0, Color("#e1827f"))
+	_boss_shield_fill = _add_boss_track(panel, 41.0, Color("#73bbdd"))
+	_boss_status_label = _label(19, Vector2(10, 1), Vector2(240, 29))
 	panel.add_child(_boss_status_label)
-	_boss_attack_label = _label(14, Vector2(206, 2), Vector2(146, 24), HORIZONTAL_ALIGNMENT_CENTER)
+	_boss_attack_label = _label(18, Vector2(255, 1), Vector2(126, 29), HORIZONTAL_ALIGNMENT_CENTER)
 	_boss_attack_label.add_theme_color_override("font_color", Color("#ffbc70"))
 	panel.add_child(_boss_attack_label)
 	_boss_attack_label.hide()
-	_boss_status_phase = _label(14, Vector2(273, 2), Vector2(237, 24), HORIZONTAL_ALIGNMENT_RIGHT)
+	_boss_status_phase = _label(18, Vector2(255, 1), Vector2(255, 29), HORIZONTAL_ALIGNMENT_RIGHT)
 	panel.add_child(_boss_status_phase)
 	_set_control_ignore_input(panel)
 
 func _add_boss_track(panel: Control, y: float, color: Color) -> ColorRect:
 	var track := ColorRect.new()
 	track.position = Vector2(10.0, y)
-	track.size = Vector2(BOSS_BAR_SIZE.x - 20.0, 4.0)
+	track.size = Vector2(BOSS_BAR_SIZE.x - 20.0, 7.0)
 	track.color = Color("#313747")
 	panel.add_child(track)
 	var fill := ColorRect.new()
@@ -1265,7 +1333,7 @@ func _label(font_size: int, at: Vector2, extent: Vector2, alignment := HORIZONTA
 	return label
 
 func show_lan_wait() -> Label:
-	var banner := _label(22, Vector2.ZERO, Vector2(420, 56), HORIZONTAL_ALIGNMENT_CENTER)
+	var banner := _label(26, Vector2.ZERO, Vector2(420, 56), HORIZONTAL_ALIGNMENT_CENTER)
 	banner.process_mode = Node.PROCESS_MODE_ALWAYS
 	banner.add_theme_color_override("font_shadow_color", Color.BLACK)
 	banner.add_theme_constant_override("shadow_outline_size", 8)
@@ -1276,13 +1344,13 @@ func show_lan_wait() -> Label:
 func show_pickup_toast(powerup_type: String, world_pos: Vector2, reward: String) -> void:
 	var toast := Label.new()
 	toast.text = _pickup_text(reward) if not reward.is_empty() else ("核心已拾取" if powerup_type == "core" else "已拾取")
-	toast.add_theme_font_size_override("font_size", 14)
+	toast.add_theme_font_size_override("font_size", 18)
 	toast.add_theme_color_override("font_color", Color(1.0, 0.95, 0.85, 1.0))
 	toast.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.88))
 	toast.add_theme_constant_override("shadow_outline_size", 2)
 	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	toast.size = Vector2(120.0, 24.0)
+	toast.size = Vector2(160.0, 30.0)
 	var field_parent := get_parent() as Node2D
 	var camera := get_viewport().get_canvas_transform()
 	var anchor := camera * world_pos

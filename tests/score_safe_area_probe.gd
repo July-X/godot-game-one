@@ -77,12 +77,16 @@ func _check_profile(profile: String, safe: Rect2, viewport: Rect2, desktop: bool
 	var local_right := _role != "client"
 	var score: Rect2 = hud._score_label.get_global_rect()
 	var old_edge := safe.end.x - 18.0 if local_right else safe.position.x + 18.0
-	var old_y := safe.position.y + (75.0 if NetworkManager.is_online() else 12.0)
+	var old_y := safe.position.y + 12.0
+	if NetworkManager.is_online():
+		var partner: Rect2 = hud._wingman.get_global_rect()
+		old_y = partner.end.y + 6.0
+		_check(profile + "_score_clears_partner", not partner.intersects(score), str(partner))
 	var edge := score.end.x if local_right else score.position.x
 	var detail := "%s rect=%s edge=%.1f y=%.1f" % [profile, score, edge, score.position.y]
 	if desktop:
 		_check(profile + "_desktop_original_score_anchor", is_equal_approx(edge, old_edge)
-			and is_equal_approx(score.position.y, old_y) and score.size.x == 198.0, detail)
+			and is_equal_approx(score.position.y, old_y) and score.size.x == 264.0, detail)
 		return
 	var ideal_edge := minf(old_edge, viewport.end.x - 40.0) if local_right else maxf(old_edge, viewport.position.x + 40.0)
 	var ideal_y := maxf(old_y, viewport.position.y + 32.0)

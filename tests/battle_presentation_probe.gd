@@ -292,6 +292,14 @@ func _report(name: String) -> void:
 			[_safe_profile, _mobile, safe, skills, safe.end - skills.end, slot.size,
 				hud._skill_bar.get_theme_constant("separation")])
 		var margin := safe.end - skills.end
+		var readout: Label = hud._local_pilot.get_node("Rows/Readout")
+		_check("readable_pilot_and_score", readout.get_theme_font_size("font_size") >= 18
+			and hud._score_label.get_theme_font_size("font_size") >= 24
+			and not hud._local_pilot.get_global_rect().intersects(boss_rect))
+		for skill in hud._skill_slots:
+			_check("skill_caption_" + skill.data.action, skill.name.is_visible_in_tree()
+				and skill.name.text == skill.data.name and skill.name.get_theme_font_size("font_size") >= 18
+				and skill.button.get_global_rect().encloses(skill.name.get_global_rect()))
 		var expected_y := safe.get_center().y
 		if _mobile:
 			var scatter: Button = hud._skill_slots[1].button
@@ -302,19 +310,20 @@ func _report(name: String) -> void:
 				var a := hitboxes[i]
 				var b := hitboxes[(i + 1) % hitboxes.size()]
 				gap = minf(gap, a.get_center().distance_to(b.get_center()) - (a.size.x + b.size.x) * 0.5)
-			_check("skill_slots_keep_their_hitbox_and_gap", slot.size == Vector2(94, 94)
-				and scatter.size == slot.size and dash.size == Vector2(114, 114) and gap >= 18.0)
+			_check("skill_slots_keep_their_hitbox_and_gap", slot.size == Vector2(106, 106)
+				and scatter.size == slot.size and dash.size == Vector2(128, 128) and gap >= 18.0)
 			expected_y = minf(expected_y, skills.position.y - cards.size.y * 0.5 - 8.0)
 			var center_combat := Rect2(safe.position + safe.size * Vector2(.25, .17), safe.size * Vector2(.43, .55))
 			_check("thumb_clearance_leaves_center_and_cards_clear", margin.x > 18 and margin.y > 18
 				and safe.encloses(skills) and not skills.intersects(center_combat) and not skills.intersects(cards))
 		else:
-			_check("skill_slots_keep_their_hitbox_and_gap", slot.size == Vector2(80, 80) and skills.size == Vector2(256, 80))
+			_check("skill_slots_keep_their_hitbox_and_gap", slot.size == Vector2(96, 100) and skills.size == Vector2(304, 100))
 			_check("desktop_skill_margin_stays_at_18", margin == Vector2(18, 18))
 		_check("boss_and_cards_in_separate_rows", hud._draft_panel.visible and row.get_child_count() == 3 and boss_rect.has_area()
 			and boss_rect.end.y <= cards.position.y and get_viewport().get_visible_rect().encloses(cards))
 		_check("draft_centered_and_enlarged", cards.get_center().distance_to(Vector2(safe.get_center().x, expected_y)) < 1
-			and row.get_child(0).size.y >= 120 and row.get_child(0).get_node("CardName").get_theme_font_size("font_size") >= 19)
+			and row.get_child(0).size.y >= 136 and row.get_child(0).get_node("CardName").get_theme_font_size("font_size") >= 26
+			and row.get_child(0).get_node("Description").get_theme_font_size("font_size") >= 20)
 		_check("draft_has_no_focus", get_viewport().gui_get_focus_owner() == null and not get_tree().paused)
 		_check("countdown_max_10_seconds", hud._draft_time_bar.max_value == 10.0 and absf(hud._draft_time_bar.value - 7.5) < 0.2)
 		if _mobile:
@@ -425,6 +434,8 @@ func _exercise_touch_lifecycle() -> void:
 	for i in 3:
 		await get_tree().process_frame
 	var fits: bool = narrow.encloses(hud._draft_panel.get_global_rect())
+	_check("narrow_reward_clears_powerups", not hud._powerup_display.visible
+		or not hud._powerup_display.get_global_rect().intersects(hud._draft_panel.get_global_rect()))
 	for button: Button in hud._draft_card_buttons:
 		var label := button.get_node("Description") as Label
 		fits = fits and button.get_global_rect().encloses(label.get_global_rect())
@@ -462,6 +473,10 @@ func _exercise_touch_lifecycle() -> void:
 	await get_tree().process_frame
 	_check("gameover_releases_stick_and_has_safe_button", not _stick.visible and _stick._move_touch_id == -1
 		and motion.touch_move == Vector2.ZERO and safe.grow(-16).encloses(hud._restart_button.get_global_rect()))
+	await _capture("result")
+	_check("large_result_button", hud._restart_button.size.y >= 64
+		and hud._restart_button.get_theme_font_size("font_size") >= 24
+		and safe.encloses(hud._game_over_panel.get_global_rect()))
 	var result_button: Vector2 = hud._restart_button.get_global_rect().get_center()
 	var finished_id: int = _main.get_instance_id()
 	_touch(0, result_button, false)
