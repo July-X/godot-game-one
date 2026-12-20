@@ -311,7 +311,7 @@ func _rpc_request_use_skill(peer_id: int) -> void:
 	var owner_peer_id := NetworkManager.gameplay_sender()
 	if owner_peer_id <= 1 or peer_id != owner_peer_id:
 		return
-	if not use_skill(peer_id):
+	if _is_docked() or not use_skill(peer_id):
 		_report_cast_rejected(peer_id, "skill")
 		return
 	_rpc_confirm_skill_used.rpc_id(NetworkManager.peer_for_slot(owner_peer_id), peer_id)
@@ -330,7 +330,7 @@ func _rpc_request_use_laser(peer_id: int) -> void:
 	var owner_peer_id := NetworkManager.gameplay_sender()
 	if owner_peer_id <= 1 or peer_id != owner_peer_id:
 		return
-	if not use_laser(peer_id):
+	if _is_docked() or not use_laser(peer_id):
 		_report_cast_rejected(peer_id, "laser")
 		return
 	_rpc_confirm_laser_used.rpc_id(NetworkManager.peer_for_slot(owner_peer_id), peer_id, get_laser_cooldown_max(peer_id))
@@ -341,6 +341,12 @@ func _rpc_confirm_laser_used(peer_id: int, cooldown: float) -> void:
 		return
 	_apply_confirmed_cooldown(peer_id, "laser_cooldown", cooldown)
 	laser_used.emit(peer_id)
+
+## 房主处理加入端的普通技能请求时，也要挡住合体前的在途按键。
+func _is_docked() -> bool:
+	var scene := get_tree().current_scene
+	var fusion := scene.get_node_or_null("DuoFusion") if scene else null
+	return fusion != null and fusion.active
 
 func _report_cast_rejected(peer_id: int, action: String) -> void:
 	var s := _state(peer_id)
@@ -533,11 +539,6 @@ func get_main_cannon_speed() -> float:
 	return CALIBRATED_CANNON_SPEED if main_cannon_calibrated else MAIN_CANNON_SPEED
 
 
-## 精英触发：阈值随等级递增（20 + level*2）。
-## 原来固定每 20 击杀一场，但累计击杀随等级平方增长——到 20 级已经是 57 场，
-## 精英从"内容单元"贬值成了节奏噪音，玩家见到精英不再有"要打一场硬仗"的预期。
-## 递增阈值让精英密度回到"每几级一个里程碑"的节奏。
-##
 ## 用累计计数而不是取模：阈值会随等级变化，取模在阈值跳变时可能整段错过。
 func _maybe_trigger_elite() -> void:
 	var threshold: int = elite_kill_threshold()
@@ -550,11 +551,16 @@ func _maybe_trigger_elite() -> void:
 
 
 func elite_kill_threshold() -> int:
+	# 普通局首战之后逐步放缓间隔增长，保留试飞和航道的独立编排。
+	if normal_growth_enabled and level > FIRST_BOSS_LEVEL:
+		var first_gap := ELITE_BASE_KILLS + FIRST_BOSS_LEVEL * ELITE_KILLS_PER_LEVEL
+		return mini(ELITE_MAX_GAP, first_gap + (level - FIRST_BOSS_LEVEL) / 3)
 	return ELITE_BASE_KILLS + level * ELITE_KILLS_PER_LEVEL
 
 
 const ELITE_BASE_KILLS: int = 20
 const ELITE_KILLS_PER_LEVEL: int = 2
+const ELITE_MAX_GAP := 40
 
 
 func level_up() -> void:
@@ -754,9 +760,8 @@ func tick_laser_cooldown(delta: float, peer_id: int = -1) -> void:
 		_mark_dirty()
 
 func get_laser_damage(_peer_id: int = -1) -> int:
-	var base: int = 5
-	var mul: int = level / 10
-	return base * int(pow(2, mul))
+	# 三发激光共用这个值。保留前两次强化，之后按十级线性增加，避免指数爆发。
+	return clampi(10 * floori(level / 10.0), 5, 60)
 
 func get_laser_cooldown_max(peer_id: int = -1) -> float:
 	var s := _state(peer_id)
@@ -786,6 +791,13 @@ func get_shoot_cooldown(peer_id: int = -1) -> float:
 
 func get_base_shoot_cooldown(peer_id: int) -> float:
 	return maxf(0.27 - int(_state(peer_id).shoot_speed_level) * 0.018, 0.08)
+
+## 遭遇开始时估算常态输出。外侧散射不会全部命中，擦弹加速不应反过来给敌人加血。
+func steady_cannon_dps(peer_id: int, coop: bool) -> float:
+	var tier := get_shoot_level(peer_id)
+	var fraction := 0.75 if tier < 4 else (0.62 if tier < 8 else (0.50 if tier < 12 else 0.42))
+	var landed := clampf(get_bullet_count(peer_id) * fraction, 1.0 if coop else 2.0, 3.4)
+	return landed * get_bullet_damage(peer_id) / get_base_shoot_cooldown(peer_id)
 
 
 ## ── 擦弹（Graze）───────────────────────────────────────────────

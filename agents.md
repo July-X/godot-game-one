@@ -77,6 +77,12 @@
 
 ## 6. 测试与验证门槛
 
+改精英排期、耐久或反击后，按[精英回放](docs/elite-shield-table.md)跑五组实弹，另跑难度、波次和联机回归。
+
+修改炮口预警或交战强度后，按[交战强度与回放](docs/elite-shield-table.md)检查密集阵型、母舰亮芯、炸弹与后期成长。
+
+修改普通敌弹加速时运行 `tests/combat_balance_probe.tscn` 和[普通敌机出招专项](docs/ordinary_enemy_attacks.md#复跑)，确认两端轨迹和对象池重用。
+
 改配乐或音效后按[日蚀航线的声音](docs/art_audio_pipeline.md#日蚀航线的声音)复验离线生成、整段循环、进房续播与同场混音。保留危险提示的独立声部。
 
 改母舰激光声时按[红焰激光](docs/art_audio_pipeline.md#红焰激光)核对实录，并跑 `boss`、`boss-kill` 和 `boss-coop`，检查两端点火、断线恢复和熄火。
@@ -105,6 +111,8 @@ godot --headless --path . res://tests/lan_probe.tscn -- client 7788
 判定标准：**`[PROBE] ... VERDICT SUMMARY pass=N failed=0` 且两个进程退出码都是 0**，
 `run_probe.sh` 还会额外把 `SCRIPT ERROR` 和运行期 `ERROR:` 计入失败。
 常规门禁共 40 项断言（房主 24 项、加入端 16 项），含两端的雨燕槽位和核心拾取去重。改联机战场还须运行 `tests/run_probe.sh 7790 wide-host` 与 `tests/run_probe.sh 7791 wide-client`，检查双方贴边移动、弹道和入场坐标。末尾追加已有截图目录可用两个图形进程捕获同一场景。
+
+改双星合体时运行 `bash tests/run_probe.sh 22511 fusion`，核对邀请、分工、开火、解体与重连。[配合与复跑](docs/boss_coop.md#双星合体)
 
 改联机三选一时加跑 `PROBE_KEEP_LOGS=1 bash tests/run_probe.sh 19616 draft`，核对同批确认、超时、连升补发和断线清理。[复现口径](docs/lan_upgrade_draft.md)
 

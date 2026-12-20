@@ -44,8 +44,6 @@ const RECOVER_DURATION: float = 0.8
 var _warn_left: float = 0.0
 var _recover_left: float = 0.0
 var _warn_tween: Tween = null
-## 预警弹道方向（世界坐标单位向量）
-var _warn_dir: Vector2 = Vector2.ZERO
 
 const Palette = preload("res://scripts/visuals/palette.gd")
 const OrdinaryVisual = preload("res://scripts/battle/enemies/ordinary_enemy_visual.gd")
@@ -167,13 +165,10 @@ func _tick_legacy_attack(delta: float) -> void:
 		if enemy_type == 0:
 			cd *= 2.0
 		_shoot_timer = cd + randf_range(-0.3, 0.3) + WARN_DURATION + RECOVER_DURATION
-		## 预警方向取"即将开火"那一刻的瞄准方向，之后不再更新：
-		## 蓄力期间敌人还会移动，线如果跟着抖就变成噪点，反而更难读
-		_warn_dir = global_position.direction_to(_target.global_position)
+		# 专用战场在此时已经发射，不再绘制穿过玩家的滞后瞄准线。
 		_warn_left = WARN_DURATION
 		_recover_left = RECOVER_DURATION
 		_set_warning_visual(true)
-		queue_redraw()
 	elif _recover_left > 0.0:
 		## 恢复段：不再开火，视觉上明确告诉玩家"现在是安全的"
 		_recover_left -= delta
@@ -183,27 +178,6 @@ func _tick_legacy_attack(delta: float) -> void:
 		_warn_left -= delta
 		if _warn_left <= 0.0:
 			_set_warning_visual(false)
-			queue_redraw()
-
-## 绘制弹道预告线。
-##
-## 这是弹幕射击可读性最大的单一来源：玩家不需要"猜"敌人要往哪打，
-## 顺着线就知道该往哪躲。原来的"变红+放大"只能说明"它要出招了"，
-## 但没说"往哪出招"——而躲避方向才是玩家真正需要的信息。
-func _draw() -> void:
-	if _warn_left <= 0.0 or _warn_dir.length() < 0.01:
-		return
-	var screen: Vector2 = NetworkManager.battle_size(self)
-	## 线画到屏幕边缘为止，不画到无穷远（那样会变成一条贯穿全屏的亮线）
-	var to_edge: float = 2000.0
-	if absf(_warn_dir.x) > 0.01:
-		to_edge = minf(to_edge, (screen.x if _warn_dir.x > 0.0 else screen.x) / absf(_warn_dir.x))
-	if absf(_warn_dir.y) > 0.01:
-		to_edge = minf(to_edge, (screen.y if _warn_dir.y > 0.0 else screen.y) / absf(_warn_dir.y))
-	## 蓄力过半才逐渐显现，避免"一直有根线"变成背景噪声
-	var t: float = 1.0 - _warn_left / WARN_DURATION
-	var alpha: float = clampf((t - 0.25) / 0.75, 0.0, 1.0) * 0.55
-	draw_line(Vector2.ZERO, _warn_dir * to_edge, Color(Palette.WARN_LINE.r, Palette.WARN_LINE.g, Palette.WARN_LINE.b, alpha), 2.0)
 
 func _tick_ordinary_attack(delta: float) -> void:
 	if NetworkManager.recovery.is_reserved() and not NetworkManager.is_online():
@@ -452,7 +426,8 @@ func _spawn_enemy_bullet(pos: Vector2, angle: float, damage: float, speed: float
 	var final_speed: float = speed * bullet_speed_mult
 	bullet.setup(pos, angle, damage, false, 1, final_speed)
 	bullet.modulate = color
-	bullet.ordinary_enemy_round = GameState.get_sync_round() if warned and NetworkManager.is_online() else 0
+	if warned:
+		bullet.begin_ordinary_flight(GameState.get_sync_round() if NetworkManager.is_online() else 0)
 	if NetworkManager.is_online():
 		var scene := get_tree().current_scene
 		if scene and scene.has_method("register_bullet_spawn"):

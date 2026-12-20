@@ -217,13 +217,16 @@ func _observe(index: int, row: Array) -> void:
 	var all_at := Time.get_ticks_usec()
 	var checked := {}
 	var authority := true
+	var accelerating := true
 	for bullet in _bullets():
 		authority = authority and (bullet._is_network_ghost != _host)
+		accelerating = accelerating and bullet._launch_age >= 0.0
 		for i in directions.size():
 			var direction := Vector2.from_angle(directions[i])
 			if bullet._direction.is_equal_approx(direction) and absf(direction.cross(bullet.global_position - origins[i])) <= 1.0:
 				checked[i] = true
 	_check(label + "_matched_ballistics", all_arrived and checked.size() == directions.size() and authority)
+	_check(label + "_ordinary_launch", all_arrived and accelerating)
 	var recovered := await _until(func(): return ship.attack_phase == Enemy.AttackPhase.RECOVER, 1.0)
 	_check(label + "_recover", recovered)
 	if row[3] != row[4]:

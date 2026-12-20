@@ -12,6 +12,14 @@ const ELITE_CLOSE_ESCAPE_COOLDOWN: float = 0.9
 const ELITE_CLOSE_ESCAPE_PUSH: float = 260.0
 const ELITE_CLOSE_ESCAPE_STRAFE: float = 170.0
 var BASE_SPEED: float = 50.0
+const MAX_DIFFICULTY := 2.8
+const MIN_FOCUS_SECONDS := 4.0
+const MAX_FOCUS_SECONDS := 14.0
+const FOCUS_RAMP_END := 15
+const SUSTAINED_SECONDS := 6.8
+var _counterattack := false
+var _counter_ring_fired := false
+var difficulty_scale := 1.0
 var CHASE_SPEED: float = 65.0
 const SHIELD_REGEN_TIME: float = 3.0
 const PHASE_B_EXPOSE_DURATION: float = 4.0
@@ -112,18 +120,52 @@ func _ready() -> void:
 func set_target(target: Node2D) -> void:
 	_target = target
 
+## 普通局中后期，近距离平行齐射基本全中，追踪可收回部分外侧弹道。
+## 每位机师单独计算，不把擦弹、主动技能或溅射当成常驻火力。
+static func _focused_dps(slot: int, steady: float) -> float:
+	var lanes := float(GameState.get_bullet_count(slot))
+	if GameState.get_shoot_level(slot) >= 8:
+		if not GameState.get_bullet_homing(slot):
+			return steady
+		lanes *= 0.8
+	return maxf(steady, minf(lanes, 5.0) * GameState.get_bullet_damage(slot)
+		/ GameState.get_base_shoot_cooldown(slot))
+
 func set_difficulty(mult: float) -> void:
-	var total_hp := GameState.get_max_health(1)
-	if NetworkManager.is_online():
+	difficulty_scale = clampf(mult, 1.0, MAX_DIFFICULTY)
+	var coop := NetworkManager.is_online()
+	var slots: Array[int] = [1]
+	if coop:
 		for wire in NetworkManager.connected_peers:
-			total_hp += GameState.get_max_health(NetworkManager.slot_for_peer(wire))
-	_health = int(total_hp * 2.5 * mult)
+			slots.append(NetworkManager.slot_for_peer(wire))
+	var progress := 0.0
+	if GameState.normal_growth_enabled:
+		progress = clampf(inverse_lerp(GameState.FIRST_BOSS_LEVEL, FOCUS_RAMP_END, GameState.level), 0.0, 1.0)
+	_counterattack = progress > 0.0
+	_counter_ring_fired = false
+	var budget := _durability(slots, coop, progress)
+	_health = roundi(budget * 2.5 / 3.5)
 	_max_health = _health
-	_shield = int(total_hp * 1.0 * mult)
+	_shield = roundi(budget) - _health
 	_max_shield = _shield
 	_shield_break_played = false
-	BASE_SPEED = 50.0 * mult
-	CHASE_SPEED = 65.0 * mult
+	BASE_SPEED = 50.0 * difficulty_scale
+	CHASE_SPEED = 65.0 * difficulty_scale
+
+func _durability(slots: Array[int], coop: bool, progress: float) -> float:
+	var total_hp := 0
+	var firepower := 0.0
+	var focused := 0.0
+	for slot in slots:
+		if coop and not GameState.is_player_alive(slot):
+			continue
+		total_hp += GameState.get_max_health(slot)
+		var steady := GameState.steady_cannon_dps(slot, coop)
+		firepower += steady
+		focused += _focused_dps(slot, steady)
+	var cap := firepower * MAX_FOCUS_SECONDS
+	var floor_hp := lerpf(firepower * MIN_FOCUS_SECONDS, minf(focused * SUSTAINED_SECONDS, cap), progress)
+	return clampf(total_hp * 3.5 * difficulty_scale, floor_hp, cap)
 
 func _physics_process(delta: float) -> void:
 	if not GameState.game_running or _dead or is_queued_for_deletion():
@@ -344,7 +386,13 @@ func _handle_attacks(delta: float) -> void:
 			_attack_narrow_fan()
 			return
 		var hp_ratio: float = float(_health) / max(float(_max_health), 1.0)
-		if _phase_b_timer > 0.0:
+		# 破盾增伤照常持续。环射和残血预判占用原来的射击机会，不会叠在同一帧。
+		if _counterattack and hp_ratio > 0.35 and hp_ratio <= 0.7 and not _counter_ring_fired:
+			_counter_ring_fired = true
+			_shoot_timer = 1.5
+			_attack_ring()
+			return
+		if _phase_b_timer > 0.0 and (not _counterattack or hp_ratio > 0.35):
 			_shoot_timer = 1.8
 			_attack_targeted_burst()
 			return
@@ -449,6 +497,7 @@ func _attack_triple_predictive() -> void:
 		var offset := (i - 1) * 0.08
 		var a: float = base + offset
 		_spawn_enemy_bullet(global_position + Vector2.from_angle(a) * 30, a, 3.0, 620.0, Color(1.0, 0.1, 0.12, 1.0))
+	SFX.play_enemy_volley()
 
 func _attack_summon_minions() -> void:
 	var battle := get_tree().current_scene as Node2D
@@ -496,7 +545,10 @@ func _update_shield(delta: float) -> void:
 		_hide_square_shield_sprite()
 		_update_shield_bar()
 
-func take_damage(amount: int = 1, killer_peer_id: int = -1) -> void:
+func take_bomb_damage(slot: int) -> void:
+	take_damage(floori(_max_shield * 0.60 if _shield > 0 else _max_health * 0.20), slot, true)
+
+func take_damage(amount: int = 1, killer_peer_id: int = -1, bomb := false) -> void:
 	if _dead:
 		return
 	if _shield > 0:
@@ -525,6 +577,8 @@ func take_damage(amount: int = 1, killer_peer_id: int = -1) -> void:
 			_clear_route_dodge_preview()
 			_shield_break_effect()
 			_phase_b_timer = PHASE_B_EXPOSE_DURATION
+			if _counterattack:
+				_shoot_timer = minf(_shoot_timer, 1.15)
 			shield_broken_window_started.emit()
 			## 破盾是玩家集火成功的里程碑：给强震屏 + 短定格，
 			## 让"打穿了"这个瞬间有分量，能直观告诉玩家现在是输出窗口
@@ -533,7 +587,7 @@ func take_damage(amount: int = 1, killer_peer_id: int = -1) -> void:
 				scene.emit_hit_feedback(scene.SHAKE_ELITE_SHIELD_BREAK, 0.09, false)
 		return
 	var applied_damage: int = amount
-	if _phase_b_timer > 0.0:
+	if _phase_b_timer > 0.0 and not bomb:
 		applied_damage = int(ceil(float(amount) * 1.25))
 	if route_evasion and NetworkManager.is_online():
 		_route_aggro.record_damage(killer_peer_id, minf(_health, applied_damage))

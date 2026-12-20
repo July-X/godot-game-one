@@ -31,6 +31,7 @@ var _mobile_controls_scene = preload("res://scenes/ui/mobile_controls.tscn")
 
 var _player: Node2D = null
 var _hud: Node = null
+var _fusion: Node
 var _elite: Node2D = null
 var _boss: Node2D = null
 var _boss_laser_visual: Node2D = null
@@ -49,6 +50,7 @@ var _boss_variant_cycle: Array[int] = []
 var _boss_variant_last: int = 0
 var _boss_fight_active: bool = false
 var _pending_boss_level: int = 0
+var _boss_entry_announced := false
 var _first_boss_aftermath_left := 0.0
 var _transport_offer := TransportOffer.BEFORE_FIRST_BOSS
 var _transport: OrdinaryEnemy
@@ -252,6 +254,10 @@ func _ready() -> void:
 
 	## 多人模式：订阅连接/断线信号，服务器端负责生成所有玩家
 	if online:
+		if GameState.normal_growth_enabled and not GameState.rift_remix:
+			_fusion = preload("res://scripts/battle/duo_fusion.gd").new()
+			_fusion.name = "DuoFusion"
+			add_child(_fusion)
 		NetworkManager.bind_battle(self)
 		NetworkManager.player_connected.connect(_on_multiplayer_player_connected)
 		NetworkManager.player_disconnected.connect(_on_multiplayer_player_disconnected)
@@ -322,6 +328,8 @@ func _spawn_networked_player(p_peer_id: int) -> void:
 	_alive_players[p_peer_id] = true
 	player.died.connect(_on_networked_player_died.bind(p_peer_id))
 	_players[p_peer_id] = player
+	if _fusion and p_peer_id == 1:
+		player.dash_started.connect(_fusion.assist)
 	## 兼容 _player 引用（指向本机玩家）
 	var my_id := NetworkManager.local_player_id()
 	if p_peer_id == my_id:
@@ -373,6 +381,8 @@ func _on_multiplayer_server_disconnected() -> void:
 
 func set_lan_hold(held: bool) -> void:
 	if held:
+		if _fusion:
+			_fusion.suspend()
 		_restore_remix_entry_throttle()
 		_lan_frozen_frame = Engine.get_physics_frames()
 		_lan_frozen_msec = Time.get_ticks_msec()
@@ -459,6 +469,7 @@ func send_lan_resume_snapshot(wire: int) -> Dictionary:
 			stats.append_array([item.get_network_shield(), item.get_network_max_shield()])
 		entities[id] = [item.global_position, item.rotation, stats]
 	return {"round": GameState.get_sync_round(), "sequence": GameState.next_sync_sequence() - 1,
+		"fusion": _fusion.checkpoint() if _fusion else {},
 		"players": players, "entities": entities, "bullets": _resume_bullets(), "result": not GameState.game_running}
 
 func apply_lan_resume_snapshot(state: Dictionary) -> bool:
@@ -504,6 +515,8 @@ func apply_lan_resume_snapshot(state: Dictionary) -> bool:
 			item.apply_network_shield(stats[2], stats[3])
 	# 重建当前权威弹幕，不重新播射击声、命中或掉落奖励。
 	_restore_resume_bullets(state.bullets)
+	if _fusion:
+		_fusion.restore(state.fusion)
 	UpgradeDraft.release_unconfirmed_choice(NetworkManager.local_player_id())
 	if state.result and not _hud._game_over_panel.visible:
 		_rpc_force_game_over(GameState.score, GameState.level)
@@ -548,6 +561,8 @@ func _restore_resume_bullets(data: Array) -> void:
 
 ## 多人死亡与救援由房主结算。
 func _on_networked_player_died(peer_id: int) -> void:
+	if _fusion:
+		_fusion.finish()
 	if _try_go_downed(peer_id):
 		return
 	_remove_networked_player(peer_id)
@@ -667,6 +682,8 @@ func _fallback_to_single_player(message: String = "") -> void:
 	call_deferred("_reload_as_single_player_clean", reload_delay)
 
 func _clear_network_runtime_state() -> void:
+	if _fusion:
+		_fusion.suspend()
 	UpgradeDraft.clear_drafts()
 	_clear_rescue()
 	_pending_bullet_spawns.clear()
@@ -763,17 +780,18 @@ func _process(delta: float) -> void:
 			# _player 可能是观战时供敌人瞄准的队友。只发送本机仍在行动的飞机。
 			var local_id := NetworkManager.local_player_id()
 			var local_pilot: Variant = _players.get(local_id)
-			if _alive_players.has(local_id) and is_instance_valid(local_pilot):
+			if _alive_players.has(local_id) and is_instance_valid(local_pilot) and not local_pilot.is_gunner:
 				_player_report_timer -= delta
 				if _player_report_timer <= 0.0:
 					_player_report_timer = ENTITY_SYNC_INTERVAL
 					_player_report_sent += 1
 					var at: Vector2 = local_pilot.global_position
+					var epoch: int = _fusion.epoch if _fusion else 0
 					if _entry_shot_trace:
-						var sent := rpc_id(1, "_rpc_report_player_state", local_id, at.x, at.y, local_pilot.rotation)
+						var sent := rpc_id(1, "_rpc_report_player_state", local_id, at.x, at.y, local_pilot.rotation, epoch)
 						_trace_entry_shot("position_sent", local_id, 1, sent, {"x": at.x, "y": at.y})
 					else:
-						_rpc_report_player_state.rpc_id(1, local_id, at.x, at.y, local_pilot.rotation)
+						_rpc_report_player_state.rpc_id(1, local_id, at.x, at.y, local_pilot.rotation, epoch)
 		## 客户端玩家的幽灵节点在 Host 侧也要插值
 		_apply_player_interpolation(delta)
 		_flush_bullet_spawns()
@@ -1164,14 +1182,18 @@ func _on_network_powerup_collected(entity_id: int, collector_peer_id: int = 0) -
 	var kind: String = item.get_powerup_type()
 	var at: Vector2 = item.global_position
 	_retire_network_powerup(entity_id, at, touched)
-	# 保留过期给房主的现有结算，仅实际吸到手的核心显示断环。
-	var eligible := GameState.is_player_alive(recipient)
-	var reward := GameState.collect_powerup(kind, recipient)
 	var round_id := GameState.get_sync_round()
-	var owner := recipient if eligible and recipient != 1 else 0
-	_rpc_finish_powerup.rpc(round_id, entity_id, kind if touched else "", at, owner,
+	# 超时退场只通知另一端移除，不能把无人拾取的强化记给房主。
+	if not touched or not GameState.is_player_alive(recipient):
+		_rpc_finish_powerup.rpc(round_id, entity_id, "", at, 0, "", 0)
+		return
+	var reward := GameState.collect_powerup(kind, recipient)
+	if kind == "bomb":
+		item.detonate(recipient)
+	var owner := recipient if recipient != 1 else 0
+	_rpc_finish_powerup.rpc(round_id, entity_id, kind, at, owner,
 		reward if owner > 0 else "", GameState.next_sync_sequence() if owner > 0 else 0)
-	if eligible and recipient == 1:
+	if recipient == 1:
 		on_local_powerup_feedback(kind, at, touched, reward)
 
 func _retire_network_powerup(entity_id: int, at: Vector2, animate: bool) -> void:
@@ -1239,7 +1261,8 @@ func _on_elite_spawn_requested() -> void:
 		return
 	if _elite != null and is_instance_valid(_elite):
 		return
-	if GameState.normal_growth_enabled and (_pending_boss_level == GameState.FIRST_BOSS_LEVEL or GameState.first_boss_warning_active):
+	if GameState.normal_growth_enabled and (_pending_boss_level > 0 or _boss_entry_announced
+			or GameState.first_boss_warning_active or _has_active_boss()):
 		return
 	_retire_transport()
 	call_deferred("_spawn_elite")
@@ -1250,6 +1273,9 @@ func _elite_entry_seconds() -> float:
 	return ELITE_ENTRY_SECONDS
 
 func _spawn_elite() -> void:
+	# 同帧连杀可能在排队后才触发母舰预告，入场前再核对一次。
+	if GameState.normal_growth_enabled and (_boss_entry_announced or _has_active_boss()):
+		return
 	_show_elite_warning()
 	GameState.elite_encounter_count += 1
 	_elite = _elite_scene.instantiate()
@@ -1350,8 +1376,10 @@ func _on_boss_spawn_requested(level: int) -> void:
 		GameState.set_first_boss_warning(true)
 	else:
 		_show_boss_warning()
+	_boss_entry_announced = true
 	var timer := get_tree().create_timer(2.0, not first_ordinary)
 	timer.timeout.connect(func():
+		_boss_entry_announced = false
 		if first_ordinary:
 			if not is_inside_tree() or get_tree().current_scene != self:
 				return
@@ -1458,6 +1486,8 @@ func _pick_boss_variant_id() -> int:
 	return picked
 
 func _on_boss_died() -> void:
+	if _fusion:
+		_fusion.finish()
 	_clear_boss_laser_visual()
 	if _boss != null:
 		if _boss.uses_first_boss_cues() and (not NetworkManager.is_online() or multiplayer.is_server()):
@@ -1675,6 +1705,8 @@ func _rpc_force_game_over(final_score: int, final_level: int) -> void:
 		_hud._on_game_over(final_score, final_level)
 
 func _clear_runtime_entities_on_game_over() -> void:
+	if _fusion:
+		_fusion.suspend()
 	_transport_offer = TransportOffer.SPENT
 	if GameState.normal_growth_enabled:
 		GameState.set_first_boss_warning(false)
@@ -1990,7 +2022,7 @@ func _send_entity_spawn_to_peer(peer_id: int, eid: int, node: Node, recovering :
 		_rpc_spawn_boss.rpc_id(peer_id, eid, node.get_network_level(), node.get_sprite_variant_id(), _boss_snapshot(node), recovering)
 		return
 	if node == _elite or (node.is_in_group("enemies") and node.has_method("get_network_shield")):
-		_rpc_spawn_elite.rpc_id(peer_id, eid, GameState.post_elite_multiplier)
+		_rpc_spawn_elite.rpc_id(peer_id, eid, node.difficulty_scale)
 		var cue_left: float = node.get_route_dodge_cue_left()
 		if cue_left > 0.0:
 			_rpc_elite_dodge_cue.rpc_id(peer_id, eid, cue_left)
@@ -2560,9 +2592,12 @@ func _rpc_sync_player_states(data: PackedFloat32Array) -> void:
 
 ## Client → Host：上报本机坐标，驱动 Host 上的幽灵节点
 @rpc("any_peer", "unreliable", "call_remote")
-func _rpc_report_player_state(p_peer_id: int, pos_x: float, pos_y: float, rot: float) -> void:
+func _rpc_report_player_state(p_peer_id: int, pos_x: float, pos_y: float, rot: float, epoch := 0) -> void:
 	# A position report already in flight can arrive as the old battle leaves the tree.
 	if not is_inside_tree() or not multiplayer.is_server():
+		return
+	# 解体后不能被在途的旧坐标拉回合体前的位置。
+	if _fusion and (_fusion.active or epoch != _fusion.epoch):
 		return
 	_player_report_received += 1
 	var sender := NetworkManager.gameplay_sender()
@@ -2775,6 +2810,8 @@ func _flush_laser_spawns() -> void:
 ## Host → Client（或 Client → Host）：刷出子弹视觉副本
 @rpc("any_peer", "unreliable_ordered", "call_remote")
 func _rpc_spawn_bullets(data: Array) -> void:
+	if _fusion and _fusion.active and multiplayer.is_server():
+		return
 	if _entry_shot_trace and is_inside_tree() and multiplayer.is_server():
 		_trace_entry_shot("rpc_ordered", multiplayer.get_remote_sender_id(), data.size(), OK, {"batch": hash(data)})
 	if not NetworkManager.is_online():
@@ -2800,6 +2837,8 @@ func _rpc_spawn_bullets(data: Array) -> void:
 @rpc("any_peer", "reliable", "call_remote")
 func _rpc_request_scatter(data: Array) -> void:
 	if not is_inside_tree() or not multiplayer.is_server():
+		return
+	if _fusion and _fusion.active:
 		return
 	var sender := NetworkManager.gameplay_sender()
 	if _entry_shot_trace:
@@ -2840,7 +2879,8 @@ func _spawn_network_bullets(data: Array, sender := -1, reliable := false) -> voi
 			entry[6],                      # speed
 			owner_slot
 		)
-		bullet.ordinary_enemy_round = ordinary_round
+		if ordinary_round > 0 and not is_player:
+			bullet.begin_ordinary_flight(ordinary_round)
 		if entry.size() > 7:
 			bullet.modulate = Color(entry[7], entry[8], entry[9], 1.0)
 		if is_player and owner_slot > 0:
@@ -2890,6 +2930,8 @@ func _rpc_set_boss_bg(active: bool) -> void:
 @rpc("any_peer", "reliable", "call_remote")
 func _rpc_request_laser_spawns(data: Array) -> void:
 	if not multiplayer.is_server():
+		return
+	if _fusion and _fusion.active:
 		return
 	if not NetworkManager.is_online() or not GameState.game_running or not _alive_players.has(NetworkManager.gameplay_sender()):
 		return

@@ -215,15 +215,7 @@ func _observe_boss_hp(boss) -> void:
 
 func _boss_defeated(boss) -> void:
 	_observe_boss_hp(boss)
-	var cause := "hp_zero"
-	if boss_last_hp > 0:
-		cause = "unattributed"
-		# 清屏炸弹直接调用 die()，信号发出时队列游标仍指向这次击毁。
-		for pickup in get_tree().get_nodes_in_group("powerups"):
-			var i: int = pickup._kill_idx - 1
-			if i >= 0 and i < pickup._kill_queue.size() and is_same(pickup._kill_queue[i], boss):
-				cause = "screen_bomb"
-				break
+	var cause := "hp_zero" if boss_last_hp <= 0 else "unattributed"
 	_finish("boss_defeat", {"cause": cause})
 
 func _finish(outcome: String, details := {}) -> void:

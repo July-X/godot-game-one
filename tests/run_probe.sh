@@ -22,6 +22,7 @@ case "$CASE" in
   pickup-tablet-host|pickup-tablet-client) SCENE=res://tests/pickup_lan_probe.tscn ;;
   resume-guest|resume-host|resume-timeout|resume-exit|resume-quiet) SCENE=res://tests/lan_resume_probe.tscn ;;
   feedback) SCENE=res://tests/feedback_lan_probe.tscn ;;
+  fusion|fusion-live) SCENE=res://tests/fusion_probe.tscn ;;
   draft) SCENE=res://tests/draft_lan_probe.tscn ;;
   draft-touch-wide-host|draft-touch-wide-client) SCENE=res://tests/draft_touch_probe.tscn ;;
   score-safe-wide-host|score-safe-wide-client) SCENE=res://tests/score_safe_area_probe.tscn ;;
@@ -33,7 +34,7 @@ case "$CASE" in
   rift-induce-host|rift-induce-client|rift-flank-host|rift-flank-client|rift-duo-host|rift-duo-client|rift-outer-burn|rift-outer-burn-mirror) SCENE=res://tests/rift_inducement_probe.tscn ;;
   hunter-wide-host|hunter-wide-client) SCENE=res://tests/rift_hunter_probe.tscn ;;
   boss-dodge) SCENE=res://tests/boss_dodge_probe.tscn ;;
-  *) echo "用法: $0 [端口] [draft|draft-touch-wide-{host,client}|score-safe-wide-{host,client}|rescue|feedback|boss|boss-kill|boss-coop|boss-coop-wide-{host,client}|boss-aggro|boss-aggro-mirror|rift-wide-{host,client}|rift-timeout-{host,client}|rift-review|rift-induce-{host,client}|rift-flank-{host,client}|rift-duo-{host,client}|rift-outer-burn[-mirror]|hunter-wide-{host,client}|boss-dodge|wide-{host,client}|wide-tablet-{host,client}|pickup-tablet-{host,client}|resume-{guest,host,timeout,exit,quiet}]" >&2; exit 2 ;;
+  *) echo "用法: $0 [端口] [draft|draft-touch-wide-{host,client}|score-safe-wide-{host,client}|rescue|feedback|fusion|fusion-live|boss|boss-kill|boss-coop|boss-coop-wide-{host,client}|boss-aggro|boss-aggro-mirror|rift-wide-{host,client}|rift-timeout-{host,client}|rift-review|rift-induce-{host,client}|rift-flank-{host,client}|rift-duo-{host,client}|rift-outer-burn[-mirror]|hunter-wide-{host,client}|boss-dodge|wide-{host,client}|wide-tablet-{host,client}|pickup-tablet-{host,client}|resume-{guest,host,timeout,exit,quiet}]" >&2; exit 2 ;;
 esac
 HOST_DISPLAY=(--headless)
 CLIENT_DISPLAY=(--headless)
@@ -44,8 +45,8 @@ if [[ "$CASE" == resume-* ]]; then
   fi
   PROBE_ARGS+=("$(cd "$3" && pwd)")
 elif [[ $# -ge 3 ]]; then
-  if [[ ( "$CASE" != wide-* && "$CASE" != pickup-tablet-* && "$CASE" != hunter-wide-* && "$CASE" != rift-induce-* && "$CASE" != rift-flank-* && "$CASE" != rift-duo-* && "$CASE" != rift-review && "$CASE" != rescue && "$CASE" != boss-coop* ) || ! -d "$3" ]]; then
-    echo "截图需要 rescue、boss-coop、wide-*、hunter-wide-*、rift-induce-*、rift-flank-*、rift-duo-*、rift-review 或 pickup-tablet-* 模式，以及一个已有目录" >&2
+  if [[ ( "$CASE" != wide-* && "$CASE" != pickup-tablet-* && "$CASE" != hunter-wide-* && "$CASE" != rift-induce-* && "$CASE" != rift-flank-* && "$CASE" != rift-duo-* && "$CASE" != rift-review && "$CASE" != rescue && "$CASE" != fusion && "$CASE" != boss-coop* ) || ! -d "$3" ]]; then
+    echo "截图需要 fusion、rescue、boss-coop、wide-*、hunter-wide-*、rift-induce-*、rift-flank-*、rift-duo-*、rift-review 或 pickup-tablet-* 模式，以及一个已有目录" >&2
     exit 2
   fi
   PROBE_ARGS+=("$(cd "$3" && pwd)")
@@ -54,7 +55,7 @@ elif [[ $# -ge 3 ]]; then
   if [[ "$CASE" == wide-host ]]; then
     host_size=1600x720
     client_size=1280x720
-  elif [[ "$CASE" == rift-review || "$CASE" == boss-coop-wide-host ]]; then
+  elif [[ "$CASE" == rift-review || "$CASE" == boss-coop-wide-host || "$CASE" == fusion ]]; then
     host_size=1600x720
     client_size=960x720
   elif [[ "$CASE" == boss-coop-wide-client || "$CASE" == wide-tablet-host || "$CASE" == pickup-tablet-host || "$CASE" == hunter-wide-client || "$CASE" == rift-induce-client || "$CASE" == rift-flank-client || "$CASE" == rift-duo-client ]]; then

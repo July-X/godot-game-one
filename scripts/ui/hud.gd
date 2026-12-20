@@ -1334,7 +1334,7 @@ func _pickup_text(powerup_type: String) -> String:
 		"spread":
 			return "扩散 +1"
 		"bomb":
-			return "炸弹已拾取" if NetworkManager.is_online() else "炸弹清场"
+			return "炸弹 · 清场削盾"
 		"core":
 			return "核心 · 冷却缩短"
 	return ""

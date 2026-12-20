@@ -8,6 +8,8 @@
 extends CharacterBody2D
 
 signal died
+signal dash_started
+var is_gunner := false
 ## 倒地冻结位置，原节点留给房主救援或淘汰。
 var is_downed := false
 var _rescue_protected_until := 0
@@ -49,6 +51,34 @@ func clear_lan_input() -> void:
 	_combat.clear_first_boss_reward_visuals()
 	_feedback.clear_first_boss_reward_visuals()
 	_motion.stop_for_downed()
+
+
+## 合体期间保留本人的属性与冷却，只有驾驶舱参与战场碰撞。
+func set_gunner(docked: bool, at: Vector2) -> void:
+	if is_gunner == docked:
+		return
+	is_gunner = docked
+	visible = not docked
+	_action_router.consume_actions()
+	_motion.stop_for_downed()
+	_combat.cancel_pending_casts()
+	global_position = at
+	reset_physics_interpolation()
+	if docked:
+		remove_from_group("player")
+	else:
+		if not is_downed:
+			add_to_group("player")
+		_rescue_protected_until = maxi(_rescue_protected_until,
+			Engine.get_physics_frames() + ceili(0.7 * Engine.physics_ticks_per_second))
+	$CollisionShape2D.set_deferred("disabled", docked)
+	_graze_area.set_deferred("monitoring", not docked)
+	_pickup_area.set_deferred("monitoring", not docked)
+	if _is_locally_controlled_player():
+		var stick := get_parent().get_node_or_null("MobileControls")
+		if stick:
+			stick.cancel_move_touch()
+			stick.set_process_unhandled_input(not docked)
 
 func extend_rescue_protection(ticks: int) -> void:
 	if _rescue_protected_until > 0:
@@ -139,6 +169,8 @@ func _init_graze() -> void:
 
 
 func _on_graze_area_entered(area: Area2D) -> void:
+	if is_gunner:
+		return
 	## 只算敌方子弹：我方子弹也从同一层穿过，会被一并检测到
 	if area.get("_is_player_bullet") == true:
 		return
@@ -191,7 +223,7 @@ func _connect_signals() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not GameState.game_running or is_downed:
+	if not GameState.game_running or is_downed or is_gunner:
 		return
 	if event is InputEventMouseMotion and not _motion.mobile_mode:
 		_motion.handle_mouse_motion(event)
@@ -220,7 +252,7 @@ func _physics_process(delta: float) -> void:
 	if mp_active and not locally_controlled:
 		return
 
-	if is_downed:
+	if is_downed or is_gunner:
 		_motion._tick_dash(delta)
 		_feedback.update(delta)
 		return
@@ -253,6 +285,7 @@ func _consume_dash() -> void:
 			continue
 		var direction: Vector2 = _action_router.touch_dash_direction if action == "touch_dash" else Vector2.ZERO
 		if _motion.try_dash(direction):
+			dash_started.emit()
 			SFX.play_dash()
 			_feedback.trigger_dash()
 
@@ -330,12 +363,12 @@ func show_first_boss_reward(reward_type: String, previous_value := -1.0) -> void
 
 
 func request_action(action: String) -> void:
-	if not is_downed:
+	if not is_downed and not is_gunner:
 		_action_router.request_action(action)
 
 
 func request_touch_dash() -> void:
-	if is_downed:
+	if is_downed or is_gunner:
 		return
 	# 按下后同一物理帧内摇杆也可能转向或松开，保留这次按下的方向。
 	var direction: Vector2 = _motion.touch_move
@@ -347,7 +380,7 @@ func request_touch_dash() -> void:
 func take_damage(amount: float = 1.0) -> void:
 	if NetworkManager.is_online() and not multiplayer.is_server():
 		return
-	if is_downed or Engine.get_physics_frames() < _rescue_protected_until \
+	if is_downed or is_gunner or Engine.get_physics_frames() < _rescue_protected_until \
 			or _invincible_timer > 0 or _motion.is_dashing():
 		return
 	var actual_damage: int = _normalize_incoming_damage(amount)
@@ -367,7 +400,7 @@ func take_damage(amount: float = 1.0) -> void:
 func force_kill() -> void:
 	if NetworkManager.is_online() and not multiplayer.is_server():
 		return
-	if Engine.get_physics_frames() < _rescue_protected_until or not GameState.is_player_alive(peer_id):
+	if is_gunner or Engine.get_physics_frames() < _rescue_protected_until or not GameState.is_player_alive(peer_id):
 		return
 	var lethal_damage := GameState.get_current_health(peer_id) + GameState.get_shield_layers(peer_id) + 9999
 	GameState.take_damage(lethal_damage, peer_id)

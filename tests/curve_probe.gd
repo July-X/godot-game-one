@@ -207,7 +207,9 @@ func _check_draft_distribution_varies() -> void:
 		return
 	var seen: Dictionary = {}
 	for i in range(40):
-		var cards: Array = draft_script.new().open_draft(1)
+		var draft: Node = draft_script.new()
+		var cards: Array = draft.open_draft(1)
+		draft.free()
 		if cards.size() >= 3:
 			seen["|".join(PackedStringArray(cards))] = true
 	_check("draft_rng_varies", seen.size() >= 10,

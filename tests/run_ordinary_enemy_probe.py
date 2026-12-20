@@ -125,7 +125,7 @@ def verify_mixed_versions(output, baseline):
             for host in (True, False):
                 old = host == old_host
                 role = "host" if host else "client"
-                path = folder / f"{'9' if old_host else '10'}-host-{role}.log"
+                path = folder / f"{'baseline' if old_host else 'current'}-host-{role}.log"
                 logs.append(path)
                 project = str(baseline) if old else "."
                 with path.open("w", encoding="utf-8") as log:
@@ -148,7 +148,7 @@ def verify_mixed_versions(output, baseline):
                                       for line in log.splitlines())
             and not any(line.startswith(("ERROR:", "SCRIPT ERROR")) for line in log.splitlines())
             for log in texts)
-        print("9 host" if old_host else "10 host", "pass" if valid else "failed", flush=True)
+        print("baseline host" if old_host else "current host", "pass" if valid else "failed", flush=True)
         outcomes.append(valid)
     return all(outcomes)
 

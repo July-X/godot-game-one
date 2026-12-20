@@ -8,7 +8,7 @@ extends Node
 ##   godot --headless --path . res://tests/lan_probe.tscn -- client 7788
 ##
 ## 覆盖 docs/AI_HANDOFF_2026-05-12.md 的 4 项待验：
-##   1) P1 被 Boss 终局激光内圈秒杀后，P2 会话存活、不回退单机
+##   1) P1 持续停在母舰激光亮芯被击毁后，P2 会话存活、不回退单机
 ##   2) P2 记分牌/排行榜按槽位显示 "P2"，不暴露真实 ENet peer_id
 ##   3) 终局激光蓄力/推进时序正确，且推进阶段只检测光束尖端范围
 ##   4) 精英在场时 Boss 触发进入 pending，杀精英后补发、不被旧引用卡住
@@ -264,14 +264,14 @@ func _host_scenario() -> void:
 
 	_suppress_until_ms = Time.get_ticks_msec() + 120000
 	## 让两端都扛住前置阶段（精英/Boss 登场）的杂兵伤害，
-	## 否则可能在激光触发前就死人，污染"被激光秒杀"的归因。
+	## 避免提前阵亡，确保击毁来自持续接触亮芯。
 	_grant_health_buffer(1)
 	_grant_health_buffer(client_id)
 
 	await _verify_pending_boss()
 	await _verify_ultimate_laser(client_id)
 
-	## 第一束已完整验过。观察会话期间停掉后续主动激光，避免第二束秒杀 P2 污染断线断言。
+	## 第一束已完整验过。观察会话期间停掉后续主动激光，避免第二束击毁 P2。
 	if _cond_boss_alive():
 		_boss.set_physics_process(false)
 	## P1 已死，Hold 8 秒确认联机会话不被拖回单机
@@ -383,7 +383,7 @@ func _verify_pending_boss() -> void:
 			_boss.get_sprite_variant_id(), _boss._level, _boss._max_health])
 
 
-## 验证项 3 + 1：终局激光时序 + 内圈秒杀 + P2 存活
+## 验证项 3 + 1：终局激光时序 + 亮芯持续接触 + P2 存活
 func _verify_ultimate_laser(client_id: int) -> void:
 	if not _cond_boss_alive():
 		_check("h12.laser_setup", false, "boss missing")
@@ -421,12 +421,11 @@ func _verify_ultimate_laser(client_id: int) -> void:
 
 	var died: bool = await _wait_until(_cond_p1_dead, 8.0)
 	var death_ticks: int = Engine.get_physics_frames()
-	## 推进阶段只检测尖端：P1 距 Boss 360px，光束全长约 1982px，
-	## 因此不可能在开火瞬间命中，应在 travel_progress≈0.18*3s≈0.55s 后才死。
+	## 先等尖端推进到 P1，再连续接触亮芯 21 个物理帧。
 	var travel_ticks: int = death_ticks - fire_start
-	var tip_ok: bool = died and travel_ticks > 20 and travel_ticks < EXPECT_TRAVEL_TICKS
+	var tip_ok: bool = died and travel_ticks > 40 and travel_ticks < EXPECT_TRAVEL_TICKS
 	_check("h14.laser_tip_advance_only", tip_ok,
-		"fire_to_death_ticks=%d expect(20,%d) died=%s" % [travel_ticks, EXPECT_TRAVEL_TICKS, str(died)])
+		"fire_to_death_ticks=%d expect(40,%d) died=%s" % [travel_ticks, EXPECT_TRAVEL_TICKS, str(died)])
 	_check("h15.p1_killed_by_laser", died,
 		"alive_players=%s wall_ms=%d" % [str(_main._alive_players.keys()), Time.get_ticks_msec() - _t0])
 
@@ -445,7 +444,7 @@ func _verify_ultimate_laser(client_id: int) -> void:
 
 	## h16 只验证「P2 被摆在束外」这个几何事实，真正要证明的是
 	## 「推进 3s + 持续 10s 全程都没碰到 P2」：逐帧采样 P2 血量，
-	## 落进内圈会被秒杀（0 血），落进外圈也会按 10 HP/s 稳定扣，两者都能被抓住。
+	## 持续停在亮芯会被击毁，外圈每秒扣 10 点。
 	var p2_hp_before: int = GameState.get_current_health(client_id)
 	var min_p2_hp: int = p2_hp_before
 	var beam_deadline: int = Time.get_ticks_msec() + 16000

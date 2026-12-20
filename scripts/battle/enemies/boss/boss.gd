@@ -25,7 +25,7 @@ var _target: Node2D = null
 var _max_health: float = 80.0
 var _health: float = 80.0
 var _level: int = 5
-var _mult: float = 1.0
+const MAX_ENCOUNTER_SCALE := 1.65
 var _circle_angle: float = 0.0
 var _circle_dir: float = 1.0
 var _shoot_timer: float = 0.0
@@ -243,7 +243,9 @@ const BOSS_ULTIMATE_LASER_TRAVEL: float = 3.0
 const BOSS_ULTIMATE_LASER_WIDTH: float = 110.0
 const BOSS_ULTIMATE_LASER_HOLD_SECONDS: float = 10.0
 const BOSS_ULTIMATE_LASER_DOT_HP_PER_SEC: float = 10.0
-const ULTIMATE_LASER_INNER_RATIO: float = 0.3  ## 内圈比例（秒杀区）
+const ULTIMATE_LASER_INNER_RATIO: float = 0.3
+const CORE_EXPOSURE_SECONDS := 0.35
+var _core_exposure: Dictionary[int, float] = {}
 const COOP_HULL_SECONDS := 21.0
 const COOP_MIN_HULL := 1000.0
 const COOP_PULSE_CHARGE := 0.90
@@ -275,15 +277,15 @@ func _apply_visual_state() -> void:
 func setup(level: int, coop := false, pilots: Array[int] = []) -> void:
 	_level = level
 	_coop_encounter = coop
-	_mult = 1.0 + GameState.boss_encounter_count * 0.2
 	var level_scale: float = 1.0 + clampf((_level - 5) * 0.03, 0.0, 0.45)
-	var old_max := maxf(_calc_player_dps() * BOSS_TARGET_TTK_SECONDS * BOSS_EXPECTED_PLAYER_UPTIME * _mult * level_scale, 900.0)
+	var difficulty := minf((1.0 + GameState.boss_encounter_count * 0.2) * level_scale, MAX_ENCOUNTER_SCALE)
+	var old_max := maxf(GameState.steady_cannon_dps(1, false) * BOSS_TARGET_TTK_SECONDS * BOSS_EXPECTED_PLAYER_UPTIME * difficulty, 900.0)
 	if _coop_encounter and not pilots.is_empty():
 		var combined := 0.0
 		for peer_id in pilots:
-			combined += _estimate_coop_dps(peer_id)
+			combined += GameState.steady_cannon_dps(peer_id, true)
 		var minimum := COOP_MIN_HULL if pilots.size() == 2 else 900.0 * BOSS_HULL_RATIO
-		old_max = maxf(combined * COOP_HULL_SECONDS * _mult * level_scale, minimum) / BOSS_HULL_RATIO
+		old_max = maxf(combined * COOP_HULL_SECONDS * difficulty, minimum) / BOSS_HULL_RATIO
 	_max_health = old_max * BOSS_HULL_RATIO
 	_health = _max_health
 	_max_shield_hp = old_max * BOSS_SHIELD_RATIO
@@ -300,20 +302,6 @@ func setup(level: int, coop := false, pilots: Array[int] = []) -> void:
 
 func set_sprite_variant(variant_id: int) -> void:
 	_sprite_variant_id = maxi(variant_id, 0)
-
-func _calc_player_dps() -> float:
-	var count: float = GameState.get_bullet_count()
-	var dmg: float = GameState.get_bullet_damage()
-	var cd: float = GameState.get_shoot_cooldown()
-	var dps: float = count * dmg / cd
-	return max(dps, 5.0)
-
-func _estimate_coop_dps(peer_id: int) -> float:
-	var level := GameState.get_shoot_level(peer_id)
-	# 高阶外侧弹道更宽。按稳定命中的弹道估算，保留贴近和爆发的额外收益。
-	var fraction := 0.75 if level < 4 else (0.62 if level < 8 else (0.50 if level < 12 else 0.42))
-	var landed := clampf(float(GameState.get_bullet_count(peer_id)) * fraction, 1.0, 3.4)
-	return landed * float(GameState.get_bullet_damage(peer_id)) / GameState.get_base_shoot_cooldown(peer_id)
 
 func set_target(target: Node2D) -> void:
 	_target = target
@@ -653,6 +641,7 @@ func _start_ultimate_laser() -> void:
 	_ultimate_laser_end = global_position
 	_laser_locked_direction = Vector2.ZERO
 	_laser_dot_by_slot.clear()
+	_core_exposure.clear()
 	_dodge_shift = Vector2.ZERO
 	_clear_fire_pressure()
 	_velocity_blend = Vector2.ZERO
@@ -711,6 +700,7 @@ func _finish_ultimate_laser() -> void:
 	_ultimate_laser_charging = false
 	_ultimate_laser_firing = false
 	_laser_dot_by_slot.clear()
+	_core_exposure.clear()
 	_laser_target = null
 	_finished_laser_cycles += 1
 	_shoot_timer = 0.55
@@ -734,6 +724,9 @@ func _apply_continuous_laser_damage(delta: float) -> void:
 	var online := NetworkManager.is_online()
 	if _is_network_ghost or (online and not multiplayer.is_server()):
 		return
+	# 只继承上一帧仍在亮芯中的机师。离场、倒地和合体收翼也会中断连续接触。
+	var previous := _core_exposure
+	_core_exposure = {}
 	for player in get_tree().get_nodes_in_group("player"):
 		if not (player is Node2D) or not is_instance_valid(player):
 			continue
@@ -748,7 +741,11 @@ func _apply_continuous_laser_damage(delta: float) -> void:
 			continue
 		var ratio: float = dist / (BOSS_ULTIMATE_LASER_WIDTH * 0.5)
 		if ratio <= ULTIMATE_LASER_INNER_RATIO:
-			## 内圈 - 秒杀
+			if player.has_method("is_dash_invincible") and player.is_dash_invincible():
+				continue
+			_core_exposure[slot] = previous.get(slot, 0.0) + delta
+			if _core_exposure[slot] + 0.000001 < CORE_EXPOSURE_SECONDS:
+				continue
 			if player.has_method("force_kill"):
 				player.force_kill()
 			elif player.has_method("take_damage"):
@@ -838,6 +835,7 @@ func _predict_pilot(pilot: Node2D) -> Vector2:
 
 func _attack_pilot_alive(pilot: Node2D) -> bool:
 	return is_instance_valid(pilot) and not pilot.is_queued_for_deletion() \
+		and pilot.get("is_gunner") != true \
 		and GameState.is_player_alive(pilot.get("peer_id")) and not GameState.is_player_downed(pilot.get("peer_id"))
 
 func _rank_attack_pilots(attack: String) -> Array[int]:
@@ -1461,6 +1459,11 @@ func take_projectile_damage(amount: float, killer_peer_id: int, at: Vector2) -> 
 	take_damage(amount, killer_peer_id)
 	return false
 
+func take_bomb_damage(slot: int) -> void:
+	# 炸弹按最终生命比例结算，不重复吃暴露增伤，也不让伤害溢出护盾。
+	var damage := _max_shield_hp * 0.60 if has_impact_shield() else _max_health * 0.12 / BOSS_EXPOSED_DAMAGE_MULTIPLIER
+	take_damage(damage, slot)
+
 func take_damage(amount: float = 1.0, killer_peer_id: int = -1) -> void:
 	if _dead or _health <= 0.0 or _is_network_ghost:
 		return
@@ -1541,6 +1544,7 @@ func die() -> void:
 	_ultimate_laser_charging = false
 	_ultimate_laser_firing = false
 	_laser_dot_by_slot.clear()
+	_core_exposure.clear()
 	var death_pos := global_position
 	_queue_core_fragments(death_pos)
 	GameState.add_score(200 * _level, -1)

@@ -355,9 +355,10 @@ func _exercise_schedule() -> void:
 	_check("one_boss_enters_after_warning", is_instance_valid(_battle._boss)
 		and not _elite_active() and not GameState.get("first_boss_warning_active"))
 	_check("warning_outline_clears_before_entry", not is_instance_valid(frame))
-	GameState.elite_spawn_requested.disconnect(_battle._on_elite_spawn_requested)
 	while GameState.level < 10:
 		GameState.add_kill(1)
+	await get_tree().process_frame
+	_check("active_boss_blocks_elites_across_thresholds", not _elite_active())
 	_check("next_boss_remains_level_ten", steps == [Vector2i(72, 5), Vector2i(310, 10)])
 	var first: Boss = _battle._boss
 	first.set_physics_process(false)
@@ -373,7 +374,14 @@ func _exercise_schedule() -> void:
 		and first.is_shield_recharging() and hud._boss_shield_fill.size.x == 0.0)
 	first.die()
 	await get_tree().process_frame
-	_battle._spawn_boss(10)
+	# 同一物理帧先越过精英门槛、再触发母舰时，延迟入场的精英也必须让路。
+	GameState.elite_spawn_requested.emit()
+	_battle._on_boss_spawn_requested(10)
+	GameState.elite_spawn_requested.emit()
+	await get_tree().process_frame
+	_check("later_warning_blocks_deferred_and_new_elites", not _elite_active())
+	await get_tree().create_timer(2.1).timeout
+	_check("later_boss_enters_alone", is_instance_valid(_battle._boss) and not _elite_active())
 	await _check_legacy_boss_hud(_battle, "later_ordinary_boss")
 	get_tree().change_scene_to_file("res://scenes/first_card_trial.tscn")
 	await get_tree().scene_changed

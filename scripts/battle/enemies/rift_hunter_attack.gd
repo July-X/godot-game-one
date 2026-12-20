@@ -66,6 +66,9 @@ func tick(delta: float, exposed: bool, dodging: bool) -> void:
 	if exposed:
 		return
 	_left = maxf(0.0, _left - delta)
+	if _shown == Pattern.LINE:
+		_show_left = _left
+		queue_redraw()
 	if _opening_volley and _stage == Stage.WARNING:
 		# 提前画出真实发射点。机体过渡不改变锁定路线或碰撞规则。
 		var t := 1.0 - _left / LINE_WARNING
@@ -208,6 +211,8 @@ func _show(state: Dictionary) -> void:
 func tick_preview(delta: float) -> void:
 	if _shown != Pattern.NONE:
 		_show_left = maxf(_show_left - delta, 0.0)
+		if _shown == Pattern.LINE:
+			queue_redraw()
 		if _show_left == 0.0:
 			_shown = Pattern.NONE
 			queue_redraw()
@@ -216,17 +221,17 @@ func tick_preview(delta: float) -> void:
 func _draw() -> void:
 	match _shown:
 		Pattern.LINE:
+			# 在盾沿外聚光，三束的中心使用真实发射角。
+			var heat := 1.0 - smoothstep(0.0, LINE_WARNING, _show_left)
 			for direction in projectile_angles(_shown, _angle):
-				var ray := Vector2.from_angle(direction)
-				draw_dashed_line(ray * MUZZLE, ray * NetworkManager.battle_size(self).length(),
-					Color(LINE_COLOR, 0.76), 2.0, 12.0, false)
-			var axis := Vector2.from_angle(_angle)
-			var side := axis.orthogonal() * 12.0
-			draw_polyline(PackedVector2Array([axis * 42.0 + side, axis * 57.0, axis * 42.0 - side]), LINE_COLOR, 2.0)
+				var at := Vector2.from_angle(direction) * 92.0
+				draw_circle(at, 8.0 + heat * 4.0, Color(LINE_COLOR, .20))
+				draw_circle(at, 3.0 + heat * 2.0, LINE_COLOR)
+				draw_circle(at, 1.6 + heat, Color("#fff1d2"))
 		Pattern.RING:
 			# 和护盾的外沿拉开距离，玩家能看到缺口两边的端点。
 			draw_arc(Vector2.ZERO, 106.0, _angle + RING_HALF_GAP, _angle + TAU - RING_HALF_GAP, 48,
 				Color(RING_COLOR, 0.72), 2.0, true)
 			for direction in projectile_angles(_shown, _angle):
 				var ray := Vector2.from_angle(direction)
-				draw_line(ray * 99.0, ray * 123.0, RING_COLOR, 2.0, true)
+				draw_circle(ray * 106.0, 3.0, RING_COLOR)

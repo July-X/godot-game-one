@@ -21,6 +21,10 @@ var _pooled: bool = false
 var _is_network_ghost: bool = false
 var owner_peer_id: int = -1
 var ordinary_enemy_round := 0
+# 只有主战场普通机的预告弹使用这条曲线。负数表示匀速弹。
+const LAUNCH_TIME := 0.28
+const LAUNCH_RATIO := 0.30
+var _launch_age := -1.0
 
 @onready var _sprite: Sprite2D = $Sprite2D
 
@@ -45,6 +49,9 @@ func reset() -> void:
 	_is_network_ghost = false
 	owner_peer_id = -1
 	ordinary_enemy_round = 0
+	if _launch_age >= 0.0:
+		_launch_age = -1.0
+		queue_redraw()
 	_pierce_left = 0
 	_pierced.clear()
 	_splash_radius = 0.0
@@ -70,14 +77,14 @@ func apply_owner_cards(pid: int) -> void:
 ## 贯穿不依赖 Area2D 的 monitoring 开关：area_entered 只在"进入"时触发一次，
 ## 子弹停在敌人身上不会重复上报，靠 _pierced 去重就够了。
 ## 额外去重 monitoring 反而有风险（关了忘开 / 开了忘关）。
-func _resolve_hit(target: Node, skip_primary_splash := false) -> bool:
+func _resolve_hit(target: Node) -> bool:
 	if _pierced.has(target):
 		return false
 	_pierced.append(target)
 	if _pierced.size() == 2 and card_effect.has_connections():
 		card_effect.emit("pierce", target)
 	if _splash_radius > 0.0:
-		_splash_damage(get_tree().get_nodes_in_group("enemies"), target if skip_primary_splash else null)
+		_splash_damage(get_tree().get_nodes_in_group("enemies"), target)
 	if _pierce_left > 0:
 		_pierce_left -= 1
 		return false
@@ -177,10 +184,39 @@ func _steer_to_nearest_enemy(delta: float) -> void:
 	_direction = _direction.lerp(want, clampf(_homing_strength * delta, 0.0, 1.0)).normalized()
 	rotation = _direction.angle() + PI * 0.5
 
+func begin_ordinary_flight(round_id: int) -> void:
+	ordinary_enemy_round = round_id
+	_launch_age = 0.0
+	queue_redraw()
+
+
+## 对 smoothstep 速度积分，结果乘巡航速度就是从炮口起算的路程。
+## 跨过加速终点的那一帧也只走实际应走的距离。
+static func launch_travel_time(age: float) -> float:
+	var u := minf(age / LAUNCH_TIME, 1.0)
+	return age - LAUNCH_TIME * (1.0 - LAUNCH_RATIO) * u * (1.0 - u * u * (1.0 - 0.5 * u))
+
+
+func _draw() -> void:
+	if _launch_age < 0.0:
+		return
+	# +Y 指向弹尾，颜色继承弹体。只延长透明尾焰，实心弹头和判定不缩放。
+	var ratio := lerpf(LAUNCH_RATIO, 1.0, smoothstep(0.0, LAUNCH_TIME, _launch_age))
+	var tip := 5.0 + minf(15.0, _speed * ratio * 0.016)
+	draw_colored_polygon([Vector2(-3, 2), Vector2(3, 2), Vector2(0, tip)], Color(1, 1, 1, 0.24))
+	draw_colored_polygon([Vector2(-1.5, 2), Vector2(1.5, 2), Vector2(0, tip * 0.78)], Color(1, 1, 1, 0.55))
+
+
 func _physics_process(delta: float) -> void:
 	if _homing_strength > 0.0:
 		_steer_to_nearest_enemy(delta)
-	global_position += _direction * _speed * delta
+	var travel := delta
+	if _launch_age >= 0.0 and _launch_age < LAUNCH_TIME:
+		var previous := _launch_age
+		_launch_age += delta
+		travel = launch_travel_time(_launch_age) - launch_travel_time(previous)
+		queue_redraw()
+	global_position += _direction * _speed * travel
 	_lifetime -= delta
 
 	## 屏幕外裁剪：超出屏幕一定距离后回收
@@ -235,9 +271,9 @@ func _on_body_entered(body: Node2D) -> void:
 				_spawn_hit(impact, steady)
 				_recycle()
 			else:
-				var broke_flank := _apply_direct_damage(body)
+				_apply_direct_damage(body)
 				_spawn_hit(impact, steady)
-				if _resolve_hit(body, broke_flank):
+				if _resolve_hit(body):
 					_recycle()
 	else:
 		if body.is_in_group("player") and body.has_method("take_damage"):
@@ -277,19 +313,18 @@ func _on_area_entered(area: Area2D) -> void:
 				_spawn_hit(impact, steady)
 				_recycle()
 			else:
-				var broke_flank := _apply_direct_damage(enemy)
+				_apply_direct_damage(enemy)
 				_spawn_hit(impact, steady)
-				if _resolve_hit(enemy, broke_flank):
+				if _resolve_hit(enemy):
 					_recycle()
 
-func _apply_direct_damage(target: Node2D) -> bool:
+func _apply_direct_damage(target: Node2D) -> void:
+	if _pierced.has(target):
+		return
 	if target.has_method("has_projectile_flank_window") and target.has_projectile_flank_window():
-		if not _pierced.has(target):
-			# A splash card can still hit neighbors. Don't send the same round through the opened hull.
-			return target.take_projectile_damage(_damage, owner_peer_id, global_position)
+		target.take_projectile_damage(_damage, owner_peer_id, global_position)
 	else:
 		target.take_damage(_damage, owner_peer_id)
-	return false
 
 func _impact_for(target: Node) -> Pool.Impact:
 	if not target.is_in_group("boss") and target.has_method("has_impact_shield") and target.has_impact_shield():

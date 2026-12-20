@@ -9,6 +9,7 @@ const Palette := preload("res://scripts/visuals/palette.gd")
 const DUO_P1_AT := Vector2(490, 355)
 const DUO_P2_AT := Vector2(790, 355)
 var _flank_impact := Vector2.INF
+var _impact_relative := Vector2.ZERO
 var _duo_receipts: Array[int] = []
 var _duo_frames: Dictionary[String, Image] = {}
 
@@ -232,13 +233,17 @@ func _flank_matrix(solo: bool, target: int, baseline: bool) -> void:
 		var hull := boss.get_network_health()
 		if _role != "client":
 			boss._shield_hp = 5.0
-			_fire_flank_round(Vector2(stand.flank.side) * 24.0 + Vector2(0, 22), 4, true)
+			# 房主从对侧斜射，瞄准 24 时实弹可能在 15.73 就接触。让落点稳在亮边内。
+			_fire_flank_round(Vector2(stand.flank.side) * 29.0 + Vector2(0, 22), 4, true)
 		var broken := await _wait_until(func(): return not boss.has_impact_shield(), .56)
 		if _role == "client":
 			boss.apply_network_coop_pulse(stand)
-		_check("weak_round_breaks_shield_and_closes_without_hull_spill", broken and not _flank_active()
-			and is_equal_approx(hull, boss.get_network_health()), "shield=%.1f hull=%.1f" %
-			[boss.get_shield_hp(), boss.get_network_health()])
+		var offset := _impact_relative.dot(Vector2(stand.flank.side))
+		var qualified := _role == "client" or offset >= BossModel.ROUTE_FLANK_MIN_OFFSET
+		var impact := "remote" if _role == "client" else "%.2f" % offset
+		_check("weak_round_breaks_shield_and_closes_without_hull_spill", qualified and broken and not _flank_active()
+			and is_equal_approx(hull, boss.get_network_health()), "shield=%.1f hull=%.1f side_offset=%s" %
+			[boss.get_shield_hp(), boss.get_network_health(), impact])
 		if not solo:
 			await _barrier("flank_break_checked")
 	await _flank_recharge(solo)
@@ -297,6 +302,7 @@ func _watch_flank_projectile(node: Node) -> void:
 func _record_flank_impact(body: Node2D, shot: Area2D) -> void:
 	if body == _main._boss and shot._is_player_bullet:
 		_flank_impact = shot.global_position
+		_impact_relative = shot.global_position - body.global_position
 
 func _start_flank_pulse(label: String, solo: bool, target: int) -> bool:
 	var boss: BossModel = _main._boss
@@ -586,6 +592,7 @@ func _fire_flank_round(offset: Vector2, damage: int, splash := false, reliable :
 	var aim: Vector2 = _main._boss.global_position + offset
 	var axis := pilot.global_position.direction_to(aim)
 	_flank_impact = Vector2.INF
+	_impact_relative = Vector2.ZERO
 	pilot._combat._spawn_bullet(aim - axis * 58.0, axis.angle(), damage, true, 1, 760.0, reliable)
 	if splash:
 		# Give only the shield-breaking round the same splash radius as the card.

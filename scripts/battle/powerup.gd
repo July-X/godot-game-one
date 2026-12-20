@@ -1,7 +1,5 @@
 extends Area2D
 
-var _screen_shake_scene = preload("res://scenes/effects/screen_shake.tscn")
-
 var _type: String = "spread"
 var _lifetime: float = 10.0
 var entity_id: int = 0
@@ -35,7 +33,7 @@ var _glow_time: float = 0.0
 var _magnet_target: Node2D = null
 var _magnet_speed: float = 320.0
 var _magnet_elapsed: float = 0.0
-var _magnet_requested: bool = false
+var _next_magnet_request_ms := 0
 var _magnet_owner_peer_id: int = 0
 
 func _physics_process(delta: float) -> void:
@@ -90,9 +88,10 @@ func start_magnet(target: Node2D) -> void:
 		if (assigned > 0 and peer_id != assigned) or not GameState.is_player_alive(peer_id):
 			return
 		if not multiplayer.is_server():
-			# 本机只提醒房主检查吸附。远端飞机的幽灵节点不能代本机发请求。
-			if not _magnet_requested and peer_id == NetworkManager.local_player_id():
-				_magnet_requested = true
+			# 可靠的拾取消息可能跑在位置上报前。仍在范围内时允许后续扫描重试。
+			var now := Time.get_ticks_msec()
+			if now >= _next_magnet_request_ms and peer_id == NetworkManager.local_player_id():
+				_next_magnet_request_ms = now + 250
 				get_parent().request_network_powerup_magnet(entity_id)
 			return
 		if (_magnet_owner_peer_id > 0 and _magnet_owner_peer_id != peer_id) or _magnet_target == target:
@@ -118,7 +117,7 @@ func collect() -> void:
 	if scene and scene.has_method("on_local_powerup_feedback"):
 		scene.on_local_powerup_feedback(_type, global_position, true, reward)
 	if _type == "bomb":
-		_bomb_effect()
+		detonate(1)
 	_finish_visual(0.4)
 
 ## 结果已确认，立即退出拾取和同步，只留一小段两端相同的收尾。
@@ -146,10 +145,10 @@ func _finish_visual(seconds: float, wait_for_tween := false) -> void:
 	tween.tween_callback(queue_free)
 
 
-func _bomb_effect() -> void:
+func detonate(slot: int) -> void:
 	SFX.play_explosion()
 	call_deferred("_spawn_shake")
-	call_deferred("_kill_enemies_sequential")
+	_kill_enemies_sequential.call_deferred(slot)
 
 func _spawn_shake() -> void:
 	## 旧实现自己实例化 screen_shake 场景直接写 camera.offset，
@@ -158,23 +157,15 @@ func _spawn_shake() -> void:
 	if scene != null and scene.has_method("add_shake"):
 		scene.add_shake(scene.SHAKE_EXPLOSION)
 
-var _kill_queue: Array = []
-var _kill_idx: int = 0
-
-func _kill_enemies_sequential() -> void:
-	_kill_queue = get_tree().get_nodes_in_group("enemies")
-	_kill_idx = 0
-	_kill_next()
-
-func _kill_next() -> void:
-	while _kill_idx < _kill_queue.size():
-		var e: Node2D = _kill_queue[_kill_idx]
-		_kill_idx += 1
-		if is_instance_valid(e) and e.has_method("die"):
-			e.die()
-			get_tree().create_timer(0.08).timeout.connect(_kill_next)
-			return
-	_kill_queue.clear()
+func _kill_enemies_sequential(slot := 1) -> void:
+	# 拾取动画在两端长度不同。一次处理当时在场的敌人，避免动画结束时中断清场。
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if not is_instance_valid(e) or e.is_queued_for_deletion():
+			continue
+		if e.has_method("take_bomb_damage"):
+			e.take_bomb_damage(slot)
+		elif e.has_method("die"):
+			e.die(slot)
 
 const HALOS := {
 	"heal": Color("#43ff99"), "spread": Color("#60ffe5"), "speed": Color("#65baff"),

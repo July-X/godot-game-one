@@ -446,10 +446,14 @@ func _shoot_and_collect() -> void:
 	if _role == "client":
 		# 前段的束外站位距速射掉落 602。先回到生产吸附范围，再发真实请求。
 		_main._player.global_position = origin + Vector2(0, 160)
-		await _wait_seconds(0.15)
 		# 绕过本机过滤，仍须在房主拒绝 P2 请求 P1 专属核心。
 		_main._rpc_request_powerup_magnet.rpc_id(1, GameState.get_sync_round(), instance_from_id(drops[0]).entity_id)
-		instance_from_id(drops[2]).start_magnet(_main._player)
+		# 机师物理回调已停，这里只对速射模拟持续拾取扫描。
+		var speed = instance_from_id(drops[2])
+		var deadline := Time.get_ticks_msec() + 2000
+		while is_instance_valid(speed) and not speed._collected and Time.get_ticks_msec() < deadline:
+			speed.start_magnet(_main._player)
+			await _wait_seconds(0.08)
 		_ack.rpc_id(1, 1)
 	else:
 		_check("one_physical_main_shot_kill", deaths == 1 and shot_hit, "deaths=%d contact=%s" % [deaths, shot_hit])
@@ -512,6 +516,15 @@ func _check_drops() -> void:
 	if NetworkManager.is_online():
 		_check("registered_on_this_peer", registered, "")
 
+func _collect_bomb(track_drops := false) -> void:
+	var bomb = POWERUP.instantiate()
+	_main.add_child(bomb)
+	bomb.setup("bomb")
+	recording = track_drops
+	bomb.collect()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
 func _alternate_death() -> void:
 	if _role != "finishing-beam":
 		_boss.boss_died.connect(_observe_death)
@@ -533,14 +546,21 @@ func _alternate_death() -> void:
 			_boss.boss_died.connect(func():
 				_check("boss_death_removes_beam_immediately", not is_instance_valid(_main._boss_laser_visual)
 					and (not is_instance_valid(active) or not active.visible), ""))
-			var bomb = POWERUP.instantiate()
-			_main.add_child(bomb)
-			recording = true
-			bomb.setup("bomb")
-			bomb.collect()
+			var full: float = _boss.get_network_max_health()
+			await _collect_bomb()
+			if not _require("bomb_chips_shield", deaths == 0 and is_equal_approx(
+					_boss.get_shield_hp(), _boss.get_max_shield_hp() * 0.40)):
+				return
+			await _collect_bomb()
+			_check("bomb_no_overflow", not _boss.has_impact_shield() and _boss.get_network_health() == full, "")
+			await _collect_bomb()
+			_check("bomb_hull_limit", is_equal_approx(_boss.get_network_health(), full * 0.88), "")
+			_boss.take_damage(full * 0.77 / BossModel.BOSS_EXPOSED_DAMAGE_MULTIPLIER)
+			await _collect_bomb(true)
+			_check("death_stops_flame", _beam_playback("fire") == null and _beam_playback("release") == null, "")
 			if _require("bomb_drops", await _wait_until(func(): return drops.size() >= 6, 3)):
 				_check_drops()
-				_check("bomb_killed_with_hp", health_at_death > 0 and collected.has("bomb"), str(health_at_death))
+				_check("bomb_finishes_low_hull", health_at_death == 0 and collected.has("bomb"), str(health_at_death))
 				_check("bomb_reward_once", deaths == 1 and _reward_count(1) == reward_before[1] + 1, "")
 		"game-over", "scene-exit":
 			recording = true

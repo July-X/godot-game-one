@@ -1,5 +1,9 @@
 # Space Bullet Hell — 架构设计文档
 
+`tests/elite_pace_probe.tscn` 在普通战场用真实主炮检查精英出场间隔、破盾和反击。运行方式见[交战强度](elite-shield-table.md)。
+
+协议 12 沿用已有弹批。普通机在 `enemy.gd` 发射时启用起步加速，加入端在 `main.gd` 按同批局号启用相同规则。`bullet.gd` 负责位移和尾焰，回收重用时重置。普通机蓄力由 `ordinary_enemy_visual.gd` 绘制，保留首帧回执。
+
 > 最后校准：2026-09-27 | Godot 4.6.2 | GDScript
 >
 > **本文档是代码结构的唯一权威。** 如果本文与代码不一致，以代码为准并回头修本文。
@@ -35,6 +39,8 @@
 ---
 
 ## 2. 文件结构
+
+普通双人战斗由 Main 挂载 `scripts/battle/duo_fusion.gd`。房主按局号和母舰实体编号确认邀请、开火和解体。炮手沿用原玩家节点，临时退出受击组。换线快照保存机会和位置代次。两端由 `scripts/visuals/fusion_wings.gd` 绘制炮架与光轨，`scripts/ui/fusion_button.gd` 显示角色和能量。`tests/fusion_probe.gd` 与同名场景复跑双进程。大厅协议升至 11，旧版在进房时拦截。
 
 ```
 ├── project.godot              # 引擎配置 + 11 个 Autoload 注册
@@ -172,7 +178,7 @@
 | `shoot_cooldown = max(0.27 - shoot_speed_level*0.018, 0.08)` | `get_shoot_cooldown()` | 射击间隔 |
 | `bullet_damage = 3 + bullet_power_level + extra_damage_bonus` | `get_bullet_damage()` | 单发伤害 |
 | `bullet_spread_angle = max(30 - shoot_level*4, 10)` | `get_bullet_spread_angle()` | 扩散角 |
-| `laser_damage = 5 * 2^(level/10)` | `get_laser_damage()` | 每 10 级翻倍 |
+| `laser_damage` | `get_laser_damage()` | 初始 5，10 级后每十级增加 10，最高 60 |
 | `shield_max = (10 + bullet_power*2 + max_health*0.2) * 0.5 + shield_max_bonus` | `get_shield_max_hp()` | 护盾满值 |
 | `move_speed = 1.0 + move_speed_bonus` | `get_move_speed_multiplier()` | 移速倍率 |
 
@@ -189,8 +195,7 @@
 
 **触发节奏**：
 
-- 精英：`total_kills - last_elite_threshold >= 20 + level*2`（累计计数，不用取模，
-  因为阈值随等级跳变时取模会整段错过）
+- 精英由 `GameState.elite_kill_threshold()` 按累计击毁数排期。普通局前五级与试飞沿用 `20 + level*2`，普通局之后用 `min(40, 30 + floor((level - 5)/3))`。`main.gd` 在房主侧处理与母舰的入场互斥，`elite.gd` 计算开战耐久并选择反击。
 - Boss：`level % 5 == 0` 且未等于 `last_boss_level`（`level_up()`）
 
 ---
@@ -347,12 +352,12 @@ _max_shield_hp = old_max * 0.10
 | `BOSS_ULTIMATE_LASER_TRAVEL` | `3.0` s | 尖端推进 |
 | `BOSS_ULTIMATE_LASER_HOLD_SECONDS` | `10.0` s | 持续束 |
 | `BOSS_ULTIMATE_LASER_WIDTH` | `110` px | 束宽 |
-| `ULTIMATE_LASER_INNER_RATIO` | `0.3` | 内圈比例（秒杀区） |
+| `ULTIMATE_LASER_INNER_RATIO` | `0.3` | 亮芯比例，连续停留 0.35 秒致命 |
 | `BOSS_ULTIMATE_LASER_DOT_HP_PER_SEC` | `10.0` | 外圈每秒伤害 |
 
 **伤害规则**：
 
-- 内圈（距轴线 ≤ 16.5 像素）：`force_kill()` 直接秒杀
+- 内圈（距轴线 ≤ 16.5 像素）：连续停留 0.35 秒后由房主调用 `force_kill()`，离开或冲刺清零
 - 外圈：累积器模式，`10 HP/s` 稳定扣血
 - **推进阶段只检测光束当前尖端到起点的范围**（`_distance_to_beam_center` 会按 `travel_progress`
   裁剪线段终点），玩家可以跑出推进路径躲避
@@ -555,6 +560,8 @@ Invalid packet received. Requested node was not found.
 
 协议 9 在定向脉冲的实时消息和恢复快照中加入双人变奏盾沿状态。房主按稳定槽位记录标记者和命中者，状态序号防止旧窗口复开。成功回执沿用带局号的航道消息，恢复快照只同步窗口状态。[母舰双向牵制](rift_duo_acceptance.md#母舰双向牵制)
 
+协议 11 增加双星合体。加入者的邀请与开火请求携带对局、母舰、邀请和发射序号，房主按连接对应的战斗槽位校验，伤害与消耗由房主计算。合体期间每 0.25 秒校正计时，闪避、开火与解体即时通知。加入端暂停上报独立坐标，分离时更新位置代次以拒绝在途旧坐标。换线先解体再同步。大厅在入局前拒绝协议 10。[双星合体](boss_coop.md#双星合体)
+
 协议 10 在普通主战场增加带局号、实体编号和阶段序号的普通敌机出招消息。房主收到加入端绘制回执后才开始计算可读时长。普通敌机的生成补发带当前出招快照，重连清理旧预告和本轮普通弹。大厅在入局前拒绝协议 9。[普通敌机出招](ordinary_enemy_attacks.md)
 
 普通双人冷启动期间，加入端临时提高 ENet 补偿低延迟样本时的限流回升步长。房主确认就绪后 1500 毫秒恢复原配置。弹体和位置沿用既有传输方式。[首次开火分段与复跑](lan_first_fire.md)
@@ -683,6 +690,8 @@ Main 在房主和加入端的 `_rpc_set_boss_bg` 里应用同一个阶段值并�
 
 ## 16. 验证
 
+`tests/combat_balance_probe.gd` 与同名场景验证耐久、武器成长和光束接触。`tests/flight_replay.gd` 与同名场景驱动实战录制。数值入口见[交战强度](elite-shield-table.md)。
+
 `tests/battle_music_probe.gd` 用实时时钟检查切歌、循环、警报衰减和武器声部复用。固定帧率的启动、战斗反馈测试在退出前通过 `tests/audio_drain.gd` 给独立混音线程留出释放时间。
 
 `tests/launch_probe.tscn` 和 `tests/launch_probe.gd` 继承真实标题场景，从冷启动首帧检查过渡、首次触摸和返回首页。运行方式见[入口复跑](entry_ui.md#复跑)。
@@ -761,7 +770,7 @@ godot --headless --fixed-fps 60 --path . res://tests/combat_visual_probe.tscn
 
 常规双进程探针共 **40 项**（房主 24 项、加入端 16 项），覆盖：
 
-- 死亡 ≠ 断线：P1 被 Boss 终局激光内圈秒杀后，P2 会话存活、不回退单机
+- 死亡 ≠ 断线：P1 被 Boss 终局激光内圈持续命中击毁后，P2 会话存活、不回退单机
 - P1/P2 槽位命名：记分牌不暴露真实 ENet peer_id
 - 房主和加入端都能辨认两艘雨燕，拾取确认只给拾取者播放一次断环
 - 终局激光时序：蓄力 120 物理帧（2.0s）、推进阶段只检测尖端

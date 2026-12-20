@@ -5,8 +5,8 @@ extends Node2D
 const INK := Color("#101828")
 const HOT := Color("#ffbf76")
 const COOL := Color("#6ae6f1")
-const PRIMARY_RAY := Color(1.0, 0.52, 0.32, 0.82)
-const FOLLOW_RAY := Color(1.0, 0.75, 0.39, 0.67)
+const Palette = preload("res://scripts/visuals/palette.gd")
+const CHARGE_COLORS := [Palette.ENEMY_BULLET_FAST, Palette.ENEMY_BULLET_MID, Palette.ENEMY_BULLET_SLOW]
 
 var ship: Node2D
 var drawn_warning_stamp := -1
@@ -14,15 +14,14 @@ var warning_visible_usec := 0
 var _age := 0.0
 var _flight_time := 0.0
 var _next_draw := 0.0
-var _rays := Node2D.new()
+var _charge := Node2D.new()
 
 func _ready() -> void:
-	_rays.z_index = -1
-	_rays.draw.connect(_draw_attack_rays)
-	add_child(_rays)
-	_rays.set_as_top_level(true)
-	_rays.global_transform = Transform2D.IDENTITY
-	get_viewport().size_changed.connect(_rays.queue_redraw)
+	_charge.z_index = -1
+	_charge.draw.connect(_draw_charge)
+	add_child(_charge)
+	_charge.set_as_top_level(true)
+	_charge.global_transform = Transform2D.IDENTITY
 
 func _process(delta: float) -> void:
 	var previous_age := _age
@@ -30,7 +29,9 @@ func _process(delta: float) -> void:
 	_flight_time += delta
 	if ship.attack_release and previous_age < 0.10 and _age >= 0.10:
 		queue_redraw()
-	if ship.attack_phase == ship.AttackPhase.FLIGHT:
+	if ship.attack_phase in [ship.AttackPhase.PREPARE, ship.AttackPhase.FOLLOW_THROUGH]:
+		_charge.queue_redraw()
+	elif ship.attack_phase == ship.AttackPhase.FLIGHT:
 		_next_draw -= delta
 		if _next_draw <= 0.0:
 			_next_draw = 1.0 / 20.0
@@ -40,7 +41,7 @@ func phase_changed() -> void:
 	_age = 0.0
 	warning_visible_usec = 0
 	queue_redraw()
-	_rays.queue_redraw()
+	_charge.queue_redraw()
 
 func _draw() -> void:
 	if ship.is_transport:
@@ -80,7 +81,7 @@ func _draw_transport() -> void:
 		_rect(x, 19, 4, 8, COOL)
 		_rect(x, 31, 4, 6 + int(fmod(_flight_time * 22.0, 5.0)), Color(0.42, 0.90, 0.95, 0.45))
 
-func _draw_attack_rays() -> void:
+func _draw_charge() -> void:
 	var preparing: bool = ship.attack_phase == ship.AttackPhase.PREPARE
 	var following: bool = ship.attack_phase == ship.AttackPhase.FOLLOW_THROUGH
 	if not preparing and not following:
@@ -89,36 +90,30 @@ func _draw_attack_rays() -> void:
 		drawn_warning_stamp = ship.attack_stamp
 		if not ship._is_network_ghost and not RenderingServer.frame_post_draw.is_connected(_mark_warning_visible):
 			RenderingServer.frame_post_draw.connect(_mark_warning_visible, CONNECT_ONE_SHOT)
-	var field := NetworkManager.battle_size(self)
 	var first: int = ship.attack_first_count
+	var tint: Color = CHARGE_COLORS[ship.enemy_type]
+	var duration: float = ship.FOLLOW_THROUGH_SECONDS if following else ship.WARN_DURATION
+	var heat := smoothstep(0.0, duration, _age)
 	for index in range(first if following else 0, ship.attack_angles.size()):
-		var start: Vector2 = ship.attack_muzzle(index)
 		var dir := Vector2.from_angle(ship.attack_angles[index])
-		var edge := _ray_to_edge(start, dir, field)
-		var later := index >= first
-		var color := FOLLOW_RAY if later else PRIMARY_RAY
-		var spans := PackedVector2Array()
-		# The intervals identify the second sweep in silhouette as well as by colour.
-		var dash := 7.0 if later else 17.0
-		for offset in range(0, ceili(edge), 30):
-			spans.append(start + dir * float(offset))
-			spans.append(start + dir * minf(offset + dash, edge))
-		if not spans.is_empty():
-			_rays.draw_multiline(spans, color, 2.0)
-		var mark := start + dir * minf(edge, 28.0)
-		_rays.draw_rect(Rect2(mark - Vector2(1, 1), Vector2(3, 3)), color)
+		var at: Vector2 = ship.attack_muzzle(index) + dir * 3.0
+		# 补射口先留微光，轮到这一批才开始聚拢。每颗火星都留在机身附近。
+		if not following and index >= first:
+			_charge.draw_circle(at, 2.0, Color(tint, 0.62))
+			continue
+		var radius := 2.2 + heat * 1.9
+		_charge.draw_circle(at, radius * 2.5, Color(tint, .12 + .08 * heat))
+		_charge.draw_circle(at, radius * 1.55, Color(tint, .35))
+		_charge.draw_circle(at, radius, tint)
+		_charge.draw_circle(at, radius * .57, Color("#fff1d2"))
+		if heat < .94:
+			for side in [-1.0, 1.0]:
+				var offset := dir.rotated(side * (.72 - .45 * heat)) * (15.0 - 12.0 * heat)
+				_charge.draw_circle(at + offset, 1.2, Color(tint, .86))
 
 func _mark_warning_visible() -> void:
 	if ship.attack_phase == ship.AttackPhase.PREPARE and drawn_warning_stamp == ship.attack_stamp:
 		warning_visible_usec = Time.get_ticks_usec()
-
-func _ray_to_edge(start: Vector2, dir: Vector2, field: Vector2) -> float:
-	var limit := maxf(field.x, field.y) * 2.0
-	if absf(dir.x) > 0.001:
-		limit = minf(limit, ((field.x if dir.x > 0.0 else 0.0) - start.x) / dir.x)
-	if absf(dir.y) > 0.001:
-		limit = minf(limit, ((field.y if dir.y > 0.0 else 0.0) - start.y) / dir.y)
-	return maxf(limit, 0.0)
 
 func _rect(x: float, y: float, w: int, h: int, color: Color) -> void:
 	draw_rect(Rect2(Vector2(x, y), Vector2(w, h)), color)

@@ -5,7 +5,7 @@ signal game_start_requested
 const SafeArea := preload("res://scripts/ui/battle_safe_area.gd")
 const RouteRules := preload("res://scripts/battle/trials/rift_route_rules.gd")
 const EntryCard := preload("res://scripts/ui/entry_card.gd")
-const LAN_PROTOCOL := "space-bullet-hell-lan:10"
+const LAN_PROTOCOL := "space-bullet-hell-lan:12"
 const VERSION_WAIT_MS := 3000
 const VERSION_ERROR := "联机版本不兼容，请将两台设备更新到同一版本后重试"
 const EMPTY_SEARCH_MS := 1800

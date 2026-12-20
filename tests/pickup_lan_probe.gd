@@ -68,6 +68,7 @@ func _run() -> void:
 			if not _baseline:
 				await _exercise(STEPS.size(), DELAYED)
 				await _probe_restart()
+				await _probe_bombs()
 			await _barrier("done")
 			await _wait_seconds(0.25)
 	get_tree().quit(_summarize())
@@ -303,6 +304,38 @@ func _probe_restart() -> void:
 	await _barrier("resnapshot_done")
 	if _role == "host":
 		_check("distant_magnet_hint_cannot_claim_item", is_instance_valid(item) and item._magnet_owner_peer_id == 0, str(at))
+
+
+func _probe_bombs() -> void:
+	_step = -1
+	if _role == "host":
+		var speed := GameState.get_shoot_speed_level(1)
+		var id: int = _main._next_entity_id
+		_main.spawn_powerup_at("speed", RIGHT)
+		var untouched = _main._entities[id]
+		untouched._lifetime = 0
+		untouched._physics_process(0.01)
+		_check("expiry_no_host_buff", not _main._entities.has(id) and GameState.get_shoot_speed_level(1) == speed, "")
+		_main._spawn_boss(5)
+		_main._boss.set_physics_process(false)
+	if not await _wait_until(_cond_boss_alive, 3):
+		_check("bomb_target", false, "")
+		return
+	await _barrier("bomb_target")
+	for slot in [1, _guest]:
+		if _role == "host":
+			var id: int = _main._next_entity_id
+			_main.spawn_powerup_at("bomb", _main._players[slot].global_position, slot)
+			var bomb = _main._entities[id]
+			bomb.start_magnet(_main._players[slot])
+			bomb.collect()
+			bomb.collect()
+		var target: float = _main._boss.get_max_shield_hp() * (0.4 if slot == 1 else 0.0)
+		var confirmed := await _wait_until(func():
+			return is_equal_approx(_main._boss.get_shield_hp(), target), 2)
+		_check("bomb_once_%d" % slot, confirmed and
+			_main._boss.get_network_health() == _main._boss.get_network_max_health(), str(_main._boss.get_shield_hp()))
+		await _barrier("bomb_%d" % slot)
 
 
 func _event(name: String, detail := {}) -> void:
