@@ -13,6 +13,10 @@ config_version=5
 config/name="Space Bullet Hell"
 run/main_scene="res://scenes/ui/title_screen.tscn"
 config/features=PackedStringArray("4.6")
+boot_splash/bg_color=Color(0.0156863, 0.027451, 0.0705882, 1)
+boot_splash/image="res://assets/background/boot.png"
+boot_splash/fullsize=true
+boot_splash/use_filter=true
 config/icon="res://assets/sprites/ui/icon.png"
 ; 帧率上限 120。保留 vsync（默认），因此实际帧率 = 显示器刷新率与 120 的较小值。
 ; 物理仍是 60Hz（见 physics/common/physics_ticks_per_second），

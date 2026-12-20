@@ -48,6 +48,10 @@ func _ready() -> void:
 	for button: Button in _menu.get_children():
 		button.gui_input.connect(_track_pointer.bind(button))
 		button.focus_entered.connect(_preview_route.bind(button))
+	# Only the main scene starts before the first frame. Returning from a flight
+	# or lobby must not reload the splash texture or cover the menu.
+	if Engine.get_process_frames() == 0 and get_tree().current_scene == self:
+		add_child(preload("res://scripts/ui/launch_veil.gd").new())
 
 func _track_pointer(event: InputEvent, button: Button) -> void:
 	if event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION and not button.has_focus():

@@ -177,25 +177,7 @@ def plume():
     return Image.fromarray(np.uint8(np.clip(np.dstack((rgb, alpha*255)), 0, 255)))
 
 
-def app_icon():
-    y, x = np.indices((256, 256))
-    radius = np.hypot(x-125, y-110)
-    rim = np.exp(-np.abs(radius-88) / 16)
-    sun = np.exp(-np.hypot(x-62, y-48) / 13)
-    pixels = np.array([8, 15, 41]) + rim[..., None]*[209, 74, 29]
-    pixels += sun[..., None] * [550, 355, 170]
-    sky = Image.fromarray(np.uint8(np.clip(pixels, 0, 255))).convert("RGBA")
-    draw = ImageDraw.Draw(sky)
-    draw.ellipse((37, 22, 213, 198), outline="#ffdc92", width=3)
-    for start in (74, 102):
-        draw.line((start, start+63, start-140, start+133), "#53c8ff", 8)
-        draw.line((start, start+63, start-140, start+133), "#e2ffff", 3)
-    sky.alpha_composite(swift().resize((290, 191), Image.Resampling.NEAREST), (-36, 42))
-    return sky
-
-
 if __name__ == "__main__":
     wordmark().save(DEST / "logo.png", optimize=True)
     swift().save(DEST / "swift_flyby.png", optimize=True)
     plume().save(DEST / "ion_trail.png", optimize=True)
-    app_icon().save(DEST / "icon.png", optimize=True)

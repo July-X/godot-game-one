@@ -78,6 +78,8 @@
 │   ├── player/                # 玩家入口、输入、移动、射击、受击表现
 │   ├── network/               # 联机生命周期、断线恢复、发现及鸿蒙桥接
 │   ├── ui/                    # 标题、大厅、HUD（抬头显示）、移动端控件
+│   │   ├── launch_veil.gd     # 首次进入标题时衔接引擎启动图，输入可跳过
+│   │   ├── launch_veil.gdshader # 按原比例显示启动图，用日蚀亮边揭开菜单
 │   │   └── entry_backdrop.gd  # 标题近景、尾光、僚机编队与子页调暗
 │   ├── audio/                 # 背景音乐和程序化音效
 │   ├── visuals/               # 通用战斗特效、视效、配色和贴图
@@ -88,7 +90,8 @@
 │   ├── persistence/           # 排行榜本地存储
 │   └── generate_assets/       # 离线美术和音频生成工具
 │       ├── make_backdrops.py  # 标题、巡航和母舰全景
-│       ├── make_launch_art.py # 标志、近景雨燕、尾光和应用图标
+│       ├── make_launch_art.py # 标志、近景雨燕与尾光
+│       ├── make_identity.py   # 雨燕徽记、Android 图层、启动插画
 │       ├── hull_art.py        # 以机体中心为原点的像素画工具
 │       ├── make_swift.py      # 两名机师与五档雨燕
 │       ├── make_rift_mothership.py # 母舰、精英和试飞敌机
@@ -601,9 +604,9 @@ Invalid packet received. Requested node was not found.
 
 ### 12.3 太空背景
 
-`scenes/main.tscn` 的 Backdrop 位于独立的显示画布。底色、等比铺满的全景和两层 512×512 星野常驻显示。星野以每秒 12 和 28 逻辑像素向下滚动并略向右漂移，按贴图边长循环。窗口比例变化时更新显示覆盖范围，战斗裁剪和坐标由原相机单独处理。
+`scenes/main.tscn` 的 Backdrop 位于独立的显示画布。`battle_backdrop.gd` 按战斗时间推进星云、天体、星点和近景星尘。`scripts/visuals/orbit_scroll.gdshader` 等比取样纵向循环的星云与天体，两层星野各自平铺。窗口变化时重新计算覆盖范围，战斗裁剪和坐标由原相机单独处理。
 
-`battle_backdrop.gd` 接到母舰状态切换时，把上一张全景叠到新图上方，用 0.92 秒淡出并隐藏。相同状态不重播，中途反转时交换贴图并沿用画面比例。星野使用独立随机源，换景只消耗本机的显示时间。
+`battle_backdrop.gd` 接到母舰状态切换时，把上一条航线叠到新图上方，用 0.92 秒淡出并隐藏。两条航线记录各自滚动位置，共用星云进度。相同状态不重播，中途反转时交换贴图并沿用画面比例。
 
 星野初始化使用自己的固定种子，滚动只改变位置。原有的 Boss 战阶段通知控制全幅贴图。用 `tests/battle_backdrop_probe.tscn` 对照背景显示与隐藏时的刷怪、抽卡和实际受击轨迹。
 
@@ -681,6 +684,8 @@ Main 在房主和加入端的 `_rpc_set_boss_bg` 里应用同一个阶段值并�
 ## 16. 验证
 
 `tests/battle_music_probe.gd` 用实时时钟检查切歌、循环、警报衰减和武器声部复用。固定帧率的启动、战斗反馈测试在退出前通过 `tests/audio_drain.gd` 给独立混音线程留出释放时间。
+
+`tests/launch_probe.tscn` 和 `tests/launch_probe.gd` 继承真实标题场景，从冷启动首帧检查过渡、首次触摸和返回首页。运行方式见[入口复跑](entry_ui.md#复跑)。
 
 `scenes/offense_window_trial.tscn` 由标题单独启动。它继承战斗主场景，在 `scripts/battle/trials/offense_window_trial.gd` 接管试飞的出生和发射时钟。扇弹复用普通敌机的弹体生成入口，由后排在场状态决定。新版在发射者的死亡信号上核对当前蓄力的截止帧，用试飞自带的绘制节点和短音反馈中断。选卡前可切到 `offense_window_trial_v1.tscn` 的旧版预设。重试沿用预设，离场清除临时选卡。[搭配与复跑](offense_window_trial.md)
 

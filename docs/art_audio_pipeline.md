@@ -35,13 +35,16 @@ godot --windowed --path . --resolution 1280x720 --fixed-fps 60 --audio-driver Du
 
 ## 日蚀航线
 
-首页插画由日蚀、行星夜面和独立的雨燕近景组成。标志逐字绘制在透明底上。日冕、云团和城市灯群离线生成，运行时只移动前景、星点和尾光。战场沿用两层星野，巡航和母舰交战各有一张低亮全景。前景敌弹使用中性灰阶贴图，避免红色底图把速度色重复染红。
+首页插画由日蚀、行星夜面和独立的雨燕近景组成。标志逐字绘制在透明底上。战场的星云、日冕、星环和城市灯群均由 `make_backdrops.py` 离线绘制。最远处的星云首尾相接，天体独立下移，近处星点与短尾星尘分别平铺。前景敌弹使用中性灰阶贴图，避免红色底图把速度色重复染红。
 
-重新出图需要 Python 3、NumPy 和 Pillow。下面的生成流程全程离线，运行游戏只需导入成品贴图。以下命令在仓库根目录执行，会覆盖对应的 44 张图片。
+桌面和启动页共用正视雨燕。项目图标保留圆角，Android 的传统图标单独缩放，自适应图标分为深空背景、透明机体和主题单色剪影。启动图边缘退到深蓝黑，与引擎底色相同，宽屏两侧和窄屏上下都能接上。
+
+重新出图需要 Python 3、NumPy 和 Pillow。下面的生成流程全程离线，运行游戏只需导入成品贴图。以下命令在仓库根目录执行，会覆盖对应的贴图。
 
 ```bash
 python3 scripts/generate_assets/make_backdrops.py
 python3 scripts/generate_assets/make_launch_art.py
+python3 scripts/generate_assets/make_identity.py
 python3 scripts/generate_assets/make_swift.py
 python3 scripts/generate_assets/make_rift_mothership.py
 python3 scripts/generate_assets/make_rounds.py
@@ -52,9 +55,25 @@ godot --headless --path . --import
 godot --headless --fixed-fps 60 --path . res://tests/combat_visual_probe.tscn
 ```
 
-首页保留 800×640 的上下余幅。雨燕和两道尾光各自绘制，僚机只在首页有足够宽度时入画。战场使用 800×450 的等比裁切全景。换景持续 0.92 秒，重复收到同一状态时继续当前进度。三枚技能图标在 32×32 网格上作画，再按最近邻放大四倍。
+首页保留 800×640 的上下余幅。雨燕和两道尾光各自绘制，僚机只在首页有足够宽度时入画。战场按 800 像素宽取景，`drift.png` 提供远景星云，`cruise.png` 与 `rift.png` 是两条带透明通道的天体长卷。换景持续 0.92 秒，重复收到同一状态时继续当前进度。三枚技能图标在 32×32 网格上作画，再按最近邻放大四倍。
 
-先按[入口走查](entry_ui.md#复跑)检查焦点、僚机与窄屏。再按[战斗回放](#战斗界面远行与裂隙)检查光束穿过三选一时的轮廓，逐行比较背景开启与隐藏的同种子轨迹。Godot 4.6.2 本机复跑中，背景两组各通过 9 项，轨迹相同。16:9 的战斗回放通过 30 项，20:9 加模拟触摸和安全区后通过 53 项。
+先按[入口走查](entry_ui.md#复跑)检查焦点、僚机与窄屏。再按[战斗回放](#战斗界面远行与裂隙)检查光束穿过三选一时的轮廓，逐行比较背景开启与隐藏的同种子轨迹。Godot 4.6.2 本机复跑中，背景两组各通过 13 项，15 条轨迹相同。
+
+### 连续飞行与循环接缝
+
+在 1280×720 画面上，星云每秒下移约 19 像素，巡航天体约 62 像素，母舰战日冕约 37 像素。两层星尘每秒分别移动 117 和 316 像素。星云与行星各自循环，行星离开屏幕后，下一颗从另一侧出现。
+
+下列第一条回放保留实际出怪和自动开火，20 秒内不推摇杆。接缝检查临时隐藏两层快速星尘，分别比较巡航、星云和日冕跨过循环点的一帧与随后一秒的亮度变化。
+
+```bash
+out=$(mktemp -d)
+godot --path . --windowed --resolution 1280x720 --fixed-fps 30 --audio-driver Dummy \
+  --write-movie "$out/passage.avi" res://tests/battle_backdrop_probe.tscn -- passage
+for size in 1280x720 1600x720 960x720; do
+  godot --path . --windowed --resolution "$size" --fixed-fps 60 --audio-driver Dummy \
+    res://tests/battle_backdrop_probe.tscn -- seams || exit 1
+done
+```
 
 ## 普通首只母舰的音画提示
 
@@ -369,7 +388,7 @@ bash tests/run_probe.sh 18753 feedback
 | 道具（6 种图案，带缓存） | `create_powerup_sprite(type)` |
 | 小行星纹理 | `apply_asteroid_texture(sprite, size)` |
 | 爆炸序列帧 | `create_explosion_frames()` |
-| 战斗背景 | `make_backdrops.py` 生成全幅图，`battle_backdrop.gd` 生成两层星野 |
+| 战斗背景 | `make_backdrops.py` 生成星云和天体，`battle_backdrop.gd` 生成两层星野并推进视差 |
 
 ### 离线生成的主要贴图
 

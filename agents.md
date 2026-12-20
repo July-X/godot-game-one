@@ -81,6 +81,8 @@
 
 改母舰激光声时按[红焰激光](docs/art_audio_pipeline.md#红焰激光)核对实录，并跑 `boss`、`boss-kill` 和 `boss-coop`，检查两端点火、断线恢复和熄火。
 
+改启动图或应用图标时，用 `scripts/generate_assets/make_identity.py` 离线生成，核对 Android 导出包中的传统、分层和单色图标。冷启动与返回菜单分别验收，见[入口复跑](docs/entry_ui.md#复跑)。
+
 - 至少执行受影响模块的可用性检查。
 - Godot 相关改动优先做编辑器或命令行载入验证。
 - 若未能验证，必须在结果说明中明确标注原因与风险。

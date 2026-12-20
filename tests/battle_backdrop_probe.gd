@@ -26,11 +26,29 @@ func _run() -> void:
 	var game = MAIN.instantiate()
 	_game = game
 	var backdrop = game.get_node("Backdrop")
+	if OS.get_cmdline_user_args().has("seams"):
+		game.remove_child(backdrop)
+		game.free()
+		add_child(backdrop)
+		await _check_seams(backdrop)
+		_finish()
+		return
 
 	seed(RUN_SEED)
 	var next_random := randi()
 	get_tree().root.add_child(game)
 	get_tree().current_scene = game
+	if OS.get_cmdline_user_args().has("passage"):
+		# 零方向输入下照常开火、出怪，让背景提供全部前进感。
+		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+		game._player.set_process_unhandled_input(false)
+		game._player._motion.mobile_mode = true
+		game._wave_director._rng.seed = RUN_SEED
+		var start_y: float = game._player.position.y
+		await get_tree().create_timer(20.0).timeout
+		_check("flight_without_input", GameState.game_running and is_equal_approx(game._player.position.y, start_y))
+		_finish()
+		return
 	# GameState 的开局和其他场景初始化和测试隔离，只包住背景的 _ready、换图和滚动。
 	var extra = MAIN.instantiate()
 	var spare = extra.get_node("Backdrop")
@@ -38,6 +56,7 @@ func _run() -> void:
 	extra.free()
 	seed(RUN_SEED)
 	add_child(spare)
+	_check_flight(spare)
 	spare.set_boss_mode(true)
 	spare.scroll(1000.0)
 	spare.set_boss_mode(false)
@@ -55,7 +74,7 @@ func _run() -> void:
 	backdrop.set_boss_mode(true)
 	_check("repeat_snapshot_keeps_fade", is_equal_approx(old.modulate.a, 0.75))
 	_check("both_stage_textures_cover_canvas", cruise != rift and panorama.get_global_rect().encloses(view))
-	_check("rift_center_is_dark", rift.get_image().get_pixel(400, 225).get_luminance() < 0.08)
+	_check("rift_center_is_dark", rift.get_image().get_pixel(400, 225 + int(backdrop.RIFT_START)).get_luminance() < 0.08)
 	backdrop.set_boss_mode(false)
 	_check("reversed_fade_is_continuous", old.texture == rift and is_equal_approx(old.modulate.a, 0.25))
 	backdrop.scroll(59.0)
@@ -87,8 +106,70 @@ func _run() -> void:
 	var hp := GameState.get_current_health()
 	print("[TRACE] result hp=%d/%d kills=%d cards=%s" % [hp, start_hp, GameState.total_kills, GameState.get_card_stacks(1)])
 	_check("play_path_had_collision", hp < start_hp)
+	_finish()
+
+func _finish() -> void:
 	print("[BACKDROP] SUMMARY pass=%d failed=%d" % [_checks - _failed, _failed])
 	get_tree().quit(int(_failed > 0))
+
+func _check_flight(sky) -> void:
+	sky.scroll(1.0)
+	var material: ShaderMaterial = sky._panorama.material
+	var offsets: Vector2 = material.get_shader_parameter(&"scroll_px")
+	_check("visible_motion_at_four_depths", offsets.x > 0 and offsets.x < offsets.y
+		and offsets.y < sky._far_stars.position.y and sky._far_stars.position.y < sky._near_stars.position.y)
+	sky.set_boss_mode(true)
+	sky.scroll(sky.FADE_SECONDS)
+	var parked: float = sky._cruise_y
+	var start: Vector2 = material.get_shader_parameter(&"scroll_px")
+	sky.scroll(1.0)
+	var next: Vector2 = material.get_shader_parameter(&"scroll_px")
+	_check("rift_moves_and_cruise_waits", next.x > start.x and next.y > start.y and sky._cruise_y == parked)
+	sky.set_boss_mode(false)
+	var resumed: Vector2 = material.get_shader_parameter(&"scroll_px")
+	# 着色器使用单精度，按实际提交给渲染器的坐标检查。
+	_check("cruise_resumes_on_same_pixel", resumed == Vector2(sky._cloud_y, parked))
+	sky.scroll(86400.0)
+	_check("bounded_after_a_day", sky._cruise_y >= 0 and sky._cruise_y < sky.CRUISE.get_height()
+		and sky._rift_y >= 0 and sky._rift_y < sky.RIFT.get_height()
+		and sky._cloud_y >= 0 and sky._cloud_y < sky.DRIFT.get_height())
+
+func _check_seams(sky) -> void:
+	if DisplayServer.get_name() == "headless":
+		_check("seams_require_renderer", false)
+		return
+	# 隐藏快速星点，单独检查天体与星云的真实渲染结果。每次只走一帧跨过循环点。
+	sky._near_stars.hide()
+	sky._far_stars.hide()
+	for mode in ["cruise", "drift", "rift"]:
+		var remaining: float = (sky.CRUISE.get_height() - sky._cruise_y) / sky.CRUISE_SPEED
+		if mode == "drift":
+			remaining = (sky.DRIFT.get_height() - sky._cloud_y) / sky.CLOUD_SPEED
+		elif mode == "rift":
+			sky.set_boss_mode(true)
+			remaining = (sky.RIFT.get_height() - sky._rift_y) / sky.RIFT_SPEED
+		sky.scroll(remaining - 1.0 / 120)
+		await RenderingServer.frame_post_draw
+		var before := get_viewport().get_texture().get_image()
+		sky.scroll(1.0 / 60)
+		await RenderingServer.frame_post_draw
+		var after := get_viewport().get_texture().get_image()
+		sky.scroll(1.0)
+		await RenderingServer.frame_post_draw
+		var later := get_viewport().get_texture().get_image()
+		var step := _mean_change(before, after)
+		var flight := _mean_change(after, later)
+		print("[BACKDROP] ", mode, " wrap=", step, " second=", flight)
+		_check(mode + "_continuous_motion", step < 0.006 and flight > 0.003 and flight > step * 2)
+
+func _mean_change(a: Image, b: Image) -> float:
+	var total := 0.0
+	var samples := 0
+	for y in range(0, a.get_height(), 6):
+		for x in range(0, a.get_width(), 6):
+			total += absf(a.get_pixel(x, y).get_luminance() - b.get_pixel(x, y).get_luminance())
+			samples += 1
+	return total / samples
 
 func _covers(tile: Sprite2D, view: Rect2) -> bool:
 	return Rect2(tile.position + tile.offset, tile.region_rect.size).encloses(view)
