@@ -212,6 +212,12 @@ custom_minimum_size = Vector2(0, 54)
 theme_override_font_sizes/font_size = 19
 text = "开始 90 秒试飞"
 
+[node name="Classic" type="Button" parent="OpeningChoices"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 54)
+theme_override_font_sizes/font_size = 19
+text = "90 秒试飞 · 仅看总数"
+
 [node name="A" type="Button" parent="OpeningChoices"]
 layout_mode = 2
 custom_minimum_size = Vector2(0, 54)

@@ -56,6 +56,7 @@ func _ready() -> void:
 	$TrialChoices/A.pressed.connect(_start_game.bind("res://scenes/first_card_trial_a.tscn"))
 	$TrialChoices/B.pressed.connect(_start_game.bind("res://scenes/first_card_trial_b.tscn"))
 	$OpeningChoices/Start.pressed.connect(_start_game.bind("res://scenes/opening_trial.tscn"))
+	$OpeningChoices/Classic.pressed.connect(_start_game.bind("res://scenes/opening_trial_classic.tscn"))
 	$OpeningChoices/A.pressed.connect(_start_game.bind("res://scenes/elite_close_trial_a.tscn"))
 	$OpeningChoices/B.pressed.connect(_start_game.bind("res://scenes/elite_close_trial_b.tscn"))
 	for panel: VBoxContainer in [_trial_hub, _trial_choices, _opening_choices, _rift_choices]:

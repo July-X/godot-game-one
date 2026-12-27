@@ -1,6 +1,7 @@
 extends Node
 
 const Scene := preload("res://scenes/opening_trial.tscn")
+const Classic := preload("res://scenes/opening_trial_classic.tscn")
 const Rift := preload("res://scripts/battle/trials/rift_route_trial.gd")
 const RiftScene := preload("res://scenes/rift_route_trial.tscn")
 const Opening := preload("res://scripts/battle/trials/opening_trial.gd")
@@ -64,6 +65,8 @@ func _run() -> void:
 		get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
 		get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_IGNORE
 		get_window().content_scale_size = Vector2i(1600 if "--wide" in args else 1280, 720)
+		if "--stacked" in args:
+			get_window().content_scale_size = Vector2i(540, 720)
 	seed(SEED)
 	if "--entry" in args:
 		await _check_title()
@@ -76,11 +79,18 @@ func _run() -> void:
 	if _rift_build:
 		_draft_at = Rift.CARD_TICK
 		_build_at = Rift.CARD_TICK + 90
-	trial = RiftScene.instantiate() if _rift_build else Scene.instantiate()
+	var scene := Classic if "--classic" in args else Scene
+	trial = RiftScene.instantiate() if _rift_build else scene.instantiate()
 	stick = Mobile.instantiate()
 	trial.add_child(stick)
 	get_tree().root.add_child(trial)
 	get_tree().current_scene = trial
+	if "--recap-cases" in args:
+		_check_exceptions()
+		# 同帧击毁会把爆炸延迟到物理查询结束后，收完这些回调再移除战场。
+		await get_tree().process_frame
+		await _report()
+		return
 	origin = Vector2(156, trial.field.y - 171)
 	trial.child_entered_tree.connect(_observe_node)
 	trial.volley_interrupted.connect(_record_interruption)
@@ -134,6 +144,8 @@ func _run() -> void:
 	_check("no_normal_spawns_or_levels", not is_instance_valid(trial._boss) and GameState.level == 1)
 	_check("all_fans_have_visible_warning_and_three_real_bullets", _check_fans())
 	_check("only_pending_volley_interrupted", _check_interruptions())
+	if not _rift_build:
+		_check_recap(finish)
 	if finish > _draft_at:
 		var timeout := "--timeout" in args
 		_check("actual_upgrade_source", _choice == ("timeout" if timeout else "tap")
@@ -142,6 +154,17 @@ func _run() -> void:
 		_check("one_real_elite", elite_spawn_count == 1 and GameState.elite_encounter_count == 1)
 	if finish == Opening.END_TICK:
 		await get_tree().process_frame
+		await get_tree().process_frame
+		_check("total_and_detail", trial._result.text == "完成 · 截断 %d 次" % interruptions.size()
+			and trial._recap.visible == (trial.show_first_volley and not trial._first_result.is_empty())
+			and (not trial._recap.visible or (trial._recap.text == "选卡后首组 · " + trial._first_result
+			and SafeArea.for_viewport(get_viewport()).encloses(trial._recap.get_global_rect())
+			and not trial._recap.get_global_rect().intersects(trial._options.get_global_rect()))))
+		print("[OPENING_RETRY] ", trial.get_node("TrialUI/Options/Buttons/Retry").get_global_rect())
+		for arg in args:
+			if arg.begins_with("--result=") and DisplayServer.get_name() != "headless":
+				await RenderingServer.frame_post_draw
+				_check("saved_result", get_viewport().get_texture().get_image().save_png(arg.trim_prefix("--result=")) == OK)
 		_check("clears_entities_and_joystick_at_result", trial._result.visible and stick._move_touch_id == -1
 			and not UpgradeDraft.has_draft(1) and get_tree().get_nodes_in_group("enemies").is_empty()
 			and get_tree().get_nodes_in_group("enemy_bullets").is_empty()
@@ -159,6 +182,64 @@ func _run() -> void:
 		"end": trial.trial_tick,
 	}))
 	await _report()
+
+func _check_exceptions() -> void:
+	trial.trial_tick = _build_at - 1
+	trial._selected = true
+	trial._physics_process(1.0 / 60)
+	var left: Node = trial._fighters["column-rear"].ship
+	var middle: Node = trial._fighters["cluster-rear"].ship
+	var right: Node = trial._fighters["wing"].ship
+	var incomplete := Opening.OpeningVolley.new(trial._fighters, _build_at)
+	incomplete.interrupted(middle)
+	incomplete.interrupted(right)
+	_check("early_kill_missing", incomplete.describe().is_empty())
+	incomplete.fired(left)
+	_check("partial_fan_missing", incomplete.describe().is_empty())
+	incomplete.fired(left)
+	incomplete.fired(left)
+	_check("two_cuts", incomplete.describe() == "中路和右路都没开火，只有左路射出 3 发。")
+	var shield := Opening.OpeningVolley.new(trial._fighters, _build_at)
+	var hull := Opening.OpeningVolley.new(trial._fighters, _build_at)
+	for ship in [middle, right, left]:
+		for i in 3:
+			shield.fired(ship)
+			hull.fired(ship)
+	shield._on_shield(1, 2)
+	shield._on_shield(1, 1)
+	shield._on_shield(1, 2)
+	hull._on_hull(GameState.get_current_health(1) - 1, GameState.get_max_health(1))
+	_check("lost_then_restored_still_counts", shield.describe() == "三路齐射，共 9 发。" and hull.describe() == shield.describe())
+	trial.trial_tick = _build_at + 161
+	for ship in [left, right, middle]:
+		ship.take_damage(99, 1)
+	_check("three_real_charge_breaks", trial.interruptions == 3 and trial._first_volley.describe() == "三路蓄力全被截断，9 发都没射出。")
+	trial.trial_tick = _build_at + 368
+	trial._physics_process(1.0 / 60)
+	trial._finish("被击落")
+	_check("early_end_total_only", not trial._recap.visible and trial._result.text == "被击落 · 截断 3 次")
+
+func _check_recap(finish: int) -> void:
+	if finish < _build_at:
+		_check("practice_not_in_recap", not trial._first_volley and trial._first_result.is_empty())
+		return
+	# The replay observes real bullets as they enter the tree, independently of the trial log.
+	var missing: Array[int] = []
+	var roles := ["column-rear", "cluster-rear", "wing"]
+	for i in roles.size():
+		var key := "%d-%s" % [_build_at, roles[i]]
+		if fans.get(key, []).size() == 0:
+			_check("confirmed_charge_break", interruptions.any(func(event): return event[0] == key))
+			missing.append(i)
+	var expected := "三路齐射，9 发全出。你没掉盾，也没失血。"
+	if health_loss.any(func(event): return event[0] >= _build_at and event[0] < _build_at + 369):
+		expected = "三路齐射，共 9 发。"
+	if missing.size() == 1:
+		expected = ["左路少了 3 发，中路和右路照常开火。", "中路少了 3 发，左路和右路照常开火。",
+			"右路少了 3 发，左路和中路照常开火。"][missing[0]]
+	var actual := trial._first_volley.describe() if trial._first_volley else trial._first_result
+	_check("first_fans_only", expected == actual and missing.size() <= 1)
+	print("[OPENING_RECAP] ", actual)
 
 func _report() -> void:
 	# 入口回放会停在普通单人战斗。先移除当前战场，否则音频收尾时主炮又会开火。
@@ -201,6 +282,19 @@ func _check_title() -> void:
 		if not await _check_close_choice(choices, variant):
 			return
 		choices = get_tree().current_scene.get_node("OpeningChoices")
+	await _tap_button(choices.get_node("Classic"))
+	trial = get_tree().current_scene as Opening
+	_check("classic_opens", is_instance_valid(trial) and not trial.show_first_volley)
+	if not is_instance_valid(trial):
+		return
+	await _tap_button(trial.get_node("TrialUI/Options/Buttons/Retry"))
+	trial = get_tree().current_scene as Opening
+	_check("classic_retries_classic", not trial.show_first_volley and trial.scene_file_path == Classic.resource_path)
+	await _tap_button(trial.get_node("TrialUI/Options/Buttons/Back"))
+	title = get_tree().current_scene
+	await _tap_button(title.get_node("Menu/BtnTrials"))
+	await _tap_button(title.get_node("TrialHub/BtnOpeningTrial"))
+	choices = title.get_node("OpeningChoices")
 	await _tap_button(choices.get_node("Start"))
 	trial = get_tree().current_scene as Opening
 	_check("opens_trial_with_base_fire_and_mobile_controls", is_instance_valid(trial)

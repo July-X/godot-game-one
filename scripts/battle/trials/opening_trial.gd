@@ -3,6 +3,7 @@ extends "res://scripts/battle/main.gd"
 signal volley_interrupted(role: String, at: Vector2, release_tick: int)
 
 const Enemy := preload("res://scripts/battle/enemies/enemy.gd")
+const OpeningVolley := preload("res://scripts/battle/trials/opening_volley.gd")
 const SafeArea := preload("res://scripts/ui/battle_safe_area.gd")
 const TrialPalette := preload("res://scripts/visuals/palette.gd")
 const OFFER := ["pierce", "splash", "power"]
@@ -22,6 +23,13 @@ const ARRIVAL_TICKS := 108
 const CHARGE_TICKS := 108
 const BREAK_TICKS := 13
 const FAN_EXIT_OFFSETS := [-.055, 0.0, .055]
+const RETREAT_START := 305
+const RETREAT_LENGTH := 64
+
+@export var show_first_volley := true
+@onready var _recap: Label = $TrialUI/Recap
+var _first_volley: OpeningVolley
+var _first_result := ""
 
 @onready var _cues: Node2D = $ChargeCues
 @onready var _options: VBoxContainer = $TrialUI/Options
@@ -92,7 +100,12 @@ func _physics_process(_delta: float) -> void:
 		_add_fighter("practice-%d" % trial_tick, 1, Vector2(x, .36), 174)
 	if _next_build < BUILD_STARTS.size() and trial_tick == BUILD_STARTS[_next_build]:
 		_add_build(BUILD_SHIFTS[_next_build])
+		if _next_build == 0 and _selected:
+			_first_volley = OpeningVolley.new(_fighters, trial_tick)
 		_next_build += 1
+	if _first_volley and trial_tick >= BUILD_STARTS[0] + RETREAT_START + RETREAT_LENGTH:
+		_first_result = _first_volley.describe()
+		_first_volley = null
 	if trial_tick == FINALE_TICK:
 		_add_build(FINALE_SHIFT, true)
 	elif trial_tick == ELITE_TICK:
@@ -148,7 +161,7 @@ func _move_fighters() -> void:
 			_fighters.erase(role)
 			continue
 		var age := trial_tick - int(order.spawn)
-		var retreat := clampf((age - 305.0) / 64.0, 0.0, 1.0)
+		var retreat := clampf(float(age - RETREAT_START) / RETREAT_LENGTH, 0.0, 1.0)
 		if retreat >= 1.0:
 			_fighters.erase(role)
 			_retire_trial_fighter(ship)
@@ -172,6 +185,8 @@ func _fire_fan(ship: CharacterBody2D, reliable := false) -> void:
 		var direction := _fan_direction(at, offset)
 		ship._spawn_enemy_bullet(at + direction * 20.0, direction.angle(), .3,
 			Enemy.SPEED_SLOW, TrialPalette.ENEMY_BULLET_SLOW, reliable)
+		if _first_volley:
+			_first_volley.fired(ship)
 	SFX.play_enemy_volley()
 
 func _on_emitter_died(role: String) -> void:
@@ -180,6 +195,8 @@ func _on_emitter_died(role: String) -> void:
 		return
 	var at: Vector2 = order.ship.global_position
 	interruptions += 1
+	if _first_volley:
+		_first_volley.interrupted(order.ship)
 	_breaks.append({"at": _cues.to_local(at), "until": trial_tick + BREAK_TICKS})
 	_cues.queue_redraw()
 	volley_interrupted.emit(role, at, int(order.fire))
@@ -230,6 +247,10 @@ func _finish(outcome: String) -> void:
 	_clear_runtime_entities_on_game_over()
 	_result.text = "%s · 截断 %d 次" % [outcome, interruptions]
 	_result.show()
+	_first_volley = null
+	if show_first_volley and trial_tick == END_TICK and not _first_result.is_empty():
+		_recap.text = "选卡后首组 · " + _first_result
+		_recap.show()
 	_layout_options()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -239,6 +260,11 @@ func _layout_options() -> void:
 	var y := safe.get_center().y + 100.0 if finished else safe.end.y - _options.size.y
 	_options.position = Vector2(safe.get_center().x - _options.size.x * .5,
 		minf(y, safe.end.y - _options.size.y)).round()
+	if _recap.visible:
+		# 独立于原有按钮容器，打开复盘也不挪动手指记住的重试位置。
+		_recap.size = _recap.get_combined_minimum_size()
+		_recap.position = Vector2(safe.get_center().x - _recap.size.x * .5,
+			_options.position.y - _recap.size.y - 8.0).round()
 
 func _return_to_title() -> void:
 	_hud.menu.return_home()

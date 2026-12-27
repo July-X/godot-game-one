@@ -80,6 +80,11 @@ def compare_build(cases):
     return summary
 
 
+def retry_rect(folder, width, label):
+    lines = (folder / f"{width}-{label}.log").read_text(encoding="utf-8").splitlines()
+    return next(line for line in lines if line.startswith("[OPENING_RETRY]"))
+
+
 def main(folder):
     folder.mkdir(parents=True, exist_ok=True)
     trials = list(product(VIEWS, STYLES.values(), (*ROLES, "dodge")))
@@ -87,6 +92,7 @@ def main(folder):
         rows = list(pool.map(lambda c: run(folder, c[0], f"{c[1]}-{c[2]}", c[1], c[2], "--first-build"), trials))
     build = dict(zip(trials, rows))
     summary = compare_build(build)
+    run(folder, 540, "entry", "--entry", "--stacked")
     with (folder / "build.csv").open("w", newline="", encoding="utf-8") as output:
         writer = csv.writer(output)
         writer.writerow(["width", "route", "card", "column_rounds", "cluster_rounds", "wing_rounds",
@@ -94,6 +100,7 @@ def main(folder):
         writer.writerows(summary)
     for width in VIEWS:
         run(folder, width, "entry", "--entry")
+        run(folder, width, "exceptions", "--recap-cases")
         run(folder, width, "timeout", "pierce", "dodge", "--first-build", "--timeout")
         strike = run(folder, width, "practice-strike", "pierce", "column", "--intro")
         dodge = run(folder, width, "practice-dodge", "pierce", "dodge", "--intro")
@@ -104,6 +111,9 @@ def main(folder):
               and not dodge["enemy_contacts"] and not dodge["losses"], (width, "practice strike / dodge"))
         rows.extend((strike, dodge))
         avoid = run(folder, width, "finale-dodge", "pierce", "dodge")
+        classic = run(folder, width, "classic-dodge", "pierce", "dodge", "--classic")
+        check(avoid == classic and retry_rect(folder, width, "classic-dodge") == retry_rect(folder, width, "finale-dodge"),
+              (width, "identical old and new flights and retry position"))
         press = run(folder, width, "finale-press", "splash", "cluster", "--press-finale")
         forced = run(folder, width, "finale-fan", "power", "cluster", "--press-finale")
         final_fans = [shots for fired, shots in avoid["fans"].items() if int(fired.split("-")[0]) >= FINALE]
@@ -121,7 +131,7 @@ def main(folder):
                       for hit in press["elite_hits"]), (width, "real interception before close elite fire"))
         rows.extend((avoid, press, forced))
     (folder / "replays.json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
-    print("[OPENING] 24 build, 4 practice, 6 finale, 2 entry, 2 timeout")
+    print("[OPENING] 24 build, 4 practice, 6 finale, 3 entry, 2 timeout, 2 classic, 2 exceptions")
 
 
 if __name__ == "__main__":

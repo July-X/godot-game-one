@@ -1,5 +1,9 @@
 # Space Bullet Hell — 架构设计文档
 
+## 试飞复盘
+
+`scripts/battle/trials/opening_trial.gd` 在首组入场时创建 `opening_volley.gd`，在退场时封存结果。只有这三架发射机的实弹和蓄力中断参与复盘。对照场景 `scenes/opening_trial_classic.tscn` 继承同一场景，只关闭复盘行。
+
 ## 战斗返回与本机战绩
 
 `scripts/ui/battle_menu.gd` 管理战斗菜单、系统返回和单人暂停。联机只在确认时调用原有的主动离场流程。房主在结算前发送最后一份计分快照。`scripts/persistence/leaderboard.gd` 负责本机前十的排序、载入和原子替换，`scripts/ui/score_table.gd` 为结算页和标题共用的排名表。只有正常结算写榜。回归入口是 `tests/flight_menu_probe.tscn`。[交互和复跑](entry_ui.md#战斗菜单与历史战绩)
