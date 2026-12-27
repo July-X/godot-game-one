@@ -292,7 +292,7 @@ func setup(level: int, coop := false, pilots: Array[int] = []) -> void:
 	if not _is_network_ghost:
 		_shield_stamp = ShieldPhase.RAISED
 		_shield_hp = _max_shield_hp
-	_circle_dir = 1.0 if randf() < 0.5 else -1.0
+	_circle_dir = 1.0 if GameState.flight.boss.unit() < 0.5 else -1.0
 	_circle_radius = 340.0
 	_pick_new_strafe_bias()
 
@@ -409,15 +409,15 @@ func _physics_process(delta: float) -> void:
 func _pick_state() -> void:
 	var dist: float = global_position.distance_to(_target.global_position) if _target and is_instance_valid(_target) else 999.0
 	if dist < BOSS_STANDOFF_MIN_DIST:
-		_enter_state(State.RETREAT, randf_range(0.60, 1.05))
+		_enter_state(State.RETREAT, GameState.flight.boss.between(0.60, 1.05))
 		return
-	var roll := randf()
+	var roll := GameState.flight.boss.unit()
 	if roll < 0.32:
-		_enter_state(State.CIRCLE, randf_range(1.10, 2.05))
+		_enter_state(State.CIRCLE, GameState.flight.boss.between(1.10, 2.05))
 	elif roll < 0.86:
-		_enter_state(State.ATTACK, randf_range(0.85, 1.45))
+		_enter_state(State.ATTACK, GameState.flight.boss.between(0.85, 1.45))
 	else:
-		_enter_state(State.RETREAT, randf_range(0.55, 1.05))
+		_enter_state(State.RETREAT, GameState.flight.boss.between(0.55, 1.05))
 
 func _enter_state(s: int, dur: float) -> void:
 	_state = s
@@ -811,12 +811,12 @@ func _update_phase_loops(delta: float) -> void:
 
 func _pick_new_strafe_bias() -> void:
 	if not is_inside_tree():
-		_strafe_bias = Vector2(randf_range(-30.0, 30.0), randf_range(-12.0, 24.0))
-		_feint_timer = randf_range(BOSS_FEINT_INTERVAL_MIN, BOSS_FEINT_INTERVAL_MAX)
+		_strafe_bias = Vector2(GameState.flight.boss.between(-30.0, 30.0), GameState.flight.boss.between(-12.0, 24.0))
+		_feint_timer = GameState.flight.boss.between(BOSS_FEINT_INTERVAL_MIN, BOSS_FEINT_INTERVAL_MAX)
 		return
 	var screen := NetworkManager.battle_size(self)
-	_strafe_bias = Vector2(randf_range(-screen.x * 0.10, screen.x * 0.10), randf_range(-screen.y * 0.04, screen.y * 0.08))
-	_feint_timer = randf_range(BOSS_FEINT_INTERVAL_MIN, BOSS_FEINT_INTERVAL_MAX)
+	_strafe_bias = Vector2(GameState.flight.boss.between(-screen.x * 0.10, screen.x * 0.10), GameState.flight.boss.between(-screen.y * 0.04, screen.y * 0.08))
+	_feint_timer = GameState.flight.boss.between(BOSS_FEINT_INTERVAL_MIN, BOSS_FEINT_INTERVAL_MAX)
 
 func _predict_target_position() -> Vector2:
 	return _predict_pilot(_target)
@@ -1316,7 +1316,7 @@ func _apply_close_range_escape(delta: float) -> void:
 		return
 	var away: Vector2 = global_position.direction_to(_target.global_position) * -1.0
 	global_position += away * BOSS_CLOSE_ESCAPE_PUSH * delta
-	_enter_state(State.RETREAT, randf_range(0.45, 0.85))
+	_enter_state(State.RETREAT, GameState.flight.boss.between(0.45, 0.85))
 	_rush_cooldown = BOSS_CLOSE_ESCAPE_COOLDOWN
 
 func _drop_supply_fragments() -> void:
@@ -1370,7 +1370,7 @@ func _resolve_corner_stuck(delta: float) -> void:
 		var center: Vector2 = NetworkManager.battle_size(self) * 0.5
 		var nudge: Vector2 = global_position.direction_to(center) * (210.0 * delta)
 		global_position = _clamp_to_arena(global_position + nudge)
-		_enter_state(State.CIRCLE, randf_range(0.55, 1.0))
+		_enter_state(State.CIRCLE, GameState.flight.boss.between(0.55, 1.0))
 		_corner_stuck_time = 0.0
 	_last_position = global_position
 
@@ -1418,7 +1418,7 @@ func _try_start_fireline_dodge() -> void:
 	_dodge_used_this_shield = true
 	_dodge_shift = destination - global_position
 	_dodge_elapsed = 0.0
-	_enter_state(State.CIRCLE, randf_range(0.45, 0.85))
+	_enter_state(State.CIRCLE, GameState.flight.boss.between(0.45, 0.85))
 	_dodge_cooldown = BOSS_DODGE_COOLDOWN
 	_clear_fire_pressure()
 

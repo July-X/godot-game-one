@@ -43,6 +43,8 @@ var level: int = 1
 var kills: int = 0
 var total_kills: int = 0
 var normal_growth_enabled := false
+const TrialRoutes := preload("res://scripts/battle/trials/trial_routes.gd")
+var flight := TrialRoutes.new()
 ## 橙舱的短时增益由星港委托按战斗时间维护，不参与精英耐久估算。
 var overdrive_left := 0.0
 var main_cannon_calibrated := false
@@ -174,6 +176,8 @@ func _is_local_peer(peer_id: int) -> bool:
 	return (peer_id if peer_id > 0 else _local_peer_id()) == _local_peer_id()
 
 func _physics_process(delta: float) -> void:
+	if flight.fixed_clock and not get_tree().paused:
+		flight.ticks += 1
 	# Some trials return to random drafts without a StarJobs director.
 	if game_running and overdrive_left > 0.0:
 		overdrive_left = maxf(0.0, overdrive_left - delta)
@@ -468,8 +472,9 @@ func ensure_player_state(peer_id: int) -> void:
 		_emit_scores_changed()
 	_mark_dirty()
 
-func reset_game(normal_growth := false) -> void:
+func reset_game(normal_growth := false, trial_number := "") -> void:
 	launch.release()
+	flight = TrialRoutes.new("" if normal_growth else trial_number, not NetworkManager.is_online())
 	if NetworkManager.is_online() and multiplayer.is_server():
 		_sync_round += 1
 	UpgradeDraft.clear_drafts()
@@ -893,7 +898,7 @@ func get_graze_fire_rate_bonus() -> float:
 
 
 func get_graze_stacks() -> int:
-	if Time.get_ticks_msec() - _graze_last_msec > _graze_window_msec:
+	if flight.now_msec() - _graze_last_msec > _graze_window_msec:
 		return 0
 	return _graze_stacks
 
@@ -909,7 +914,7 @@ func reset_graze() -> void:
 	_graze_last_msec = 0
 
 func extend_graze_time(msec: int) -> void:
-	if _graze_last_msec > 0:
+	if not flight.fixed_clock and _graze_last_msec > 0:
 		_graze_last_msec += msec
 
 

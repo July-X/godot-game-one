@@ -62,6 +62,8 @@ func _run() -> void:
 		title.get_node("Menu/BtnRiftRoute").pressed.emit()
 	var entry := title.get_node("RiftChoices/DualIntercept") as Button
 	_check("separate_title_entry", entry.is_visible_in_tree())
+	if not _legacy_self:
+		_check("intercept_number_on_menu", entry.get_node("RouteNumber").text == "06")
 	entry.pressed.emit()
 	await get_tree().scene_changed
 	var lobby := get_tree().current_scene
@@ -131,6 +133,8 @@ func _attach_battle(old_round: int) -> bool:
 	if not ready:
 		return false
 	_trial = get_tree().current_scene as Trial
+	if not _legacy_self:
+		_check("intercept_number_in_battle", "航线 06" in _trial._hud._score_label.text)
 	_pilot = _trial._player
 	_entry_wire = NetworkManager.recovery.guest_wire
 	_cuts.clear()

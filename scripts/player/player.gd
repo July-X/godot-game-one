@@ -179,7 +179,7 @@ func _on_graze_area_entered(area: Area2D) -> void:
 	if NetworkManager.is_online() and not multiplayer.is_server():
 		if peer_id != NetworkManager.local_player_id():
 			return
-	GameState.add_graze(Time.get_ticks_msec(), peer_id)
+	GameState.add_graze(GameState.flight.now_msec(), peer_id)
 	SFX.play_graze_tick(GameState.get_graze_stacks())
 	_flash_grazed_bullet(area)
 	var scene := get_tree().current_scene
@@ -431,7 +431,7 @@ func _normalize_incoming_damage(amount: float) -> int:
 	if GameState.get_shield_layers(peer_id) > 0:
 		return maxi(1, int(ceil(amount)))
 	if amount < 1.0:
-		return 1 if randf() < amount else 0
+		return 1 if GameState.flight.pilot.unit() < amount else 0
 	return maxi(1, int(round(amount)))
 
 

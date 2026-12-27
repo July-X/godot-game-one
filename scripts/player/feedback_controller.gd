@@ -201,7 +201,7 @@ func update_appearance() -> void:
 		_sprite.texture = hull if _using_swift else SpriteFactory.create_player_sprite(visual_tier)
 		_keel.texture = _sprite.texture
 		_apply_peer_tint()
-		if FlightPaint.selected > 0 and _player.peer_id == NetworkManager.local_player_id():
+		if not GameState.flight.is_trial() and FlightPaint.selected > 0 and _player.peer_id == NetworkManager.local_player_id():
 			if _paint == null:
 				_paint = ShaderMaterial.new()
 				_paint.shader = WING_PAINT

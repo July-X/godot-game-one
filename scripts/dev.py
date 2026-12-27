@@ -24,6 +24,7 @@ FOCUS = {
     "rewards": ("star_jobs_probe", "flight_paint_probe", "asteroid_probe",
                 "late_draft_probe", "evolution_preview_probe", "outpost_profile_probe", "outpost_probe"),
     "audio": ("battle_music_probe", "combat_feedback_probe"),
+    "trials": ("trial_routes_probe", "laser_trial_probe"),
 }
 EXPORTS = {
     "apk": ("Android", "SpaceBulletHell-debug.apk"),
@@ -288,7 +289,10 @@ def main():
             checks.append(pool.submit(run, "--scene", "res://scenes/main.tscn", "--quit-after", "20"))
         for name in probes:
             timing = () if name == "battle_music_probe" else ("--fixed-fps", "60")
-            checks.append(pool.submit(run, *timing, f"res://tests/{name}.tscn", probe=True))
+            views = ((), ("--", "--wide")) if args.focus == "trials" else ((),)
+            for view in views:
+                checks.append(pool.submit(run, *timing, f"res://tests/{name}.tscn", *view,
+                                          timeout=240 if name == "trial_routes_probe" else 60, probe=True))
         for check in checks:
             check.result()
     return 0

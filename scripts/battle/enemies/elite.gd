@@ -112,8 +112,8 @@ func _ready() -> void:
 	_shield_circle.position = Vector2(0, 0)
 	add_child(_shield_circle)
 	_shield_circle.setup(80.0, Color(1.0, 0.7, 0.15, 0.5))
-	_shoot_timer = randf_range(0.5, 1.5)
-	_dodge_direction = 1.0 if randf() > 0.5 else -1.0
+	_shoot_timer = GameState.flight.elite_first_delay()
+	_dodge_direction = GameState.flight.elite_first_side()
 	_update_health_bar()
 	_update_shield_bar()
 
@@ -341,7 +341,7 @@ func _handle_dodge(delta: float) -> void:
 	_dodge_timer -= delta
 	if _dodge_timer <= 0:
 		_dodge_direction *= -1.0
-		_dodge_timer = randf_range(1.0, 2.5)
+		_dodge_timer = GameState.flight.elite_turn_delay()
 	_dodge_frame_skip += 1
 	if _dodge_frame_skip % 6 == 0:
 		dodge_nearby_bullets()
@@ -377,7 +377,8 @@ func dodge_nearby_bullets() -> void:
 			var dodge_dir: Vector2 = Vector2(-to_bullet.y, to_bullet.x).normalized()
 			dodge_force += dodge_dir * intensity * 300.0
 	if dodge_force != Vector2.ZERO:
-		velocity += dodge_force * get_process_delta_time()
+		var step := get_physics_process_delta_time() if GameState.flight.fixed_clock else get_process_delta_time()
+		velocity += dodge_force * step
 
 func _handle_attacks(delta: float) -> void:
 	if _shoot_timer <= 0.0 and _target and is_instance_valid(_target):
@@ -405,7 +406,7 @@ func _handle_attacks(delta: float) -> void:
 
 func _get_fire_rate() -> float:
 	var base: float = 1.5 if not _angry_mode else 0.8
-	return base + randf_range(-0.2, 0.3)
+	return base + GameState.flight.elite.between(-0.2, 0.3)
 
 func _spawn_enemy_bullet(pos: Vector2, angle: float, damage: float, speed := 600.0,
 		color := Color.WHITE, reliable := false) -> void:
@@ -466,7 +467,7 @@ func _attack_targeted_burst() -> void:
 	var burst_count: int = 3
 	for i in range(burst_count):
 		var angle: float = global_position.angle_to_point(pilot.global_position)
-		var spread_offset: float = deg_to_rad(randf_range(-4.0, 4.0))
+		var spread_offset: float = deg_to_rad(GameState.flight.elite_burst_angle())
 		var a: float = angle + spread_offset
 		_spawn_enemy_bullet(global_position + Vector2.from_angle(a) * 28, a, 3.0, 620.0, Color(1.0, 0.18, 0.15, 1.0))
 	SFX.play_enemy_volley()
@@ -503,8 +504,8 @@ func _attack_summon_minions() -> void:
 	var battle := get_tree().current_scene as Node2D
 	for i in range(2):
 		var enemy := _enemy_scene.instantiate()
-		enemy.position = battle.to_local(global_position + Vector2(randf_range(-40, 40), randf_range(-40, 40)))
-		enemy.enemy_type = randi() % 3
+		enemy.position = battle.to_local(global_position + Vector2(GameState.flight.elite.between(-40, 40), GameState.flight.elite.between(-40, 40)))
+		enemy.enemy_type = GameState.flight.elite.index(3)
 		enemy.health = 2
 		enemy.move_speed = 50.0
 		enemy.shoot_cooldown = 1.8
@@ -704,7 +705,7 @@ func _spawn_rewards() -> void:
 		get_tree().current_scene.add_child(pu)
 		var step: float = PI / max(float(types.size() - 1), 1.0)
 		var angle: float = -PI * 0.85 + step * float(i)
-		var offset := Vector2(cos(angle), sin(angle)) * randf_range(26.0, 58.0)
+		var offset := Vector2(cos(angle), sin(angle)) * GameState.flight.elite.between(26.0, 58.0)
 		pu.global_position = global_position + offset
 		pu.setup(type)
 		if alive_ids.size() > 0:

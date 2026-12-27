@@ -2,7 +2,7 @@ extends "res://scripts/battle/trials/opening_trial.gd"
 ## 从镜像护航前一秒开始，沿用原型的生成、移动、选卡加成和清理。
 const START_TICK := FINALE_TICK - 60
 const LAST_TICK := START_TICK + 18 * 60
-const ELITE_SEED := 90220
+const ELITE_SEED := GameState.TrialRoutes.ELITE_SEED
 const TRIAL_CARD := "splash"
 const EliteRules := preload("res://scripts/battle/enemies/elite.gd")
 const CannonShot := preload("res://scripts/battle/projectiles/bullet.gd")
@@ -42,14 +42,8 @@ func _return_to_title() -> void:
 	else:
 		_hud.menu.return_home("res://scenes/ui/opening_trial_choices.tscn")
 
-func _spawn_elite() -> void:
-	# 护航的击毁也会消耗随机数，在精英入场时重新固定两版的初始状态。
-	seed(ELITE_SEED)
-	super._spawn_elite()
-
-func _exit_tree() -> void:
-	randomize()
-	super._exit_tree()
+func _trial_number() -> String:
+	return "04B" if variant_b else "04A"
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)

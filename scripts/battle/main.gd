@@ -213,11 +213,13 @@ func emit_hit_feedback(intensity: float, hitstop_seconds: float = 0.0,
 		Engine.time_scale = HITSTOP_SCALE
 
 
+func _trial_number() -> String:
+	return GameState.TrialRoutes.for_scene(scene_file_path)
+
 func _ready() -> void:
 	_entry_shot_trace = OS.get_cmdline_user_args().has("--entry-shot-trace")
 	_trace_entry_load("battle_ready_begin", {})
 	_begin_remix_entry_throttle_recovery()
-	_hitstop_last_usec = Time.get_ticks_usec()
 	_wave_director = _wave_director_script.new()
 	_wave_director.name = "WaveDirector"
 	_wave_director.phase_changed.connect(_on_wave_phase_changed)
@@ -239,7 +241,8 @@ func _ready() -> void:
 	if OS.has_feature("android") or OS.has_feature("ios"):
 		_spawn_mobile_controls()
 	_spawn_hud()
-	GameState.reset_game(scene_file_path == "res://scenes/main.tscn")
+	GameState.reset_game(scene_file_path == "res://scenes/main.tscn", _trial_number())
+	_hitstop_last_usec = GameState.flight.now_usec()
 	_rpc_set_boss_bg(false)
 	GameState.level_changed.connect(_on_level_up)
 	GameState.cannon_calibrated.connect(_on_cannon_calibrated)
@@ -303,6 +306,8 @@ func _debug_log_variant_assets() -> void:
 	print("[variants] boss=", boss_count, " player=", player_count)
 
 func _exit_tree() -> void:
+	if GameState.flight.is_trial():
+		GameState.flight = GameState.TrialRoutes.new()
 	if _hitstop_left > 0.0:
 		Engine.time_scale = _hitstop_target
 	_restore_remix_entry_throttle()
@@ -756,12 +761,12 @@ func _spawn_hud() -> void:
 	add_child(_hud)
 
 
-## 命中定格的推进：用**真实时间**计时，而不是 `_process` 的 delta。
+## 定格用未缩放时钟。编号单练按物理步长推进，其余对局依旧用实际时间。
 ## `Engine.time_scale` 会把 delta 一起缩放，time_scale=0.05 时倒计时会慢 20 倍，
 ## 60ms 的定格变成 1.2 秒，整局动作变得黏滞——这是 hitstop 最常见的实现错误。
 ## 所以这里自己用 `Time.get_ticks_usec()` 算真实间隔。
 func _tick_hitstop() -> void:
-	var now_usec: int = Time.get_ticks_usec()
+	var now_usec: int = GameState.flight.now_usec()
 	var real_delta: float = float(now_usec - _hitstop_last_usec) / 1000000.0
 	_hitstop_last_usec = now_usec
 	if _hitstop_left <= 0.0:
@@ -1328,6 +1333,8 @@ func _spawn_elite() -> void:
 		_rpc_show_elite_warning.rpc()
 	add_child(_elite)
 	var tween := create_tween()
+	if GameState.flight.fixed_clock:
+		tween.set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	tween.tween_property(_elite, "position", Vector2(_screen_center_x(), 120), _elite_entry_seconds()).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func _on_elite_shield_broken_window_started() -> void:
@@ -1492,6 +1499,8 @@ func _spawn_boss(level: int) -> void:
 	_boss.animate_entry(Vector2(_screen_center_x(), 160))
 
 func _pick_boss_variant_id() -> int:
+	if GameState.flight.is_trial():
+		return 1
 	var variant_count := 0
 	for i in range(1, 100):
 		var p := "res://assets/sprites/enemies/boss/boss_%02d.png" % i

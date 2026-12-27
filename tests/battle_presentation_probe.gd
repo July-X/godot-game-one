@@ -186,7 +186,7 @@ func _run() -> void:
 	if _mobile and _verify:
 		await _exercise_touch_lifecycle()
 	print("[BATTLE] SUMMARY pass=%d failed=%d" % [_passed, _failed])
-	get_tree().quit(0 if _failed == 0 else 1)
+	preload("res://tests/audio_drain.gd").quit_after_scene(get_tree(), 0 if _failed == 0 else 1)
 
 func _at(tick: int) -> void:
 	while Engine.get_physics_frames() - _start < tick:

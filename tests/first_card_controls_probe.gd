@@ -153,4 +153,4 @@ func _check(label: String, ok: bool) -> void:
 
 func _finish() -> void:
 	print("[TRIAL] VERDICT pass=", passed, " failed=", failed)
-	get_tree().quit(0 if failed == 0 else 1)
+	preload("res://tests/audio_drain.gd").quit_after_scene(get_tree(), 0 if failed == 0 else 1)

@@ -45,6 +45,9 @@ var _cut_cues: Array[Dictionary] = []
 var _flank_sparks: Array[Dictionary] = []
 @onready var _spark_layer: Node2D = $FlankSparks
 
+func _trial_number() -> String:
+	return GameState.TrialRoutes.DUAL if dual_intercept else ""
+
 func _ready() -> void:
 	remix = GameState.rift_remix
 	dual_intercept = remix and GameState.rift_dual_intercept and NetworkManager.is_online()

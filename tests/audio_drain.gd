@@ -9,3 +9,14 @@ static func finish(tree: SceneTree) -> void:
 	while Time.get_ticks_msec() < deadline:
 		OS.delay_msec(3)
 		await tree.process_frame
+
+## 回放控件可能挂在当前战场下。由静态函数接管退出，战场离树后仍能等待尾音。
+static func quit_after_scene(tree: SceneTree, status: int) -> void:
+	var scene := tree.current_scene
+	if is_instance_valid(scene):
+		tree.current_scene = null
+		scene.queue_free()
+		await tree.process_frame
+		await tree.process_frame
+	await finish(tree)
+	tree.quit(status)

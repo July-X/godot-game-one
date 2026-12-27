@@ -836,7 +836,7 @@ func _refresh_powerup_display_if_needed() -> void:
 ## ── 显示更新 ────────────────────────────────────────────────
 
 func _update_score(score: int) -> void:
-	_score_label.text = "总分 %d" % score
+	_score_label.text = "航线 %s · %d 分" % [GameState.flight.number, score] if GameState.flight.is_trial() else "总分 %d" % score
 	_cached_score = score
 
 func _refresh_score_if_needed() -> void:
@@ -879,8 +879,7 @@ func _update_player_scores(scores: Dictionary, total_score: int) -> void:
 	else:
 		_player_scores_label.text = "  |  ".join(rows)
 	_player_scores_label.visible = NetworkManager.is_online()
-	_score_label.text = "总分 %d" % total_score
-	_cached_score = total_score
+	_update_score(total_score)
 	_cached_player_scores_signature = str(scores)
 
 func _peer_label(peer_id: int) -> String:

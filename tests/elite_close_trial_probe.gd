@@ -69,15 +69,11 @@ func _run() -> void:
 	if "--hold-result" in args:
 		for i in 60:
 			await get_tree().process_frame
-	get_tree().current_scene = null
-	trial.queue_free()
-	await get_tree().process_frame
-	await get_tree().process_frame
 	_verdict()
 
 func _verdict() -> void:
 	print("[CLOSE] SUMMARY failed=", _fail)
-	get_tree().quit(int(_fail > 0))
+	preload("res://tests/audio_drain.gd").quit_after_scene(get_tree(), int(_fail > 0))
 
 func _check_retry() -> void:
 	var variant := close_trial.variant_b

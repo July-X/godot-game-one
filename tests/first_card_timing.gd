@@ -150,10 +150,11 @@ func _process(_delta: float) -> void:
 					ok = ok and fixed_births == game.ORDERS.size() and slice_end_kills >= 10 and director_resumed
 				_event("verdict", "pass=%s schedules=%d births=%d pending=%d fixed=%d resumed=%s" % [ok, next_order, director_births, pending.size(), fixed_births, director_resumed])
 				trace.flush()
-				get_tree().quit(0 if ok else 1)
+				preload("res://tests/audio_drain.gd").quit_after_scene(get_tree(), 0 if ok else 1)
+				return
 	if _tick() > 60 * 600 or (stop_at_first_hit and not GameState.game_running):
 		_event("deadline")
-		get_tree().quit(1)
+		preload("res://tests/audio_drain.gd").quit_after_scene(get_tree(), 1)
 
 func _can_hit_in_view(unit: Node2D, kind: String) -> bool:
 	var collider: CollisionShape2D = unit.get_node("CollisionShape2D")

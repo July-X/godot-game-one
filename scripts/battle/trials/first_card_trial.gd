@@ -44,13 +44,18 @@ var _hp_last := 0
 var _hp_lost := 0
 var _graze_before := 0
 
+func _trial_number() -> String:
+	if from_draft:
+		return "01B" if _show_action_hint else "01A"
+	return ""
+
 func _ready() -> void:
-	super._ready()
-	UpgradeDraft.clear_drafts()
 	var args := OS.get_cmdline_user_args()
 	var from_menu := playtest_variant != TrialVariant.COMMAND_LINE
 	from_draft = from_draft or from_menu or "--from-draft" in args
 	_show_action_hint = playtest_variant == TrialVariant.B if from_menu else "--trial-hint" in args
+	super._ready()
+	UpgradeDraft.clear_drafts()
 	_log_enabled = from_menu or "--trial-log" in args
 	if _show_action_hint:
 		get_viewport().size_changed.connect(_layout_action_hint)

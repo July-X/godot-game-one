@@ -88,9 +88,9 @@ func _ready() -> void:
 		remove_from_group("ordinary_enemies")
 		rotation = PI * 0.5
 		return
-	_move_angle = randf() * TAU
-	_wobble_timer = randf() * TAU
-	_shoot_timer = randf_range(0.5, shoot_cooldown)
+	_move_angle = GameState.flight.enemies.unit() * TAU
+	_wobble_timer = GameState.flight.enemies.unit() * TAU
+	_shoot_timer = GameState.flight.enemies.between(0.5, shoot_cooldown)
 	if is_sentry:
 		_shoot_timer = maxf(_shoot_timer, 1.1)
 	if duo_shear:
@@ -171,7 +171,7 @@ func _tick_legacy_attack(delta: float) -> void:
 		var cd: float = shoot_cooldown
 		if enemy_type == 0:
 			cd *= 2.0
-		_shoot_timer = cd + randf_range(-0.3, 0.3) + WARN_DURATION + RECOVER_DURATION
+		_shoot_timer = cd + GameState.flight.enemies.between(-0.3, 0.3) + WARN_DURATION + RECOVER_DURATION
 		# 专用战场在此时已经发射，不再绘制穿过玩家的滞后瞄准线。
 		_warn_left = WARN_DURATION
 		_recover_left = RECOVER_DURATION
@@ -252,6 +252,8 @@ func _pick_duo_shear_target() -> Node2D:
 			choices.clear()
 		if distance == nearest:
 			choices.append(pilot)
+	if choices.size() > 1 and GameState.flight.is_trial():
+		return choices[GameState.flight.enemies.index(choices.size())]
 	return choices.front() if choices.size() == 1 else (choices.pick_random() if not choices.is_empty() else null)
 
 func _begin_ordinary_attack() -> void:
@@ -270,7 +272,7 @@ func _begin_ordinary_attack() -> void:
 		_prepare_standard(heading)
 	_attack_left = warning_duration()
 	_shoot_timer = shoot_cooldown * (2.0 if enemy_type == 0 else 1.0) \
-		+ randf_range(-0.3, 0.3) + _attack_left + RECOVER_DURATION
+		+ GameState.flight.enemies.between(-0.3, 0.3) + _attack_left + RECOVER_DURATION
 	_prepare_at_usec = Time.get_ticks_usec()
 	_guest_seen_at_usec = 0
 	_set_attack_phase(AttackPhase.PREPARE)
@@ -569,12 +571,12 @@ func _try_spawn_powerup() -> void:
 		if is_instance_valid(battle):
 			battle.spawn_powerup_at("heal", global_position)
 		return
-	if randf() < drop_chance:
+	if GameState.flight.enemies.unit() < drop_chance:
 		var pu = _powerup_scene.instantiate()
 		get_tree().current_scene.add_child(pu)
 		pu.global_position = global_position
 		var types: Array[String] = ["spread", "speed", "power", "heal", "bomb"]
-		var picked_type: String = types[randi() % types.size()]
+		var picked_type: String = types[GameState.flight.enemies.index(types.size())]
 		pu.setup(picked_type)
 		if NetworkManager.is_online() and multiplayer.is_server():
 			var scene := get_tree().current_scene

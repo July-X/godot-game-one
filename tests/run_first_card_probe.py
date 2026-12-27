@@ -158,8 +158,10 @@ def compare_offense_window(directory):
     directory.mkdir(parents=True, exist_ok=True)
     runs = []
     for view, aspect in [("16x9", []), ("20x9", ["--wide"])]:
-        for route, input_flags in [("rush", []), ("late", []), ("center", []), ("rush", ["--touch-flight"])]:
-            label = "touch" if input_flags else route
+        for label, route, input_flags in [
+            ("rush", "rush", []), ("late", "late", []), ("center", "center", []),
+            ("touch", "rush", ["--touch-flight"]), ("touch-left", "rush", ["--touch-flight", "--offset=-12"]),
+        ]:
             pair = []
             for card in ["pierce", "power"]:
                 log = directory / f"{view}-{label}-{card}.log"

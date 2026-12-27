@@ -41,7 +41,7 @@ text = "重试"
 [node name="Legacy" type="CheckButton" parent="TrialUI/Options/Buttons"]
 custom_minimum_size = Vector2(142, 46)
 theme_override_font_sizes/font_size = 17
-text = "旧版对照"
+text = "旧版 02A"
 
 [node name="Back" type="Button" parent="TrialUI/Options/Buttons"]
 custom_minimum_size = Vector2(100, 46)

@@ -99,7 +99,11 @@ func _run() -> void:
 	_check("all_break_cues_expire", trial._breaks.is_empty())
 	if not _first_wave_only and trial.use_legacy:
 		var first: Array = _lanes.get(Trial.FIRE_TICKS[0], [[], []])
-		var expected_left := 0 if card == "pierce" and route == "rush" else 3
+		var centered_stick := _stick_origin != Vector2.ZERO and _offset == 0
+		var expected_left := 0 if route == "rush" and (card == "pierce" or centered_stick) else 3
+		if route == "rush" and _stick_origin != Vector2.ZERO:
+			var expected_death := 156 if card == "pierce" else (158 if centered_stick else 171)
+			_check("legacy_stick_rear_death_tick", _deaths.get(Trial.LEFT_EMITTER) == expected_death)
 		_check("first_fan_changes_when_rear_is_destroyed", first[0].size() == expected_left and first[1].size() == 3)
 	if route == "center":
 		_check("center_flythrough_is_safe", _path.size() > 180 and _hp_lost == 0 and _path[0].y - _path[180].y > 90
@@ -233,7 +237,9 @@ func _check_title_flow() -> void:
 	_check("revised_is_default", not trial.use_legacy and not trial._comparison.button_pressed)
 	for legacy in [true, false]:
 		var preset := "legacy" if legacy else "revised"
+		var number := "02A" if legacy else "02B"
 		await _tap(trial._comparison)
+		_check(preset + "_number_before_choice", number in trial._hud._score_label.text)
 		_check("can_select_%s_before_cards" % preset,
 			trial.use_legacy == legacy and trial._comparison.button_pressed == legacy)
 		var stand := Vector2(160, trial.field.y - 162)
@@ -250,6 +256,7 @@ func _check_title_flow() -> void:
 		var previous := trial.get_instance_id()
 		await _tap(trial._retry_button)
 		trial = get_tree().current_scene as Trial
+		_check(preset + "_retry_keeps_number", is_instance_valid(trial) and number in trial._hud._score_label.text)
 		_check("%s_retry_resets_time_and_choice" % preset, is_instance_valid(trial) and trial.get_instance_id() != previous
 			and trial.trial_tick == -1 and GameState.get_card_stacks(1).is_empty() and UpgradeDraft.has_draft(1)
 			and trial.use_legacy == legacy and trial._comparison.button_pressed == legacy
@@ -279,10 +286,5 @@ func _check(name: String, ok: bool) -> void:
 	print("[WINDOW] ", name, " pass=", ok)
 
 func _finish() -> void:
-	if is_instance_valid(trial):
-		get_tree().current_scene = null
-		trial.queue_free()
-		await get_tree().process_frame
-		await get_tree().process_frame
 	print("[WINDOW] SUMMARY pass=%d failed=%d" % [_pass, _fail])
-	get_tree().quit(int(_fail > 0))
+	preload("res://tests/audio_drain.gd").quit_after_scene(get_tree(), int(_fail > 0))

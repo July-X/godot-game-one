@@ -17,9 +17,6 @@ func _ready() -> void:
 	_boss._start_ultimate_laser()
 	_update_countdown()
 
-func _pick_boss_variant_id() -> int:
-	return 1
-
 func _record_shield(pid: int, layers: int) -> void:
 	# 护盾能在持续照射期间充回。只看结算时的余量会把受损当成无伤。
 	if pid == 1 and not finished:

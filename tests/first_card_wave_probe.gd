@@ -269,7 +269,7 @@ func _finish() -> void:
 		_check("optional_graze", grazes == 0 and max_stacks == 0)
 	if route == "edge" and card == "graze_focus":
 		_check("graze_reward", grazes == 3 and max_stacks == 1 and GameState.get_graze_window_msec(1) == 3000)
-		var now := Time.get_ticks_msec()
+		var now := GameState.flight.now_msec()
 		GameState._graze_last_msec = now - 2500
 		var boosted := GameState.get_shoot_cooldown(1)
 		GameState._graze_last_msec = now - 3001
@@ -286,7 +286,7 @@ func _finish() -> void:
 		print("[COLUMN_PATH] ", JSON.stringify(Array(path).map(func(point: Vector2): return [point.x, point.y])))
 	print("[TRIAL] card=", card, " route=", route, " x=", Vector2(min_x, max_x), " first_up_tick=", first_up_tick, " kills=", kills, " two_target_flights=", pierce_flights, " splash_neighbours=", cluster_splash, " nearest_bullet_px=", snappedf(min_bullet_gap, .1), " grazes=", grazes, " stacks=", max_stacks, " hp=", low_health, "/", health)
 	print("[TRIAL] VERDICT pass=", passed, " failed=", failed)
-	get_tree().quit(0 if failed == 0 else 1)
+	preload("res://tests/audio_drain.gd").quit_after_scene(get_tree(), 0 if failed == 0 else 1)
 
 func _check(label: String, ok: bool) -> void:
 	if ok:

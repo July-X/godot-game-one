@@ -1,5 +1,11 @@
 # Space Bullet Hell — 架构设计文档
 
+## 固定试飞
+
+`scripts/battle/trials/trial_routes.gd` 收拢编号与入口。战场开局只为短练习建立独立随机序列，选卡、敌阵、排期仍由各航线脚本负责。显示编号使用原计分行。重试重建本局状态，返航释放，正式对局不沿用试飞取值。`tests/trial_routes_probe.gd` 在不同随机起点对照生成与飞行轨迹。
+
+编号单练的物理时钟从本轮开局计起，精英进场和躲避也跟随物理更新。实际画面仍可按设备帧率渲染。暂停、重试和回标题都不得把定格或擦弹时限带入下一轮。
+
 ## 激光单练
 
 `scenes/laser_trial.tscn` 与 `scripts/battle/trials/laser_trial.gd` 沿用开场试飞的重开、返回与清场。母舰照常生成，跳过入场后立即开始激光。练习跟随母舰的攻击阶段结束，屏蔽碎片与击毁奖励。`tests/laser_trial_probe.gd` 在练习和普通战场输入相同的摇杆动作。

@@ -77,6 +77,8 @@
 
 ## 6. 测试与验证门槛
 
+固定试飞用[航线编号](docs/flight_trials.md#固定航线)核对开局条件。改编队或随机取值后跑两种画幅的同输入对照，再回普通局检查随机抽卡。
+
 改激光练习时按[母舰激光](docs/flight_trials.md#母舰激光)跑标准和宽屏对照。检查真光束与伤害、重试时清理、离开不记分。
 
 改组合预告时，先跑 `godot --headless --fixed-fps 60 --path . res://tests/evolution_preview_probe.tscn` 与 `bash tests/run_probe.sh 19618 evolution`，检查同卡连升、触屏、两端持卡不同和换线恢复。补测原选卡、满级和两种宽屏触控。[复跑方法](docs/lan_upgrade_draft.md#选卡时预告组合)

@@ -148,7 +148,7 @@ detail = "对比两种首卡提示"
 layout_mode = 2
 text = "进攻窗口"
 script = ExtResource("5")
-detail = "45 秒练习进攻时机"
+detail = "45 秒练习 · 可切换旧版 02A"
 
 [node name="BtnOpeningTrial" type="Button" parent="TrialHub"]
 layout_mode = 2
@@ -166,7 +166,7 @@ detail = "15 秒单练 · 锁定后横移"
 layout_mode = 2
 text = "裂隙航道"
 script = ExtResource("5")
-detail = "原版、变奏与双线截击"
+detail = "原版、变奏与 06 双线截击"
 
 [node name="Back" type="Button" parent="TrialHub"]
 layout_mode = 2

@@ -42,6 +42,9 @@ var _charged_fire_at := -1
 var _breaks: Array[Dictionary] = []
 var _finished := false
 
+func _trial_number() -> String:
+	return "02A" if use_legacy else "02B"
+
 func _ready() -> void:
 	super._ready()
 	UpgradeDraft.clear_drafts()
@@ -54,7 +57,10 @@ func _ready() -> void:
 	_player.trial_draft_movement_only = true
 	_player.set_process_unhandled_input(false)
 	_comparison.set_pressed_no_signal(use_legacy)
-	_comparison.toggled.connect(func(enabled: bool): use_legacy = enabled)
+	_comparison.toggled.connect(func(enabled: bool):
+		use_legacy = enabled
+		GameState.flight.number = _trial_number()
+		_hud._update_score(GameState.score))
 	_cues.draw.connect(_draw_revised_cues)
 	var sound := SFX._generate_tone(1150.0, .028, .17)
 	sound.data += SFX._generate_tone(620.0, .068, .19).data
@@ -97,8 +103,7 @@ func _input(event: InputEvent) -> void:
 	super._input(event)
 
 func _restart() -> void:
-	var scene_path := "res://scenes/offense_window_trial_v1.tscn" if use_legacy else "res://scenes/offense_window_trial.tscn"
-	get_tree().change_scene_to_file(scene_path)
+	get_tree().change_scene_to_file(GameState.TrialRoutes.SOLO[_trial_number()])
 
 func _tick_wave_director(_delta: float) -> void:
 	pass

@@ -2,6 +2,8 @@
 
 [试飞入口与实测记录](docs/flight_trials.md)汇总了各段练习的玩法、对照结果和真人试玩问题。
 
+约朋友试同一道题时，报上游戏版本和[航线编号](docs/flight_trials.md#固定航线)。进场后看右上角，带字母的编号要连字母一起报。单人离线可反复重试。普通局与完整裂隙航道仍按各自规则开局。
+
 想单练母舰时，进「试飞任务 → 母舰激光」。等预警线锁住再横移，保持在红焰外。随时点「重试」或按 R，初始火力每次相同。
 
 三选一里，金色文字表示选下这张卡就能解锁的组合。例如已有贯穿，再选溅射会触发「连锁爆破」，溅射半径从 78 增到 112。双人各看自己的组合。[选卡与连升](docs/lan_upgrade_draft.md#选卡时预告组合)
@@ -224,6 +226,7 @@ python3 scripts/dev.py live --outpost  # 哨所试建，使用临时物资，不
 python3 scripts/dev.py play          # 正式标题入口
 python3 scripts/dev.py check         # 主场景和常用回归
 python3 scripts/dev.py check --focus controls  # 触屏、方向键和试飞
+python3 scripts/dev.py check --focus trials    # 标准屏与宽屏的固定航线、母舰激光
 python3 scripts/dev.py check --focus rewards   # 委托、哨所、涂装和小行星
 python3 scripts/dev.py check --focus audio     # 混音和战斗提示
 python3 scripts/dev.py apk           # Android 调试包

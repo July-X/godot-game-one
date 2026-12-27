@@ -105,7 +105,16 @@ func _walkthrough() -> void:
 	await _touch_at(Vector2(5, 5))
 	_check("blank_touch_does_not_start", get_tree().current_scene == title and menu.visible)
 	await _tap(title.get_node("Menu/BtnTrials"))
+	await _check_routes(title, "TrialHub", {"BtnFirstCard": "01", "BtnOffenseWindow": "02B",
+		"BtnOpeningTrial": "03 / 04", "BtnLaserTrial": "05"})
+	await _tap(title.get_node("TrialHub/BtnFirstCard"))
+	await _check_routes(title, "TrialChoices", {"A": "01A", "B": "01B"})
+	await _tap(title.get_node("TrialChoices/Back"))
+	await _tap(title.get_node("TrialHub/BtnOpeningTrial"))
+	await _check_routes(title, "OpeningChoices", {"Start": "03B", "Classic": "03A", "A": "04A", "B": "04B"})
+	await _tap(title.get_node("OpeningChoices/Back"))
 	await _tap(title.get_node("TrialHub/BtnRiftRoute"))
+	await _check_routes(title, "RiftChoices", {"DualIntercept": "06"})
 	_check("dual_intercept_explains_both_use_same_entry", title.get_node("RiftChoices/DualIntercept").text.ends_with("仅双人"))
 	await _tap(title.get_node("RiftChoices/Back"))
 	_check("back_returns_to_parent_with_focus", title.get_node("TrialHub").visible and title.get_node("TrialHub/BtnRiftRoute").has_focus())
@@ -504,6 +513,18 @@ func _simulate_insets(scene: Node) -> Rect2:
 	var safe := SafeArea.from_display(get_viewport(), get_viewport().get_screen_transform() * inset)
 	scene._layout_in_safe_area(safe)
 	return safe.grow(-SafeArea.MENU_MARGIN)
+
+func _check_routes(title: Node, panel: String, numbers: Dictionary) -> void:
+	var safe := _simulate_insets(title)
+	await _frames()
+	var ok := _fits(safe, [title.get_node(panel + "/Back")])
+	for path: String in numbers:
+		var button: Button = title.get_node(panel + "/" + path)
+		var badge: Label = button.get_node("RouteNumber")
+		ok = ok and _fits(safe, [button]) and badge.text == numbers[path] \
+			and badge.mouse_filter == Control.MOUSE_FILTER_IGNORE and button.get_global_rect().encloses(badge.get_global_rect())
+	_check(panel + "_route_numbers_fit", ok)
+	await _capture(panel)
 
 func _fits(safe: Rect2, controls: Array) -> bool:
 	return controls.all(func(item: Control):

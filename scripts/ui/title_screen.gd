@@ -44,9 +44,11 @@ func _ready() -> void:
 	$Menu/BtnMultiplayer.pressed.connect(_on_multiplayer_pressed)
 	$Menu/BtnTrials.pressed.connect(_show_menu.bind(_trial_hub))
 	$TrialHub/BtnFirstCard.pressed.connect(_show_menu.bind(_trial_choices))
-	$TrialHub/BtnOffenseWindow.pressed.connect(_start_game.bind("res://scenes/offense_window_trial.tscn"))
+	_number_badge($TrialHub/BtnFirstCard, "01")
+	_bind_trial($TrialHub/BtnOffenseWindow, "02B")
 	$TrialHub/BtnOpeningTrial.pressed.connect(_show_menu.bind(_opening_choices))
-	$TrialHub/BtnLaserTrial.pressed.connect(_start_game.bind("res://scenes/laser_trial.tscn"))
+	_number_badge($TrialHub/BtnOpeningTrial, "03 / 04")
+	_bind_trial($TrialHub/BtnLaserTrial, "05")
 	$TrialHub/BtnRiftRoute.pressed.connect(_show_menu.bind(_rift_choices))
 	$RiftChoices/Original.text = RouteRules.ORIGINAL
 	$RiftChoices/Remix.text = RouteRules.REMIX
@@ -54,12 +56,13 @@ func _ready() -> void:
 	$RiftChoices/Original.pressed.connect(_start_rift.bind(false))
 	$RiftChoices/Remix.pressed.connect(_start_rift.bind(true))
 	$RiftChoices/DualIntercept.pressed.connect(_on_multiplayer_pressed.bind(true))
-	$TrialChoices/A.pressed.connect(_start_game.bind("res://scenes/first_card_trial_a.tscn"))
-	$TrialChoices/B.pressed.connect(_start_game.bind("res://scenes/first_card_trial_b.tscn"))
-	$OpeningChoices/Start.pressed.connect(_start_game.bind("res://scenes/opening_trial.tscn"))
-	$OpeningChoices/Classic.pressed.connect(_start_game.bind("res://scenes/opening_trial_classic.tscn"))
-	$OpeningChoices/A.pressed.connect(_start_game.bind("res://scenes/elite_close_trial_a.tscn"))
-	$OpeningChoices/B.pressed.connect(_start_game.bind("res://scenes/elite_close_trial_b.tscn"))
+	_number_badge($RiftChoices/DualIntercept, GameState.TrialRoutes.DUAL)
+	_bind_trial($TrialChoices/A, "01A")
+	_bind_trial($TrialChoices/B, "01B")
+	_bind_trial($OpeningChoices/Start, "03B")
+	_bind_trial($OpeningChoices/Classic, "03A")
+	_bind_trial($OpeningChoices/A, "04A")
+	_bind_trial($OpeningChoices/B, "04B")
 	for panel: VBoxContainer in [_trial_hub, _trial_choices, _opening_choices, _rift_choices]:
 		panel.get_node("Back").pressed.connect(_back)
 	get_viewport().size_changed.connect(_layout_title)
@@ -76,6 +79,24 @@ func _ready() -> void:
 		add_child(preload("res://scripts/ui/launch_veil.gd").new())
 		# 标题首帧呈现以后才在后台读取战斗资源。返航不再占用加载线程。
 		RenderingServer.frame_post_draw.connect(GameState.launch.prepare, CONNECT_ONE_SHOT)
+
+func _bind_trial(button: Button, number: String) -> void:
+	button.pressed.connect(_start_game.bind(GameState.TrialRoutes.SOLO[number]))
+	_number_badge(button, number)
+
+func _number_badge(button: Button, number: String) -> void:
+	var badge := Label.new()
+	badge.name = "RouteNumber"
+	badge.text = number
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	badge.add_theme_font_size_override("font_size", 18)
+	badge.add_theme_color_override("font_color", Color("#88e7f0"))
+	button.add_child(badge)
+	badge.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
+	badge.offset_left = -96
+	badge.offset_right = -18
 
 func _change_paint() -> void:
 	if _departing:
