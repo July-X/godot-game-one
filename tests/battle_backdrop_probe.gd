@@ -113,13 +113,23 @@ func _finish() -> void:
 	get_tree().quit(int(_failed > 0))
 
 func _check_flight(sky) -> void:
-	sky.scroll(1.0)
+	sky.scroll(1.0, 2.0)
+	var station = sky._station
+	var left: MeshInstance2D = station.get_child(1)
+	var right: MeshInstance2D = station.get_child(3)
+	var port: Vector3 = left.material.get_shader_parameter(&"flight")
+	var starboard: Vector3 = right.material.get_shader_parameter(&"flight")
+	_check("station_staggered_on_shared_mesh", left.mesh == right.mesh
+		and is_equal_approx(absf(port.y - starboard.y), station.SPACING * 0.5))
+	_check("station_lateral_motion_stays_in_bounds", port.z > 0.9 and port.z <= 1.0
+		and port.z == starboard.z and is_equal_approx(port.x, get_viewport().get_visible_rect().size.x * 0.5))
 	var material: ShaderMaterial = sky._panorama.material
 	var offsets: Vector2 = material.get_shader_parameter(&"scroll_px")
 	_check("visible_motion_at_four_depths", offsets.x > 0 and offsets.x < offsets.y
 		and offsets.y < sky._far_stars.position.y and sky._far_stars.position.y < sky._near_stars.position.y)
 	sky.set_boss_mode(true)
 	sky.scroll(sky.FADE_SECONDS)
+	_check("station_dims_for_laser", station.modulate.a < 0.25)
 	var parked: float = sky._cruise_y
 	var start: Vector2 = material.get_shader_parameter(&"scroll_px")
 	sky.scroll(1.0)
@@ -129,7 +139,10 @@ func _check_flight(sky) -> void:
 	var resumed: Vector2 = material.get_shader_parameter(&"scroll_px")
 	# 着色器使用单精度，按实际提交给渲染器的坐标检查。
 	_check("cruise_resumes_on_same_pixel", resumed == Vector2(sky._cloud_y, parked))
-	sky.scroll(86400.0)
+	sky.scroll(86400.0, -2.0)
+	var after: Vector3 = left.material.get_shader_parameter(&"flight")
+	_check("station_restores_and_wraps", is_equal_approx(station.modulate.a, 1.0)
+		and after.y >= 0 and after.y < station.SPACING and is_equal_approx(after.z, -1.0))
 	_check("bounded_after_a_day", sky._cruise_y >= 0 and sky._cruise_y < sky.CRUISE.get_height()
 		and sky._rift_y >= 0 and sky._rift_y < sky.RIFT.get_height()
 		and sky._cloud_y >= 0 and sky._cloud_y < sky.DRIFT.get_height())
@@ -141,10 +154,15 @@ func _check_seams(sky) -> void:
 	# 隐藏快速星点，单独检查天体与星云的真实渲染结果。每次只走一帧跨过循环点。
 	sky._near_stars.hide()
 	sky._far_stars.hide()
-	for mode in ["cruise", "drift", "rift"]:
+	for mode in ["cruise", "drift", "station_left", "station_right", "rift"]:
 		var remaining: float = (sky.CRUISE.get_height() - sky._cruise_y) / sky.CRUISE_SPEED
 		if mode == "drift":
 			remaining = (sky.DRIFT.get_height() - sky._cloud_y) / sky.CLOUD_SPEED
+		elif mode.begins_with("station_"):
+			# 取已经传给显卡的航程，精确跨过当前侧哨站前后两份几何交接的帧。
+			var side: MeshInstance2D = sky._station.get_child(1 if mode == "station_left" else 3)
+			var flight: Vector3 = side.material.get_shader_parameter(&"flight")
+			remaining = (sky._station.SPACING - flight.y) / sky._station.SPEED
 		elif mode == "rift":
 			sky.set_boss_mode(true)
 			remaining = (sky.RIFT.get_height() - sky._rift_y) / sky.RIFT_SPEED

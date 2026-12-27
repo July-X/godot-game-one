@@ -13,6 +13,9 @@ const USE_SWIFT_HULL := true
 const SWIFT_EXHAUST := "res://assets/sprites/player/swift_exhaust.png"
 const DOWNED_HULL := preload("res://scripts/player/downed_hull.gdshader")
 var _wake := preload("res://scripts/visuals/flight_wake.gd").new()
+var _keel: Sprite2D
+var _last_heading := 0.0
+var _bank := 0.0
 var _using_swift := false
 var _downed_tween: Tween
 
@@ -28,6 +31,28 @@ var _reward_exhaust_tween: Tween
 func _ready() -> void:
 	_wake.name = "FlightWake"
 	_player.add_child(_wake)
+	if not _sprite:
+		set_physics_process(false)
+		return
+	_last_heading = _player.rotation
+	_keel = Sprite2D.new()
+	_keel.name = "Keel"
+	_keel.show_behind_parent = true
+	_keel.self_modulate = Color("#334e78")
+	_sprite.add_child(_keel)
+
+
+func _physics_process(delta: float) -> void:
+	# 远端飞机也有朝向插值，但不会执行本机的 update。这里仅取转向，不依赖输入。
+	var yaw := angle_difference(_last_heading, _player.rotation)
+	_last_heading = _player.rotation
+	_keel.visible = not _player.is_downed
+	var target := clampf(yaw / maxf(3.6 * delta, 0.001), -1.0, 1.0) if _keel.visible else 0.0
+	_bank = lerpf(_bank, target, 1.0 - exp(-delta * 10.0))
+	# 旋转与斜切相抵，让机头对准原有射线，只改变两翼的投影高度。
+	_sprite.rotation = _bank * 0.23
+	_sprite.skew = -_sprite.rotation
+	_keel.position = Vector2(0.5, 2.3).rotated(-_player.rotation) + Vector2(-_bank * 3.0, 0)
 
 
 func update(delta: float) -> void:
@@ -42,8 +67,6 @@ func update_walk_animation(delta: float) -> void:
 
 
 func reset_pose() -> void:
-	if _sprite:
-		_sprite.rotation = 0.0
 	if _engine_glow:
 		_engine_glow.position.y = 32.0
 
@@ -69,10 +92,7 @@ func _update_engine_breathing(delta: float) -> void:
 func _update_walk_animation(delta: float) -> void:
 	if _player.velocity.length() > 10.0:
 		_walk_cycle += delta * 8.0
-		var swing: float = sin(_walk_cycle) * 0.02
 		var bounce: float = abs(sin(_walk_cycle)) * 0.01
-		if _sprite:
-			_sprite.rotation = swing
 		if _engine_glow:
 			_engine_glow.position.y = 32.0 + bounce * 20.0
 	else:
@@ -177,6 +197,7 @@ func update_appearance() -> void:
 				hull = load(path)
 		_using_swift = hull != null
 		_sprite.texture = hull if _using_swift else SpriteFactory.create_player_sprite(visual_tier)
+		_keel.texture = _sprite.texture
 		_apply_peer_tint()
 	if _engine_glow:
 		_engine_glow.visible = not _player.is_downed

@@ -5,6 +5,7 @@ const CRUISE := preload("res://assets/background/cruise.png")
 const RIFT := preload("res://assets/background/rift.png")
 const DRIFT := preload("res://assets/background/drift.png")
 const ORBIT := preload("res://scripts/visuals/orbit_scroll.gdshader")
+const Station := preload("res://scripts/visuals/orbital_station.gd")
 # 长卷按原画像素计速，星尘按画布像素计速。使用不同周期，避免整屏同时重复。
 const CLOUD_SPEED := 12.0
 const CRUISE_SPEED := 39.0
@@ -21,6 +22,7 @@ var _near_stars: Sprite2D
 var _cloud_y := 0.0
 var _cruise_y := 0.0
 var _rift_y := 0.0
+var _station := Station.new()
 
 func _ready() -> void:
 	var rng := RandomNumberGenerator.new()
@@ -40,6 +42,7 @@ func _ready() -> void:
 	_previous.hide()
 	_panorama.add_child(_previous)
 	_previous.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_panorama.add_child(_station)
 	_bind_route(_panorama)
 	_resize_stars()
 	get_viewport().size_changed.connect(_resize_stars)
@@ -64,7 +67,8 @@ func _update_offset(layer: TextureRect) -> void:
 	var y := _rift_y - RIFT_START if layer.texture == RIFT else _cruise_y
 	layer.material.set_shader_parameter(&"scroll_px", Vector2(_cloud_y, y))
 
-func scroll(delta: float) -> void:
+func scroll(delta: float, lateral := 0.0) -> void:
+	_station.advance(delta, lateral, _panorama.texture == RIFT)
 	_cloud_y = fposmod(_cloud_y + CLOUD_SPEED * delta, DRIFT.get_height())
 	# 渐变时两条航线都在飞。退场后保存原位置，再次出现时接着走。
 	var fade_delta := minf(delta, _previous.modulate.a * FADE_SECONDS) if _previous.visible else 0.0

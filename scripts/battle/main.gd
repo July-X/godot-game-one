@@ -799,7 +799,10 @@ func _process(delta: float) -> void:
 		_flush_bullet_spawns()
 		_flush_laser_spawns()
 
-	_backdrop.scroll(delta)
+	var lateral := 0.0
+	if is_instance_valid(_player):
+		lateral = _player.position.x / _screen_center_x() - 1.0
+	_backdrop.scroll(delta, lateral)
 	if NetworkManager.is_online() and not multiplayer.is_server():
 		_flush_pickup_feedback()
 		_apply_entity_interpolation(delta)
