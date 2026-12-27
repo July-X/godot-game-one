@@ -78,7 +78,7 @@ func _walkthrough() -> void:
 	await _frames()
 	_check("desktop_focus_preserves_safe_layout", menu.get_global_rect().is_equal_approx(expected_menu))
 	var start_buttons := menu.get_children().filter(func(button: Control): return button.visible)
-	_check("title_three_touch_controls", start_buttons.size() == 3 and _fits(safe, start_buttons)
+	_check("title_four_touch_controls", start_buttons.size() == 4 and _fits(safe, start_buttons)
 		and not menu.get_node("BtnPaint").visible)
 	_check("title_stacks_when_narrow", _format != "stacked" or title.get_node("Hero").get_global_rect().end.y < menu.position.y)
 	await _capture("title")
@@ -187,7 +187,7 @@ func _walkthrough() -> void:
 		safe = _simulate_insets(back)
 		await _frames()
 		var paint: Button = back.get_node("Menu/BtnPaint")
-		_check("unlocked_four_touch_controls", back.get_node("Menu").get_child_count() == 4
+		_check("unlocked_five_touch_controls", back.get_node("Menu").get_child_count() == 5
 			and _fits(safe, back.get_node("Menu").get_children()))
 		await _tap(paint)
 		_check("tap_paint_on_title", FlightPaint.selected == 1 and "日冕" in paint.text)

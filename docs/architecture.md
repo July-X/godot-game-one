@@ -1,5 +1,11 @@
 # Space Bullet Hell — 架构设计文档
 
+## 哨所与本机档案
+
+`scripts/persistence/flight_paint.gd` 统一读写涂装与哨所。独立的 `scripts/persistence/outpost.gd` 保存机组岗位、库存和设施等级，预览和开工走同一套配方。`scripts/battle/star_jobs.gd` 只对房主确认的委托、救生舱和通关累计数结算差额。完整裂隙航道沿用首次通关判定。协议 13 的委托字典加可选的救援计数，旧字段保持原义。机组和库存留在本机。
+
+`scenes/ui/outpost.tscn` 由 `scripts/ui/outpost.gd` 处理选择、调岗、加工与升级。`scripts/ui/outpost_button.gd` 用原生按钮处理点按，`scripts/visuals/outpost_art.gd` 负责空间站画面。`tests/live_outpost.tscn` 提供与正式玩家档案隔离的试建入口。[操作和存档边界](outpost.md)
+
 `scripts/dev.py` 在试飞启动期间也检查文件变化。连续保存时，只允许与最新文件状态一致的窗口接手。快速检查可按触控、奖励或声音分组，配乐用实时音频时钟。标题的 `scripts/ui/flyby_paint.gdshader` 为斜侧视角的机翼和尾焰分区着色。
 
 安卓调试导出完成后，脚本检查包内清单的插件名、连接权限、联网权限，以及安卓字节码中的蓝牙插件与分帧类。此检查用于发现模板覆盖或漏打包。双机回归另验原生连接。
@@ -165,7 +171,7 @@ Android 的 `FlightRadioPlugin.java` 负责权限、系统配对和蓝牙连接�
 
 | Autoload | 脚本 | 职责 |
 |----------|------|------|
-| `FlightPaint` | `scripts/persistence/flight_paint.gd` | 本机涂装、解锁上限与选择存档 |
+| `FlightPaint` | `scripts/persistence/flight_paint.gd` | 本机涂装、选择和哨所进度的共同存档 |
 | `GameState` | `scripts/battle/game_state.gd` | 全局状态真理源，信号广播中心 |
 | `SFX` | `scripts/audio/sfx_manager.gd` | 8 个开火声部，11 个共享声部。玩家受击、激光预警、破盾、精英击毁、母舰光束各用 1 个专用声部。主场景按激光阶段同步声音，双人定向脉冲与究极激光互斥，共用光束声部。 |
 | `BGM` | `scripts/audio/bgm_manager.gd` | 首页与大厅续播、巡航与母舰切换、预警衰减。`scripts/generate_assets/music/compose.py` 编曲并调用同目录 `synth.py` 和 `effects.py`，输出到 `assets/audio/` 与 `assets/audio/fx/` |

@@ -5,6 +5,7 @@ const HEIGHT := 56.0
 const GOLD := Color("#ffd278")
 const DARK := Color("#081426", .93)
 var _title := Label.new()
+var _manifest := Label.new()
 var _countdown := Label.new()
 var _ink := Color.WHITE
 var _progress := 1.0
@@ -14,7 +15,7 @@ func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	size = Vector2(WIDTH, HEIGHT)
 	hide()
-	for label: Label in [_title, _countdown]:
+	for label: Label in [_title, _countdown, _manifest]:
 		label.mouse_filter = MOUSE_FILTER_IGNORE
 		label.add_theme_font_size_override("font_size", 20)
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -25,6 +26,10 @@ func _ready() -> void:
 	_countdown.position = Vector2(318, 0)
 	_countdown.size = Vector2(48, 50)
 	_countdown.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_manifest.add_theme_font_size_override("font_size", 16)
+	_manifest.position = Vector2(20, 23)
+	_manifest.size = Vector2(WIDTH - 38, 25)
+	_manifest.hide()
 
 func update_job(job: Node, hud: CanvasLayer) -> void:
 	visible = (job.has_notice() and not hud._draft_panel.visible and not hud._game_over_panel.visible
@@ -41,6 +46,9 @@ func update_job(job: Node, hud: CanvasLayer) -> void:
 	position = Vector2(safe.get_center().x - WIDTH * scale.x * .5,
 		hud._local_pilot.get_rect().end.y + 8 if low else safe.position.y + 14).round()
 	_title.text = job.message()
+	_manifest.text = job.cargo_notice()
+	_manifest.visible = not _manifest.text.is_empty()
+	_title.size.y = 26 if _manifest.visible else 50
 	var seconds: float = job.seconds()
 	_countdown.text = "%d 秒" % ceili(seconds) if seconds > 0 else ""
 	var ink: Color = job.ink()
@@ -59,7 +67,7 @@ func _draw() -> void:
 	draw_rect(Rect2(14, 48, WIDTH - 28, 4), Color("#294259"))
 	draw_rect(Rect2(14, 48, roundf((WIDTH - 28) * _progress), 4), _ink)
 	for i in 3:
-		var p := Vector2(WIDTH - 70 + i * 23, 25)
+		var p := Vector2(WIDTH - 70 + i * 23, 15 if _manifest.visible else 25)
 		var c := GOLD if i < _stamps else Color("#4d617b")
 		draw_colored_polygon(PackedVector2Array([p + Vector2(0,-10), p + Vector2(8,0),
 			p + Vector2(0,10), p + Vector2(-8,0)]), c)

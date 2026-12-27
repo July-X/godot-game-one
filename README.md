@@ -1,5 +1,7 @@
 # Space Bullet Hell
 
+从标题进[星环哨所](docs/outpost.md)。打掉阶段母舰可带回舰芯、星矿、电池和一名机组。解救救生舱里的乘员也能补充人手。安排机组采矿、精炼和造船，花舰芯和钛板扩建工位。造出四艘货艇可换上「星岚」机翼与尾焰。哨所长期保留，每局战机仍从 1 级起飞。
+
 巡航曲《逐光》每 64 秒循环。弹幕密集或主炮加速时鼓点跟着加强。母舰入场换成《暗面》，激光预警和受击会压低配乐。[配乐试听与复跑](docs/art_audio_pipeline.md#日蚀航线的声音)
 
 开局后先看蓝、橙两只补给舱。对准蓝舱可补机体和护盾，打碎橙舱能加快射击。随后按顺序穿过亮环，再击破救生舱两边的锁扣，靠近接走乘员。单双人都可以做这些[星港委托](docs/Design_Decisions.md#星港委托与通关奖励)。每完成三次，多选一次升级卡。
@@ -202,10 +204,11 @@ godot-game-one/
 ```bash
 python3 scripts/dev.py live          # 循环演示，默认静音
 python3 scripts/dev.py live --touch --sound  # 从触屏试驾开始
+python3 scripts/dev.py live --outpost  # 哨所试建，使用临时物资，不改个人档案
 python3 scripts/dev.py play          # 正式标题入口
 python3 scripts/dev.py check         # 主场景和常用回归
 python3 scripts/dev.py check --focus controls  # 触屏、方向键和试飞
-python3 scripts/dev.py check --focus rewards   # 委托、涂装和小行星
+python3 scripts/dev.py check --focus rewards   # 委托、哨所、涂装和小行星
 python3 scripts/dev.py check --focus audio     # 混音和战斗提示
 python3 scripts/dev.py apk           # Android 调试包
 python3 scripts/dev.py mac           # macOS 调试压缩包

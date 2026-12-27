@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://scripts/ui/hud.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/ui/pilot_status.tscn" id="2"]
 [ext_resource type="Texture2D" path="res://assets/background/eclipse.png" id="3"]
+[ext_resource type="Theme" path="res://scenes/ui/entry_theme.tres" id="4"]
 
 [sub_resource type="StyleBoxFlat" id="3"]
 bg_color = Color(0.027, 0.056, 0.116, 0.98)
@@ -205,8 +206,13 @@ theme_override_font_sizes/font_size = 21
 text = "等级: 1"
 horizontal_alignment = 1
 
-[node name="Restart" type="Button" parent="GameOverPanel/VBox"]
+[node name="Actions" type="HBoxContainer" parent="GameOverPanel/VBox"]
 layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Restart" type="Button" parent="GameOverPanel/VBox/Actions"]
+layout_mode = 2
+size_flags_horizontal = 3
 custom_minimum_size = Vector2(0, 64)
 theme_override_styles/normal = SubResource("Retry")
 theme_override_styles/hover = SubResource("RetryHover")
@@ -217,6 +223,16 @@ theme_override_colors/font_hover_color = Color(0.055, 0.088, 0.16, 1)
 theme_override_colors/font_pressed_color = Color(0.055, 0.088, 0.16, 1)
 theme_override_font_sizes/font_size = 24
 text = "重新开始 · R"
+
+[node name="Outpost" type="Button" parent="GameOverPanel/VBox/Actions"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 64)
+theme = ExtResource("4")
+theme_override_colors/font_color = Color(0.66, 0.94, 1, 1)
+theme_override_font_sizes/font_size = 24
+text = "返回哨所"
 
 [node name="LeaderboardDivider" type="HSeparator" parent="GameOverPanel/VBox"]
 layout_mode = 2

@@ -15,12 +15,14 @@ from zipfile import BadZipFile, ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE = os.environ.get("GODOT", "godot")
 LIVE = "res://tests/live_flight.tscn"
+OUTPOST = "res://tests/live_outpost.tscn"
 IMPORTS = {".png", ".svg", ".wav", ".ogg", ".webp", ".ttf", ".otf"}
 SOURCES = {".gd", ".gdshader", ".gdshaderinc", ".tscn", ".tres", ".import"}
 WATCHED = tuple(IMPORTS | SOURCES)
 FOCUS = {
     "controls": ("mobile_check", "steering_probe", "live_flight_probe"),
-    "rewards": ("star_jobs_probe", "flight_paint_probe", "asteroid_probe"),
+    "rewards": ("star_jobs_probe", "flight_paint_probe", "asteroid_probe",
+                "outpost_profile_probe", "outpost_probe"),
     "audio": ("battle_music_probe", "combat_feedback_probe"),
 }
 EXPORTS = {
@@ -45,7 +47,7 @@ def run(*args, timeout=60, probe=False):
 
 def snapshot():
     paths = [ROOT / "project.godot", ROOT / "icon.svg", ROOT / "icon.svg.import",
-             *ROOT.glob("tests/live_flight.*")]
+             *ROOT.glob("tests/live_flight.*"), *ROOT.glob("tests/live_outpost.*")]
     stamps = {}
     for folder in ("scripts", "scenes", "assets"):
         for root, _, names in os.walk(ROOT / folder):
@@ -93,7 +95,7 @@ class Preview:
         self.done = Event()
         self.error = "预览提前退出"
         cmd = [ENGINE, "--path", str(ROOT), "--windowed", "--resolution", "960x540",
-               "--max-fps", "60", LIVE, "--", "watch"]
+               "--max-fps", "60", OUTPOST if mode == "OUTPOST" else LIVE, "--", "watch"]
         if mode != "AUTO":
             cmd.append(mode.lower())
         if not muted:
@@ -109,7 +111,7 @@ class Preview:
             with self.proc.stdout as lines:
                 for line in lines:
                     print(line, end="", flush=True)
-                    state = re.fullmatch(r"\[LIVE\] ready mode=(AUTO|TOUCH|DESKTOP) muted=(true|false)\s*", line)
+                    state = re.fullmatch(r"\[LIVE\] ready mode=(AUTO|TOUCH|DESKTOP|OUTPOST) muted=(true|false)\s*", line)
                     if state:
                         self.state = state[1], state[2] == "true"
                     if not self.done.is_set():
@@ -159,8 +161,8 @@ def import_required(previous, current):
     return any(p.suffix in IMPORTS for p in changed) and needs_import(current)
 
 
-def watch(sound, touch):
-    default_state = ("TOUCH" if touch else "AUTO", not sound)
+def watch(sound, touch, outpost=False):
+    default_state = ("OUTPOST" if outpost else "TOUCH" if touch else "AUTO", not sound)
     active = None
     seen = snapshot()
     pending = 0.0
@@ -257,7 +259,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("task", choices=["live", "check", "play", *EXPORTS], default="live", nargs="?")
     parser.add_argument("--sound", action="store_true", help="start live preview with audio")
-    parser.add_argument("--touch", action="store_true", help="start live preview with mouse as one finger")
+    view = parser.add_mutually_exclusive_group()
+    view.add_argument("--touch", action="store_true", help="start live preview with mouse as one finger")
+    view.add_argument("--outpost", action="store_true", help="preview station with a temporary inventory")
     parser.add_argument("--focus", choices=FOCUS, help="run one group of checks")
     args = parser.parse_args()
     if args.focus and args.task != "check":
@@ -265,7 +269,7 @@ def main():
     if not shutil.which(ENGINE):
         parser.error("Set GODOT to the Godot 4.6 executable")
     if args.task == "live":
-        return watch(args.sound, args.touch)
+        return watch(args.sound, args.touch, args.outpost)
     if args.task in EXPORTS:
         export(args.task)
         return 0

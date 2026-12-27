@@ -30,6 +30,8 @@ func _run() -> void:
 	jobs.restore(saved)
 	_check("one_finish_one_unlock", FlightPaint.unlocked == 1 and jobs.clears == 1 and "日冕" in jobs.message()
 		and FlightPaint.selected == 0 and not FlightPaint.save_error)
+	_check("one_manifest", FlightPaint.station.cores == 1 and FlightPaint.station.ore == 12
+		and FlightPaint.station.cells == 7 and FlightPaint.station.posts.size() == 2)
 	await _frames(30)
 	_check("clear_takes_quiet_interval", battle._first_boss_aftermath_left > 0 and jobs._strip.visible
 		and not jobs.visible and jobs.left == saved.left)
@@ -69,6 +71,7 @@ func _run() -> void:
 	_check("revive_restores_paint", hull.material == material)
 	_check("second_reward", FlightPaint.earn() == "碧潮")
 	_check("bounded_unlocks", FlightPaint.earn() == "蔷薇" and FlightPaint.earn().is_empty() and FlightPaint.unlocked == 3)
+	_check("fourth_boss_still_pays", FlightPaint.station.cores == 4 and FlightPaint.station.posts.size() == 5)
 	for i in 3:
 		FlightPaint.next()
 	_check("can_choose_stock", FlightPaint.selected == 0 and not FlightPaint.save_error)

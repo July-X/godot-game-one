@@ -1,5 +1,11 @@
 # 美术与音频管线
 
+## 星环哨所
+
+空间站用斜俯视像素结构分出背面的桁架、中间的舱体和近处的泊位。舱段按等级增加外伸平台和设备，工作灯跟随值班状态。船队规模改变港口的货艇和灯环。头像、资源图标与空间站同用程序化像素画。站内延续标题曲，调岗、加工、扩建按操作播放短音效。战斗中只在原来的委托提示和结算区显示入库信息。[验收方法](outpost.md)
+
+在装有 NumPy 和 Pillow 的 Python 环境下，执行 `python3 scripts/generate_assets/make_outpost.py` 生成 `assets/background/outpost.png` 和 `assets/sprites/ui/outpost.png`。再用 `godot --headless --path . --import` 导入。舱体、人物和物资共用一张图集，裁切坐标见 `scripts/visuals/outpost_art.gd` 和 `scripts/ui/outpost_button.gd`。
+
 ## 星港委托
 
 小行星的纹理按直径缓存，受损后按三个阶段叠加断续的青色像素矿脉。击碎时两端各播一次爆炸，离场与母舰清场时保持安静。用 `tests/asteroid_probe.tscn` 检查不同尺寸、同帧命中和撞击。联机复跑见[双机蓝牙](bluetooth_direct.md)。

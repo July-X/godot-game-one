@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/live_outpost.gd" id="1"]
+
+[node name="LiveOutpost" type="Node"]
+script = ExtResource("1")

@@ -1,6 +1,6 @@
 extends Button
 
-enum Emblem { NONE, SOLO, DUO, ORBIT, PAINT }
+enum Emblem { NONE, SOLO, DUO, ORBIT, PAINT, OUTPOST }
 
 @export var detail := "":
 	set(value):
@@ -34,16 +34,19 @@ func _ready() -> void:
 	_sync_ink()
 
 func _sync_ink() -> void:
-	var lit := has_focus() and emblem != Emblem.NONE
+	# A tap can give a Button keyboard focus while leaving the gold focus style hidden.
+	var lit := has_focus(true) and emblem != Emblem.NONE
 	if emblem != Emblem.NONE:
-		add_theme_color_override("font_hover_color", Color("#10182b") if lit else Color("#f5faff"))
+		var ink := Color("#10182b") if lit else Color("#f5faff")
+		add_theme_color_override("font_hover_color", ink)
+		add_theme_color_override("font_pressed_color", ink)
 	_note.add_theme_color_override("font_color", Color("#453425") if lit else Color("#b1c6dd"))
 	queue_redraw()
 
 func _draw() -> void:
 	if emblem == Emblem.NONE:
 		return
-	var ink := Color("#1b2133") if has_focus() else Color("#a5d9ee")
+	var ink := Color("#1b2133") if has_focus(true) else Color("#a5d9ee")
 	var at := Vector2(36, size.y * 0.5)
 	match emblem:
 		Emblem.SOLO:
@@ -58,14 +61,21 @@ func _draw() -> void:
 			draw_circle(at + Vector2(10, -9), 3, ink)
 		Emblem.PAINT:
 			for i in range(1, FlightPaint.NAMES.size()):
-				var x := Vector2((i - 2) * 10, 0)
-				var pigment: Color = Color("#3e5369") if i > FlightPaint.unlocked else FlightPaint.COLORS[i]
+				var x := Vector2((i - 2.5) * 10, 0)
+				var pigment: Color = FlightPaint.COLORS[i] if FlightPaint.available(i) else Color("#3e5369")
 				var stripe := PackedVector2Array()
 				for corner: Vector2 in [Vector2(0,-12), Vector2(7,-12), Vector2(0,10), Vector2(-7,10)]:
 					stripe.append(at + x + corner)
 				draw_colored_polygon(stripe, pigment)
 				if FlightPaint.selected == i:
 					draw_line(at + x + Vector2(-6, 14), at + x + Vector2(0, 14), ink, 2)
+		Emblem.OUTPOST:
+			draw_line(at - Vector2(0, 18), at + Vector2(0, 15), ink, 3)
+			for side in [-1, 1]:
+				draw_rect(Rect2(at.x+side*15-5, at.y-8, 10, 16), ink, false, 2)
+				draw_line(at, at + Vector2(side * 14, 0), ink, 2)
+			for y in [-10, -5, 6]:
+				draw_rect(Rect2(at.x-6, at.y+y, 12, 3), ink)
 	draw_line(Vector2(64, 15), Vector2(64, size.y - 15), Color(ink, 0.3), 1)
 	var arrow := Vector2(size.x - 26, at.y)
 	draw_polyline([arrow - Vector2(5, 7), arrow + Vector2(2, 0), arrow + Vector2(-5, 7)], ink, 2, true)

@@ -314,6 +314,7 @@ func _review_recovery(trial: Trial, expected: String) -> void:
 			and NetworkManager.recovery.deadline == 0 and trial.finished), 13.0)
 	_check("real_recovery_restores_same_terminal_review", restored and trial._result.text == expected, trial._result.text)
 	_check("restoring_review_cannot_duplicate_paint", FlightPaint.unlocked == int("通关" in expected), str(FlightPaint.unlocked))
+	_check("restoring_review_cannot_duplicate_manifest", FlightPaint.station.cores == int("通关" in expected), str(FlightPaint.station.cores))
 	await _barrier("review_result_restored")
 
 func _hint_fits(trial: Trial) -> bool:

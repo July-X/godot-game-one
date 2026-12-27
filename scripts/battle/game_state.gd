@@ -68,7 +68,7 @@ var boss_encounter_count: int = 0
 var last_boss_level: int = 0
 var first_boss_warning_active := false
 
-## 母舰强化保留至本局结束。跨局仅保存机翼和尾焰配色。
+## 母舰强化保留至本局结束。跨局涂装和哨所档案独立于战斗属性。
 var laser_cd_bonus: float = 0.0        # 激光冷却减少总和
 var extra_bullet_count: int = 0        # 额外子弹数量
 var extra_damage_bonus: int = 0        # 额外子弹伤害

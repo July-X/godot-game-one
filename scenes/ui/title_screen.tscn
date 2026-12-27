@@ -59,6 +59,13 @@ script = ExtResource("5")
 detail = "选择短程练习与裂隙航道"
 emblem = 3
 
+[node name="BtnOutpost" type="Button" parent="Menu"]
+layout_mode = 2
+text = "星环哨所"
+script = ExtResource("5")
+detail = "调配机组 · 加工材料 · 扩建船坞"
+emblem = 5
+
 [node name="BtnPaint" type="Button" parent="Menu"]
 visible = false
 layout_mode = 2

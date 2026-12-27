@@ -32,6 +32,7 @@ var _draft_wait := false
 var _pending_slots: Dictionary[int, bool] = {}
 var _route_outcome := ""
 var _unlocked_paint := ""
+var _outpost_manifest := ""
 var _hunter_defeated := false
 var _hunter_reward_spent := false
 var _flank_hits := 0
@@ -393,7 +394,9 @@ func _rpc_route_result(round_id: int, outcome: String, cuts: int, reached_leg: i
 		_route_review = review
 	# 重连会重新呈现结算画面。只有第一次收到本局的正式通关才写入本地档案。
 	if _route_outcome.is_empty() and outcome == "通关" and not dual_intercept and leg == Leg.BOSS:
+		var before := FlightPaint.station.cargo()
 		_unlocked_paint = FlightPaint.earn()
+		_outpost_manifest = FlightPaint.station.manifest_since(before)
 	_route_outcome = outcome
 	_finish(outcome)
 
@@ -515,6 +518,8 @@ func _finish(outcome: String) -> void:
 		return
 	if not _unlocked_paint.is_empty():
 		_result.text += " · 解锁%s涂装" % _unlocked_paint
+	if not _outpost_manifest.is_empty():
+		_result.text += "\n" + _outpost_manifest
 	if not _route_review.is_empty():
 		var hunter := "猎手未击破"
 		if _route_review.hunter:

@@ -30,6 +30,10 @@ var _max_hp := 8
 var _sync_in := 0.0
 var _clear_text := ""
 var _clear_left := 0.0
+var _initial_cargo := FlightPaint.station.cargo()
+var _job_manifest := ""
+var manifest := ""
+var rescued := 0
 var clears := 0
 var kind := Job.REST
 var completed := 0
@@ -214,7 +218,7 @@ func _finish(reward: Reward) -> void:
 	_reward = reward
 	left = BETWEEN
 	if reward != Reward.MISSED:
-		completed += 1
+		_credit_jobs(completed + 1, rescued + int(reward == Reward.RESCUE))
 		_bonus_pending = completed % 3 == 0
 		match reward:
 			Reward.REPAIR: GameState.supply_team(6, 6, 0)
@@ -237,7 +241,29 @@ func _burst(at: Vector2, tint: Color) -> void:
 	_burst_age = 0
 	_burst_color = tint
 
-## Count actual defeats. Duplicate snapshots and repeated death callbacks give no extra paint.
+## Both peers bank only the uncredited part of the host's counters, including after reconnect.
+func _credit_jobs(count: int, pods: int) -> void:
+	if count <= completed:
+		return
+	var extra := count - completed
+	var arrivals := clampi(pods - rescued, 0, extra)
+	completed = count
+	rescued += arrivals
+	var before := FlightPaint.station.cargo()
+	FlightPaint.station.receive(0, extra, arrivals)
+	_job_manifest = FlightPaint.station.manifest_since(before)
+
+func cargo_summary() -> String:
+	return FlightPaint.station.manifest_since(_initial_cargo, false)
+
+func cargo_notice() -> String:
+	if _clear_left > 0:
+		return manifest
+	if kind == Job.REST and _reward not in [Reward.NONE, Reward.MISSED] and left > BETWEEN - NOTICE_TIME:
+		return _job_manifest
+	return ""
+
+## Count actual defeats. Duplicate snapshots and repeated death callbacks give no extra loot.
 func clear_stage() -> void:
 	if not _authority() or clears >= GameState.boss_encounter_count:
 		return
@@ -247,16 +273,19 @@ func clear_stage() -> void:
 func _receive_clear(count: int) -> void:
 	if count <= clears:
 		return
+	var extra := count - clears
 	clears = count
-	var unlocked := FlightPaint.earn()
-	_clear_text = "第 %d 关通过 · " % count + ("母舰强化" if unlocked.is_empty() else "解锁%s涂装" % unlocked)
+	var before := FlightPaint.station.cargo()
+	var unlocked := FlightPaint.earn(extra)
+	manifest = FlightPaint.station.manifest_since(before)
+	_clear_text = "第 %d 关通过 · " % count + ("哨所收到物资" if unlocked.is_empty() else "解锁%s涂装" % unlocked)
 	_clear_left = 3.0
 
 func checkpoint() -> Dictionary:
 	return {"id": _serial, "job": kind, "step": step, "hp": hp, "max": _max_hp,
 		"left": left, "hold": _blocked, "mirror": _mirror, "count": completed,
 		"reward": _reward, "bonus": _bonus_pending, "boost": GameState.overdrive_left,
-		"clears": clears, "clear_left": _clear_left}
+		"clears": clears, "clear_left": _clear_left, "rescued": rescued}
 
 func _sync() -> void:
 	_sync_in = 1.0
@@ -269,11 +298,13 @@ func _receive(round_id: int, data: Dictionary) -> void:
 		restore(data, true)
 
 func restore(data: Dictionary, play := false) -> void:
-	if data.is_empty() or data.id < _serial:
+	if data.is_empty() or data.id < _serial or data.count < completed or data.clears < clears:
 		return
+	var won: bool = play and data.count > completed and kind != Job.REST
+	# Earlier protocol-13 hosts only sent the most recent job's outcome.
+	_credit_jobs(data.count, data.get("rescued", rescued + int(data.reward == Reward.RESCUE)))
 	_receive_clear(data.clears)
 	_clear_left = data.clear_left
-	var won: bool = play and data.count > completed and kind != Job.REST
 	var at := point(2 if kind != Job.CARGO else int(data.reward == Reward.OVERDRIVE)) if won else Vector2.ZERO
 	if play and kind != Job.REST and kind == data.job and _serial == data.id:
 		for i in 2:
@@ -293,7 +324,6 @@ func restore(data: Dictionary, play := false) -> void:
 	left = data.left
 	_blocked = data.hold
 	_mirror = data.mirror
-	completed = data.count
 	_reward = data.reward
 	_bonus_pending = data.bonus
 	GameState.overdrive_left = data.boost
@@ -340,7 +370,7 @@ func message() -> String:
 		Reward.REPAIR: return "机体与护盾修复  +80 分"
 		Reward.OVERDRIVE: return "主炮加速  +80 分" if left > BETWEEN - NOTICE_TIME else "主炮加速中"
 		Reward.REFILL: return "技能冷却减 6 秒  +120 分"
-		Reward.RESCUE: return "救援完成  +160 分"
+		Reward.RESCUE: return "救援成功  +160 分"
 		Reward.MISSED: return "信号消失 · 保留已有星章"
 	return ""
 

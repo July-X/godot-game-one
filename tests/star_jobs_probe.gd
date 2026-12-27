@@ -85,6 +85,15 @@ func _run() -> void:
 	_pilot.position = _jobs.point(2)
 	await _frames(4)
 	_check("third_stamp", _jobs.completed == 3 and GameState.score == 360 and _jobs.stamps() == 3)
+	var station := FlightPaint.station
+	var paid: Dictionary = _jobs.checkpoint()
+	_jobs.restore(paid)
+	_jobs.restore(saved)
+	_jobs.restore(paid)
+	_check("pods_pay_only_on_contact_and_once", _jobs.rescued == 1 and station.posts.size() == 2
+		and station.cells == 6 and "云舟入驻" in _jobs.cargo_notice())
+	_check("job_receipt", _jobs._strip._manifest.visible and "电池 +1" in _jobs._strip._manifest.text
+		and _jobs.cargo_summary() == "电池 +3    机组 +1")
 	await _frames(165)
 	_check("one_bonus_choice", UpgradeDraft.has_draft(1) and UpgradeDraft.get_draft(1).get("from_job", false)
 		and GameState.level == 1 and _battle._hud._draft_title.text.begins_with("星章加选"))
@@ -114,6 +123,7 @@ func _run() -> void:
 	_jobs.left = .01
 	await _frames(4)
 	_check("timeout_free_of_penalty", _jobs.completed == 4 and _jobs.stamps() == 1 and GameState.score == score)
+	_check("no_cell_for_timeout", station.cells == 7)
 	var previous := Jobs.Job.RELAY
 	var varied := true
 	for i in 45:

@@ -248,3 +248,7 @@ func _finish_jobs(jobs: Node2D) -> void:
 		_main._boss.die()
 	var cleared := await _wait_until(func(): return jobs.clears == 1, 3)
 	_check("same_clear_per_pilot", cleared and FlightPaint.unlocked == 1 and jobs.completed == 3, str(FlightPaint.unlocked))
+	var station := FlightPaint.station
+	jobs.restore(jobs.checkpoint())
+	_check("local_crew_and_cargo_once", station.cores == 1 and station.ore == 12 and station.cells == 10
+		and station.posts.size() == 3 and jobs.rescued == 1, str(station.posts))

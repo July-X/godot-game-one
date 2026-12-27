@@ -18,7 +18,10 @@ func _ready() -> void:
 	BGM.play_title()
 	if NetworkManager.uses_bluetooth():
 		$Menu/BtnMultiplayer.detail = "蓝牙直连 · 无需 Wi-Fi"
-	if FlightPaint.unlocked > 0:
+	var station := FlightPaint.station
+	$Menu/BtnOutpost.detail = "等级 %d · 机组 %d/6 · 电池 %d" % [station.rank(), station.posts.size(), station.cells]
+	$Menu/BtnOutpost.pressed.connect(_start_game.bind("res://scenes/ui/outpost.tscn"))
+	if FlightPaint.paint_count() > 0:
 		$Menu/BtnPaint.show()
 		$Menu/BtnPaint.pressed.connect(_change_paint)
 		_update_paint()
@@ -69,7 +72,7 @@ func _change_paint() -> void:
 func _update_paint() -> void:
 	$Menu/BtnPaint.text = "涂装 · %s" % FlightPaint.NAMES[FlightPaint.selected]
 	$Menu/BtnPaint.detail = "切换机翼与尾焰 · %s" % ("本次有效" if FlightPaint.save_error
-		else "已解锁 %d / %d" % [FlightPaint.unlocked, FlightPaint.NAMES.size() - 1])
+		else "已解锁 %d / %d" % [FlightPaint.paint_count(), FlightPaint.NAMES.size() - 1])
 	$Menu/BtnPaint.queue_redraw()
 	$Space.update_paint()
 

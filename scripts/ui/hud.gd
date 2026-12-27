@@ -25,7 +25,8 @@ const SkillButton = preload("res://scripts/ui/skill_button.gd")
 @onready var _game_over_panel: Panel = $GameOverPanel
 @onready var _final_score_label: Label = $GameOverPanel/VBox/FinalScoreLabel
 @onready var _final_level_label: Label = $GameOverPanel/VBox/FinalLevelLabel
-@onready var _restart_button: Button = $GameOverPanel/VBox/Restart
+@onready var _restart_button: Button = $GameOverPanel/VBox/Actions/Restart
+@onready var _outpost_button: Button = $GameOverPanel/VBox/Actions/Outpost
 @onready var _perm_leaderboard_entries: VBoxContainer = $GameOverPanel/VBox/LeaderboardEntries
 @onready var _skill_bar: Control = $SkillBar
 
@@ -105,9 +106,12 @@ func _ready() -> void:
 	for detail in [_graze_label, _evolution_label]:
 		detail.visibility_changed.connect(_layout_powerups)
 	_powerup_display.resized.connect(_layout_powerups)
-	_restart_button.mouse_filter = Control.MOUSE_FILTER_STOP
+	# The HUD ignores pointers by default. Both result actions must opt back into input.
+	for action in [_restart_button, _outpost_button]:
+		action.mouse_filter = Control.MOUSE_FILTER_STOP
 	_restart_button.pressed.connect(Callable(get_parent(), "_restart"), CONNECT_DEFERRED)
 	_restart_button.gui_input.connect(_on_restart_touch)
+	_outpost_button.pressed.connect(_return_to_outpost)
 	_setup_damage_flash()
 	_update_platform_hints()
 	_draft_time_bar.max_value = UpgradeDraft.DRAFT_TIMEOUT_SECONDS
@@ -720,10 +724,27 @@ func _on_game_over(final_score: int, final_level: int) -> void:
 	_final_score_label.text = "得分  %d" % final_score
 	_final_level_label.text = "等级  %d" % final_level
 	var jobs := get_parent().get_node_or_null("StarJobs")
+	_outpost_button.visible = jobs != null and not NetworkManager.is_online()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if jobs and (jobs.clears or jobs.completed):
 		_final_level_label.text += "  ·  过关 %d  ·  委托 %d" % [jobs.clears, jobs.completed]
+		_final_level_label.text += "\n" + jobs.cargo_summary()
 	Leaderboard.add_entry(final_score, final_level, GameState.get_all_player_scores())
 	_refresh_leaderboard()
+
+func _return_to_outpost() -> void:
+	if _outpost_button.disabled or not _outpost_button.is_visible_in_tree() or NetworkManager.is_online():
+		return
+	_restart_button.disabled = true
+	_outpost_button.disabled = true
+	await get_tree().process_frame
+	if not is_inside_tree():
+		return
+	var error := get_tree().change_scene_to_file("res://scenes/ui/outpost.tscn")
+	if error != OK:
+		_restart_button.disabled = false
+		_outpost_button.disabled = false
+		push_error("无法返回哨所 %s" % error_string(error))
 
 func _on_powerup_collected(type: String) -> void:
 	_update_powerup_display()
