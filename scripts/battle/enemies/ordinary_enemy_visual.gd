@@ -1,6 +1,6 @@
 extends Node2D
 
-# Vector drawing uses pixel coordinates so the three hulls stay legible at the
+# Vector drawing uses pixel coordinates so the hulls stay legible at the
 # original sprite scale. The hurtbox still belongs to Enemy.
 const INK := Color("#101828")
 const HOT := Color("#ffbf76")
@@ -53,6 +53,12 @@ func _draw() -> void:
 	var recovering: bool = phase == ship.AttackPhase.RECOVER
 	var charging := preparing or following
 	var firing: bool = ship.attack_release and _age < 0.10
+	if ship.is_sentry:
+		if ship.enemy_type == 1:
+			_draw_claw(charging, firing, recovering)
+		else:
+			_draw_echo(preparing, following, firing, recovering)
+		return
 	match ship.enemy_type:
 		0: _draw_needle(charging, firing, recovering)
 		1: _draw_shear(charging, firing, recovering, charging and ship.attack_first_count == 2)
@@ -92,7 +98,9 @@ func _draw_charge() -> void:
 			RenderingServer.frame_post_draw.connect(_mark_warning_visible, CONNECT_ONE_SHOT)
 	var first: int = ship.attack_first_count
 	var tint: Color = CHARGE_COLORS[ship.enemy_type]
-	var duration: float = ship.FOLLOW_THROUGH_SECONDS if following else ship.WARN_DURATION
+	if ship.is_sentry:
+		_draw_bonus(ship.attack_origin)
+	var duration: float = ship.FOLLOW_THROUGH_SECONDS if following else ship.warning_duration()
 	var heat := smoothstep(0.0, duration, _age)
 	for index in range(first if following else 0, ship.attack_angles.size()):
 		var dir := Vector2.from_angle(ship.attack_angles[index])
@@ -111,6 +119,16 @@ func _draw_charge() -> void:
 				var offset := dir.rotated(side * (.72 - .45 * heat)) * (15.0 - 12.0 * heat)
 				_charge.draw_circle(at + offset, 1.2, Color(tint, .86))
 
+func _draw_bonus(origin: Vector2) -> void:
+	# ×2 与横向血条保持同向，避开筹备中的炮口。上边界附近放到舰体下方。
+	var at := origin.round() + Vector2(-12, -52 if origin.y > 56 else 38)
+	var gold := Color("#ffe49a")
+	_charge.draw_rect(Rect2(at - Vector2(3, 2), Vector2(30, 18)), Color("#101828d9"))
+	_charge.draw_line(at + Vector2(0, 2), at + Vector2(10, 12), gold, 2)
+	_charge.draw_line(at + Vector2(10, 2), at + Vector2(0, 12), gold, 2)
+	_charge.draw_polyline([at + Vector2(14, 1), at + Vector2(23, 1), at + Vector2(23, 7),
+		at + Vector2(15, 7), at + Vector2(15, 13), at + Vector2(24, 13)], gold, 3)
+
 func _mark_warning_visible() -> void:
 	if ship.attack_phase == ship.AttackPhase.PREPARE and drawn_warning_stamp == ship.attack_stamp:
 		warning_visible_usec = Time.get_ticks_usec()
@@ -118,8 +136,11 @@ func _mark_warning_visible() -> void:
 func _rect(x: float, y: float, w: int, h: int, color: Color) -> void:
 	draw_rect(Rect2(Vector2(x, y), Vector2(w, h)), color)
 
-func _hull(points: Array, color: Color) -> void:
+func _hull(points: Array, color: Color, local_angle := 0.0) -> void:
 	var vertices := PackedVector2Array(points)
+	# 下层舷板朝屏幕下方露出。转向后光源仍在左上，预警坐标保持不动。
+	var offset := Vector2(1.5, 3.0).rotated(-global_rotation - local_angle)
+	draw_colored_polygon(Transform2D(0, offset) * vertices, color.darkened(0.55))
 	draw_colored_polygon(vertices, color)
 	vertices.append(vertices[0])
 	draw_polyline(vertices, INK, 2.0)
@@ -166,6 +187,50 @@ func _draw_needle(charging: bool, firing: bool, recovering: bool) -> void:
 	_rect(-2, 14, 4, 1, HOT)
 	_muzzle(Vector2(0, -22), charging, firing)
 
+func _draw_claw(charging: bool, firing: bool, recovering: bool) -> void:
+	# 两根前伸的橙色叉臂，中央留空，对应实际弹道的缺口。
+	var reach := 19 if charging else (9 if recovering else 14)
+	for side: int in [-1, 1]:
+		if not charging:
+			_jet(Vector2(8 * side, 13), recovering)
+		_hull([Vector2(4*side, -2), Vector2(12*side, -8), Vector2(15*side, -reach),
+			Vector2(20*side, -reach), Vector2(18*side, 4), Vector2(9*side, 14),
+			Vector2(4*side, 10)], Color("#b4563c"))
+		draw_polyline([Vector2(6*side, 4), Vector2(14*side, -3),
+			Vector2(17*side, 2-reach)], Color("#ffce77"), 3)
+		_rect(14*side-2, 1, 4, 4, INK)
+		_rect(14*side-1, 1, 2, 2, COOL)
+		_muzzle(Vector2(16*side, -reach), charging, firing)
+	_hull([Vector2(-4,-6), Vector2(4,-6), Vector2(8,5), Vector2(5,14),
+		Vector2(-5,14), Vector2(-8,5)], Color("#633851"))
+	_rect(-4, -3, 8, 11, INK)
+	_rect(-3, -2, 6, 7, HOT if charging else COOL)
+	_rect(-2, -2, 3, 3, Color("#fff5ce"))
+	_rect(-3, 10, 6, 2, HOT)
+
+func _draw_echo(preparing: bool, following: bool, firing: bool, recovering: bool) -> void:
+	# 机头朝上时负角在左。首轮后左侧收拢，右侧展开，炮口预告仍取世界坐标。
+	if not preparing and not following:
+		_jet(Vector2(0, 14), recovering)
+	_hull([Vector2(0,-19), Vector2(8,-5), Vector2(6,12), Vector2(0,17),
+		Vector2(-6,12), Vector2(-8,-5)], Color("#61539f"))
+	_rect(-3, -8, 6, 16, INK)
+	_rect(-2, -6, 4, 7, COOL)
+	_rect(-2, -6, 3, 3, Color("#defaff"))
+	for side: int in [-1, 1]:
+		var armed := preparing if side == -1 else following
+		var fired := firing and (following == (side == -1))
+		var width := 19 if armed else (12 if recovering else 15)
+		_hull([Vector2(5*side,-5), Vector2(11*side,-16), Vector2(width*side,-10),
+			Vector2((width+2)*side,0), Vector2(width*side,10), Vector2(11*side,16),
+			Vector2(5*side,5)], Color("#8658a3"))
+		draw_polyline([Vector2(11*side,-14), Vector2((width-2)*side,-8),
+			Vector2((width-1)*side,6)], Color("#f3bcf7"), 2)
+		for row in [-1, 0, 1]:
+			var x := (width - 3 * absi(row)) * side
+			_rect(x-3, row*10-3, 6, 6, INK)
+			_rect(x-2, row*10-2, 4, 4, HOT if armed or fired else Color("#b9adff"))
+
 func _draw_shear(charging: bool, firing: bool, recovering: bool, split: bool) -> void:
 	var tip := 26 if charging else (17 if recovering else 21)
 	for side in [-1, 1]:
@@ -209,7 +274,7 @@ func _draw_ring(charging: bool, firing: bool, recovering: bool) -> void:
 		if not charging:
 			_jet(Vector2(0, 8), recovering)
 		_hull([Vector2(-6, -5), Vector2(6, -5), Vector2(8, 3), Vector2(4, 9),
-			Vector2(-4, 9), Vector2(-8, 3)], Color("#a083bd"))
+			Vector2(-4, 9), Vector2(-8, 3)], Color("#a083bd"), angle)
 		draw_colored_polygon([Vector2(-6, -4), Vector2(-2, -4), Vector2(-4, 6),
 			Vector2(-7, 3)], Color("#f4ccee"))
 		draw_line(Vector2(6, 1), Vector2(3, 7), Color("#efd4ad"), 1)
@@ -218,3 +283,19 @@ func _draw_ring(charging: bool, firing: bool, recovering: bool) -> void:
 		_rect(-3, -1, 7, 3, HOT if charging or firing else Color("#fbb5de"))
 		_rect(-2, 5, 4, 2, INK)
 	draw_set_transform(Vector2.ZERO)
+
+static func show_intercept(battle: Node, at: Vector2) -> void:
+	var tag := Label.new()
+	tag.text = "截击 ×2"
+	tag.z_index = -1
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag.add_theme_font_size_override("font_size", 17)
+	tag.add_theme_color_override("font_color", Color("#ffe49a"))
+	tag.add_theme_constant_override("outline_size", 4)
+	var bounds := NetworkManager.battle_size(battle)
+	tag.position = (at - Vector2(31, 40)).clamp(Vector2(6, 28), bounds - Vector2(70, 32))
+	battle.add_child(tag)
+	var tween := tag.create_tween()
+	tween.tween_property(tag, "position:y", tag.position.y - 22.0, 0.66)
+	tween.parallel().tween_property(tag, "modulate:a", 0.0, 0.35).set_delay(0.31)
+	tween.tween_callback(tag.queue_free)

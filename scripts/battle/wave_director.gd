@@ -154,6 +154,7 @@ var _budget: float = 0.0
 var _cooldown: float = 0.0
 var _last_formation: String = ""
 var _duo_shear_scheduled := false
+var _last_had_sentry := false
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 ## 已排期但尚未出场的敌人（阵型错峰用）
 var _pending: Array[Dictionary] = []
@@ -174,6 +175,7 @@ func reset(start_phase: int = PHASE_SETUP) -> void:
 	_cooldown = 0.0
 	_last_formation = ""
 	_duo_shear_scheduled = false
+	_last_had_sentry = false
 	last_formation_id = ""
 	_pending.clear()
 
@@ -266,16 +268,14 @@ static func plan_formation(formation_id: String, screen: Vector2, count: int,
 					"delay": float(i) * FORMATION_STAGGER * 2.0,
 				})
 		FORMATION_VEE:
-			## 下方 V 字合围：两翼先到、尖端最后，把玩家的活动空间压成口袋。
-			var apex: Vector2 = Vector2(screen.x * 0.5, bottom)
-			var wing: Vector2 = Vector2(screen.x * 0.5, bottom + 150.0)
+			## 从底边中央向两翼展开。敌机会被战场边界夹回屏内，不能只靠纵向错位。
 			for i in range(n):
 				var t: float = float(i) / maxf(float(n - 1), 1.0)
+				var spread := t * 2.0 - 1.0
 				plan.append({
 					"type": FORMATION_TYPE[FORMATION_VEE],
-					"pos": Vector2(lerpf(apex.x, wing.x, t * 2.0 - 1.0),
-						lerpf(apex.y, wing.y, absf(t * 2.0 - 1.0))),
-					"delay": absf(t * 2.0 - 1.0) * 0.5,
+					"pos": Vector2(screen.x * (0.5 + 0.31 * spread), bottom + 150.0 * absf(spread)),
+					"delay": absf(spread) * 0.5,
 				})
 		FORMATION_PINCER:
 			## 左右同时对进：制造"往哪边都是枪"的中段压迫，只能往上/下逃。
@@ -343,7 +343,7 @@ func has_quiet_gap(level: int, seconds: float) -> bool:
 ## Host 权威运行，客户端不调用——出怪点仍然走既有的 `_rpc_spawn_enemy` 广播，
 ## 所以联机两端看到的波次天然一致，不新增同步负担。
 func advance(delta: float, level: int, alive: int, screen: Vector2,
-		screen_cap: int, allow_duo_shear := false) -> Array[Dictionary]:
+		screen_cap: int, allow_duo_shear := false, allow_sentries := false) -> Array[Dictionary]:
 	_phase_left -= delta
 	if _phase_left <= 0.0:
 		_phase_left += PHASE_SECONDS
@@ -383,6 +383,13 @@ func advance(delta: float, level: int, alive: int, screen: Vector2,
 			var offset := (float(i) - float(plan.size() - 1) * 0.5) * 53.0
 			plan[i].pos = Vector2(screen.x * 0.5 + offset, -SPAWN_MARGIN)
 			plan[i]["duo_shear"] = true
+	# 不重抽阵型、不加预算。第一章分拍教学，第二章以后在浪峰交替出现。
+	var claw := fid in [FORMATION_VEE, FORMATION_PINCER] and (phase == PHASE_SURGE or level > 5)
+	var echo := fid == FORMATION_RING
+	_last_had_sentry = allow_sentries and not _last_had_sentry and not plan[0].has("duo_shear") \
+		and (claw or echo)
+	if _last_had_sentry:
+		plan[plan.size() / 2]["sentry"] = true
 	_budget = minf(_budget, BUDGET_CAP)
 	for e: Dictionary in plan:
 		e["delay"] = float(e["delay"]) + FORMATION_STAGGER

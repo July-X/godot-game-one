@@ -20,6 +20,8 @@ const TRANSPORT_SPEED := 300.0
 var bullet_speed_mult: float = 1.0
 var ordinary_attack := false
 var is_transport := false
+## 双钳和回声分别占用剪翼与环卫的数值档位。
+var is_sentry := false
 var duo_shear := false
 
 var entity_id: int = 0
@@ -40,6 +42,7 @@ var _wobble_timer: float = 0.0
 ## WARN：开火前的蓄力预告，0.45s 足够玩家看清"是谁、从哪、来什么"
 ## RECOVER：开火后的恢复期，0.8s 内不再开火，是玩家的输出窗口
 const WARN_DURATION: float = 0.45
+const SENTRY_WARN_DURATION := 0.65  # 给玩家转向后打断开火的时间。
 const RECOVER_DURATION: float = 0.8
 var _warn_left: float = 0.0
 var _recover_left: float = 0.0
@@ -50,8 +53,7 @@ const OrdinaryVisual = preload("res://scripts/battle/enemies/ordinary_enemy_visu
 const WaveDirector = preload("res://scripts/battle/wave_director.gd")
 enum AttackPhase { FLIGHT, PREPARE, FOLLOW_THROUGH, RECOVER }
 const FOLLOW_THROUGH_SECONDS := 0.34
-const MAX_PREPARE_USEC := 950000
-const VISIBLE_LEAD_USEC := 450000
+const WARNING_ACK_TIMEOUT_USEC := 500000
 var attack_phase := AttackPhase.FLIGHT
 var attack_stamp := 0
 var attack_origin := Vector2.ZERO
@@ -89,6 +91,8 @@ func _ready() -> void:
 	_move_angle = randf() * TAU
 	_wobble_timer = randf() * TAU
 	_shoot_timer = randf_range(0.5, shoot_cooldown)
+	if is_sentry:
+		_shoot_timer = maxf(_shoot_timer, 1.1)
 	if duo_shear:
 		add_to_group("duo_shear_wing")
 		_target = _pick_duo_shear_target()
@@ -124,10 +128,13 @@ func _physics_process(delta: float) -> void:
 	if ordinary_attack and attack_phase in [AttackPhase.PREPARE, AttackPhase.FOLLOW_THROUGH]:
 		velocity = Vector2.ZERO
 	else:
-		match enemy_type:
-			0: _move_chase(delta)
-			1: _move_zigzag(delta)
-			2: _move_orbit(delta)
+		if is_sentry:
+			_move_sentry(delta)
+		else:
+			match enemy_type:
+				0: _move_chase(delta)
+				1: _move_zigzag(delta)
+				2: _move_orbit(delta)
 		move_and_slide()
 
 	## 屏幕边界反弹
@@ -203,6 +210,9 @@ func _tick_ordinary_attack(delta: float) -> void:
 			if _attack_left <= 0.0:
 				_set_attack_phase(AttackPhase.FLIGHT)
 
+func warning_duration() -> float:
+	return SENTRY_WARN_DURATION if is_sentry else WARN_DURATION
+
 func _wait_for_ordinary_warning() -> void:
 	var online := NetworkManager.is_online()
 	var headless := DisplayServer.get_name() == "headless"
@@ -212,12 +222,14 @@ func _wait_for_ordinary_warning() -> void:
 		return
 	var now := Time.get_ticks_usec()
 	var shown_at: int = _prepare_at_usec if headless else _ordinary_visual.warning_visible_usec
-	var guest_ready := not online or (_guest_seen_at_usec > 0 and now - _guest_seen_at_usec >= VISIBLE_LEAD_USEC)
-	var local_ready := shown_at > 0 and now - shown_at >= VISIBLE_LEAD_USEC
+	var lead := roundi(warning_duration() * 1000000)
+	var deadline := lead + WARNING_ACK_TIMEOUT_USEC
+	var guest_ready := not online or (_guest_seen_at_usec > 0 and now - _guest_seen_at_usec >= lead)
+	var local_ready := shown_at > 0 and now - shown_at >= lead
 	var elapsed := now - _prepare_at_usec
-	if local_ready and guest_ready and elapsed <= MAX_PREPARE_USEC:
+	if local_ready and guest_ready and elapsed <= deadline:
 		_release_ordinary_batch(0, attack_first_count)
-	elif elapsed >= MAX_PREPARE_USEC:
+	elif elapsed >= deadline:
 		_finish_ordinary_attack()
 
 func _target_can_be_attacked() -> bool:
@@ -251,9 +263,21 @@ func _begin_ordinary_attack() -> void:
 	attack_heading = heading.angle()
 	rotation = attack_heading + PI * 0.5
 	velocity = Vector2.ZERO
+	attack_angles.clear()
+	if is_sentry:
+		_prepare_sentry()
+	else:
+		_prepare_standard(heading)
+	_attack_left = warning_duration()
+	_shoot_timer = shoot_cooldown * (2.0 if enemy_type == 0 else 1.0) \
+		+ randf_range(-0.3, 0.3) + _attack_left + RECOVER_DURATION
+	_prepare_at_usec = Time.get_ticks_usec()
+	_guest_seen_at_usec = 0
+	_set_attack_phase(AttackPhase.PREPARE)
+
+func _prepare_standard(heading: Vector2) -> void:
 	var chapter := WaveDirector.chapter_for_level(GameState.level)
 	var phase: int = get_tree().current_scene._wave_director.current_phase()
-	attack_angles.clear()
 	match enemy_type:
 		0:
 			attack_angles = PackedFloat32Array([attack_heading])
@@ -274,12 +298,13 @@ func _begin_ordinary_attack() -> void:
 			for offset: int in offsets:
 				attack_angles.append(attack_heading + deg_to_rad(offset))
 			attack_first_count = 3 if split else 6
-	_shoot_timer = shoot_cooldown * (2.0 if enemy_type == 0 else 1.0) \
-		+ randf_range(-0.3, 0.3) + WARN_DURATION + RECOVER_DURATION
-	_attack_left = WARN_DURATION
-	_prepare_at_usec = Time.get_ticks_usec()
-	_guest_seen_at_usec = 0
-	_set_attack_phase(AttackPhase.PREPARE)
+
+func _prepare_sentry() -> void:
+	# 双钳让出中路。回声左右两列分开出膛，两批都避开机头方向。
+	var offsets := [-18, 18] if enemy_type == 1 else [-48, -90, -132, 48, 90, 132]
+	for degrees: int in offsets:
+		attack_angles.append(attack_heading + deg_to_rad(degrees))
+	attack_first_count = 2 if enemy_type == 1 else 3
 
 func attack_muzzle(index: int) -> Vector2:
 	var from := attack_origin + Vector2.from_angle(attack_angles[index]) * 20.0
@@ -290,6 +315,7 @@ func attack_muzzle(index: int) -> Vector2:
 	return from
 
 func _release_ordinary_batch(from: int, to: int) -> void:
+	SFX.play_ordinary_shot(enemy_type, is_sentry, from > 0)
 	if from == 0:
 		# A delayed warning shouldn't bring the next volley forward.
 		_shoot_timer += maxf(-_attack_left, 0.0)
@@ -322,9 +348,11 @@ func ordinary_attack_snapshot() -> Dictionary:
 		"angles": attack_angles, "first": attack_first_count, "release": attack_release}
 	if is_transport:
 		snapshot["transport"] = true
+	if is_sentry:
+		snapshot["sentry"] = true
 	return snapshot
 
-func apply_ordinary_attack(snapshot: Dictionary) -> bool:
+func apply_ordinary_attack(snapshot: Dictionary, live_event := false) -> bool:
 	var stamp: int = snapshot.stamp
 	if stamp <= attack_stamp:
 		return false
@@ -335,6 +363,10 @@ func apply_ordinary_attack(snapshot: Dictionary) -> bool:
 	attack_angles = snapshot.angles
 	attack_first_count = snapshot.first
 	attack_release = snapshot.release
+	# 重连快照也可能处在开火后摇，仅实时消息触发声音。
+	if live_event and attack_release:
+		var second := attack_phase == AttackPhase.RECOVER and attack_first_count < attack_angles.size()
+		SFX.play_ordinary_shot(enemy_type, is_sentry, second)
 	if attack_phase != AttackPhase.FLIGHT:
 		rotation = attack_heading + PI * 0.5
 	_ordinary_visual.phase_changed()
@@ -377,6 +409,24 @@ func _set_recover_visual(on: bool) -> void:
 	if _sprite == null or _sprite.modulate.r > 1.5:
 		return
 	_sprite.modulate = Palette.RECOVER_TINT if on else Color(1, 1, 1, 1)
+
+func _move_sentry(delta: float) -> void:
+	if not is_instance_valid(_target):
+		velocity = velocity.move_toward(Vector2.ZERO, move_speed * delta)
+		return
+	var offset := _target.global_position - global_position
+	var forward := offset.normalized()
+	var lateral := Vector2(-forward.y, forward.x)
+	var distance := offset.length()
+	var course: Vector2
+	if enemy_type == 1:
+		# 双钳沿斜线切入，出膛后侧滑撤开。近身时不继续追撞。
+		var approach := clampf((distance - 180.0) / 140.0, -1.0, 1.0)
+		course = forward * approach + lateral * (0.9 if attack_phase == AttackPhase.RECOVER else 0.47)
+	else:
+		# 回声逆向绕行，在中距离开出通道，避免一直贴着出生边界。
+		course = forward * clampf((distance - 285.0) / 100.0, -1.0, 1.0) - lateral * 0.65
+	velocity = velocity.lerp(course.normalized() * move_speed, minf(1.0, delta * 4.0))
 
 func _move_chase(delta: float) -> void:
 	if _target and is_instance_valid(_target):
@@ -471,6 +521,9 @@ func take_damage(amount: int = 1, killer_peer_id: int = -1) -> void:
 	if health <= 0:
 		die(killer_peer_id)
 
+func is_interceptable() -> bool:
+	return is_sentry and attack_phase in [AttackPhase.PREPARE, AttackPhase.FOLLOW_THROUGH]
+
 func die(killer_peer_id: int = -1) -> void:
 	if ordinary_attack:
 		if _death_started or is_queued_for_deletion():
@@ -478,7 +531,7 @@ func die(killer_peer_id: int = -1) -> void:
 		# 主炮和清屏炸弹共用此入口。分数或死亡回调可能在节点释放前再次进入。
 		_death_started = true
 	if not is_transport:
-		GameState.add_kill(killer_peer_id)
+		GameState.add_kill(killer_peer_id, is_interceptable())
 	enemy_died.emit()
 	## 延迟生成特效和道具，避免物理查询冲突
 	call_deferred("_spawn_explosion")
@@ -506,6 +559,9 @@ func play_death_feedback() -> void:
 	get_tree().current_scene.add_child(exp)
 	exp.global_position = global_position
 	SFX.play_enemy_death()
+	if is_interceptable():
+		OrdinaryVisual.show_intercept(get_tree().current_scene, global_position)
+		SFX.play_intercept()
 
 func _try_spawn_powerup() -> void:
 	if is_transport:

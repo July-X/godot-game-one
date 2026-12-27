@@ -386,8 +386,8 @@ func _handle_attacks(delta: float) -> void:
 			_attack_narrow_fan()
 			return
 		var hp_ratio: float = float(_health) / max(float(_max_health), 1.0)
-		# 破盾增伤照常持续。环射和残血预判占用原来的射击机会，不会叠在同一帧。
-		if _counterattack and hp_ratio > 0.35 and hp_ratio <= 0.7 and not _counter_ring_fired:
+		# 集火可能在冷却内直接打到残血。先用这一轮打缺口环射，下一轮再预判。
+		if _counterattack and hp_ratio <= 0.7 and not _counter_ring_fired:
 			_counter_ring_fired = true
 			_shoot_timer = 1.5
 			_attack_ring()

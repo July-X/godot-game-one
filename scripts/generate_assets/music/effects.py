@@ -95,6 +95,48 @@ def mothership_beam(write):
     write("boss_pulse_fire", .34, pulse)
 
 
+def squadron(write):
+    """Weapons follow the actual release events, including the delayed wing."""
+    needle = Mix(.112)
+    needle.place(0, bolt(1650, 390, .075, .16), .56)
+    needle.place(.006, bolt(745, 211, .106, .38), .72)
+    write("needle", .077, needle)
+
+    shear = Mix(.153)
+    for side in (-1, 1):
+        shear.place(0, bolt(650 + side*60, 195, .153, .48, 71+side), .6, side*.52)
+    shear.place(0, bolt(320, 109, .128), .84)
+    write("shear", .092, shear)
+
+    ring = Mix(.235)
+    t = time(.235)
+    rim = pitch(t, 275, 135, .055)
+    ring.place(0, (np.sin(rim) + .32*np.sin(3*rim))*gate(t)*np.exp(-14*t))
+    for side in (-1, 1):
+        ring.place(.012, chime(552 + side*6, .215, .82), .56, side*.7)
+    write("ring", .103, ring)
+
+    claw = Mix(.18)
+    for side, offset in ((-1, 0), (1, .032)):
+        claw.place(offset, bolt(950, 113 + side*20, .142, .54, 42+side), .85, side*.64)
+        claw.place(offset, chime(1380, .049, 1.35), .4, side*.7)
+    write("claw", .123, claw)
+
+    echo = Mix(.207)
+    t = time(.207)
+    phase = pitch(t, 210, 397, .068)
+    echo.place(0, np.sin(phase + .68*np.sin(phase*2))*gate(t)*np.exp(-12*t), .95)
+    echo.place(0, bolt(510, 94, .153, .46), .78)
+    for side in (-1, 1):
+        echo.place(.032, chime(793 + 9*side, .17, .55), .45, side*.77)
+    write("echo", .113, echo)
+
+    intercept = Mix(.31)
+    intercept.place(.018, chime(988, .182, .22), .75)
+    intercept.place(.076, chime(1480, .23, .19))
+    write("intercept", .169, intercept)
+
+
 def render(folder):
     folder.mkdir(parents=True, exist_ok=True)
 
@@ -119,6 +161,7 @@ def render(folder):
     gun.place(.002, bolt(1950, 520, .039), .34)
     write("shoot", .143, gun)
     write("volley", .108, bolt(414, 155, .139, .27))
+    squadron(write)
     laser = Mix(.215)
     for side in (-1, 1):
         laser.place(.005, bolt(1680+side*90, 248, .21), .51, side*.62)

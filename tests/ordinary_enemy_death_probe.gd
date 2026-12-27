@@ -46,8 +46,55 @@ func _run() -> void:
 	await _reentrant_score_callback()
 	await _two_physics_shots()
 	await _two_physics_pickups()
+	await _intercept_cases()
+	_check_attack_audio()
 	print("[ENEMY_DEATH] SUMMARY pass=%d failed=%d" % [_passed, _failed])
 	get_tree().quit(int(_failed > 0))
+
+func _check_attack_audio() -> void:
+	var ship := _battle._spawn_enemy_at(2, TARGET, 1, false, false, true) as Enemy
+	ship.set_physics_process(false)
+	ship._begin_ordinary_attack()
+	var snapshot := ship.ordinary_attack_snapshot()
+	snapshot.phase = Enemy.AttackPhase.FOLLOW_THROUGH
+	snapshot.release = true
+	snapshot.stamp += 1
+	SFX.stop_all()
+	ship.apply_ordinary_attack(snapshot)
+	_check("restore_does_not_replay_old_shot", not SFX._next_play.has(SFX._echo_shot))
+	snapshot.stamp += 1
+	ship.apply_ordinary_attack(snapshot, true)
+	_check("live_release_plays_echo", SFX._next_play.has(SFX._echo_shot))
+	SFX.stop_all()
+	ship.apply_ordinary_attack(snapshot, true)
+	_check("duplicate_stamp_is_silent", not SFX._next_play.has(SFX._echo_shot))
+	ship.queue_free()
+
+func _intercept_cases() -> void:
+	for stage in [Enemy.AttackPhase.FLIGHT, Enemy.AttackPhase.PREPARE,
+			Enemy.AttackPhase.FOLLOW_THROUGH, Enemy.AttackPhase.RECOVER]:
+		await _reset_case()
+		var ship := _battle._spawn_enemy_at(2, TARGET, 1, false, false, true) as Enemy
+		ship.set_physics_process(false)
+		ship.enemy_died.connect(func(): _deaths += 1)
+		if stage != Enemy.AttackPhase.FLIGHT:
+			ship._begin_ordinary_attack()
+		if stage == Enemy.AttackPhase.FOLLOW_THROUGH:
+			ship._release_ordinary_batch(0, ship.attack_first_count)
+		if stage == Enemy.AttackPhase.RECOVER:
+			ship._finish_ordinary_attack()
+		_hit(ship)
+		_hit(ship)
+		await _settle()
+		var bonus: bool = stage in [Enemy.AttackPhase.PREPARE, Enemy.AttackPhase.FOLLOW_THROUGH]
+		_check("intercept_stage_%d" % stage, GameState.score == (20 if bonus else 10)
+			and GameState.total_kills == 1 and _deaths == 1 and _explosions == 1, _totals())
+		if stage == Enemy.AttackPhase.FOLLOW_THROUGH:
+			await get_tree().create_timer(0.45).timeout
+			var shots := get_tree().get_nodes_in_group("enemy_bullets")
+			_check("destroying_echo_stops_second_wing", shots.size() == 3, str(shots.size()))
+			for shot in shots:
+				Pool.release(shot)
 
 func _two_queues_and_fourth_kill() -> void:
 	for i in 2:

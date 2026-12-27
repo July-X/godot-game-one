@@ -518,13 +518,14 @@ func add_score(amount: int, peer_id: int = -1) -> void:
 	_emit_scores_changed()
 	_mark_dirty()
 
-func add_kill(killer_peer_id: int = -1) -> void:
+func add_kill(killer_peer_id: int = -1, intercepted := false) -> void:
 	kills += 1
 	total_kills += 1
 	if normal_growth_enabled and total_kills == 4 and (not NetworkManager.is_online() or multiplayer.is_server()):
 		main_cannon_calibrated = true
 		cannon_calibrated.emit()
-	add_score(10 * level, killer_peer_id)
+	# 截击只翻倍本次积分。不再触发一遍击杀、升级或精英排期。
+	add_score(10 * level * (2 if intercepted else 1), killer_peer_id)
 	if kills >= kills_for_next_level:
 		level_up()
 	if (normal_growth_enabled and total_kills == FIRST_BOSS_KILLS and last_boss_level == 0

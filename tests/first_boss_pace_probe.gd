@@ -13,6 +13,8 @@ var _elite_deaths := 0
 var _offers := {}
 var _choices := {}
 var _enemy_shots := 0
+var _sentry_spawns := {"claw": 0, "echo": 0}
+var _intercepts := 0
 var _player_shots := 0
 var _shots_by_slot := {}
 var _contacts_by_slot := {}
@@ -80,6 +82,7 @@ func _measure(battle: Node, authority: bool) -> void:
 	_event("end", {"request": _first_request, "entry": _entry, "hull_hit": _first_damage,
 		"warning": _warning, "elite_wait": _elite_wait, "kills": GameState.total_kills, "unique": _unique_count(),
 		"calibrations": _calibrations, "offers": _offers, "choices": _choices, "enemy_shots": _enemy_shots,
+		"sentries": _sentry_spawns, "intercepts": _intercepts,
 		"player_shots": _player_shots, "enemy_peak": _enemy_peak, "hull_loss": _hull_loss, "min_hull": _health_min,
 		"travel": _motion_max, "idle_ticks": _empty_ticks, "longest_idle": _longest_empty, "dodges": _dodges,
 		"shots_by_slot": _shots_by_slot, "contacts_by_slot": _contacts_by_slot,
@@ -236,6 +239,12 @@ func _observe(node: Node) -> void:
 			_event("elite_death", {"kills": GameState.total_kills}))
 	elif _authority and path == ENEMY:
 		super(node)
+		# 与老版本对跑时也能读取同一份探针。只统计首艘母舰入场前的自然波次。
+		if _entry < 0 and node.get("is_sentry"):
+			_sentry_spawns["claw" if node.enemy_type == 1 else "echo"] += 1
+			node.enemy_died.connect(func():
+				if _entry < 0 and node.is_interceptable():
+					_intercepts += 1)
 	elif _authority and node is Bullet:
 		_count_shot.call_deferred(node)
 

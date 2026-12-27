@@ -10,6 +10,8 @@ const CHOICES := [
 	[1, 6, Waves.PHASE_CREST, 2, 3],
 	[2, 11, Waves.PHASE_SURGE, 3, 6],
 	[2, 11, Waves.PHASE_SURGE, 6, 6],
+	[1, 2, Waves.PHASE_SURGE, 2, 2, true],
+	[2, 3, Waves.PHASE_CREST, 3, 6, true],
 ]
 
 var _main: Node
@@ -99,9 +101,10 @@ func _run() -> void:
 	if _case == "cancellation":
 		await _cancellations()
 	else:
-		var choices := CHOICES.slice(0, 1) if _case == "delayed" else CHOICES
-		for index in choices.size():
-			await _observe(index, choices[index])
+		for index in CHOICES.size():
+			if _case == "delayed" and index not in [0, 6, 7]:
+				continue
+			await _observe(index, CHOICES[index])
 	_finish()
 
 func _open_battle() -> bool:
@@ -131,7 +134,7 @@ func _open_battle() -> bool:
 	return await _until(func():
 		return (get_tree().current_scene != null and get_tree().current_scene.scene_file_path == NORMAL), 14.0)
 
-func _stage(label: String, kind: int, level: int, phase: int, at: Vector2) -> Enemy:
+func _stage(label: String, kind: int, level: int, phase: int, at: Vector2, sentry := false) -> Enemy:
 	var ship: Enemy
 	if _host:
 		GameState.level = level
@@ -139,7 +142,7 @@ func _stage(label: String, kind: int, level: int, phase: int, at: Vector2) -> En
 		_main._wave_director._phase_left = 1000
 		_shooter.position = at + Vector2(200, 0)
 		_shooter.reset_physics_interpolation()
-		ship = _main._spawn_enemy_at(kind, at)
+		ship = _main._spawn_enemy_at(kind, at, 0, false, false, sentry)
 		ship.move_speed = 0.0
 		ship.drop_chance = 0.0
 		ship._shoot_timer = 8.0
@@ -159,7 +162,8 @@ func _stage(label: String, kind: int, level: int, phase: int, at: Vector2) -> En
 func _observe(index: int, row: Array) -> void:
 	var label := "type%d-level%d-case%d" % [row[0], row[1], index]
 	var at := Vector2(46, _origin.y) if index == 5 else _origin
-	var ship := await _stage(label, row[0], row[1], row[2], at)
+	var sentry := row.size() > 5 and bool(row[5])
+	var ship := await _stage(label, row[0], row[1], row[2], at, sentry)
 	if not is_instance_valid(ship):
 		_check(label + "_spawn", false)
 		return
@@ -183,13 +187,20 @@ func _observe(index: int, row: Array) -> void:
 	for i in directions.size():
 		origins.append(ship.attack_muzzle(i))
 	_check(label + "_budget_and_pattern", directions.size() == row[4] and ship.attack_first_count == row[3])
+	_check(label + "_hull_identity", ship.is_sentry == sentry)
+	if sentry:
+		var open := true
+		for i in directions.size():
+			var offset := angle_difference(heading, directions[i])
+			open = open and absf(offset) >= deg_to_rad(17.9) and (offset < 0) == (i < directions.size()/2)
+		_check(label + "_clear_center_and_wing_order", open)
 	if row[0] == 2:
 		var safe := true
 		for angle: float in directions:
 			safe = safe and absf(wrapf(angle - heading, -PI, PI)) >= deg_to_rad(39.9)
 		_check(label + "_common_safe_gap", safe)
 	await _capture(label + "-prepare")
-	var driving := _host and index in [0, 4]
+	var driving := _host and (index in [0, 4] or sentry)
 	var health_before := GameState.get_current_health(1)
 	if driving:
 		# Actual player movement via its normal motion controller, without automatic fire.
@@ -198,7 +209,7 @@ func _observe(index: int, row: Array) -> void:
 		_shooter._motion.mobile_mode = true
 		_shooter._motion.handle_mobile_move(Vector2.DOWN if index == 0 else Vector2.RIGHT)
 		_shooter.set_physics_process(true)
-		if index == 4:
+		if index == 4 or sentry:
 			_shooter.collision_layer = 1
 	var first := await _until(func(): return not _bullets().is_empty(), 2.5)
 	var first_at := Time.get_ticks_usec()
@@ -209,9 +220,10 @@ func _observe(index: int, row: Array) -> void:
 		_check(label + "_perpendicular_motion", absf(moved.x) < 1.0 and moved.y > 45.0)
 		var degree := rad_to_deg(heading)
 		_check(label + "_rightward_aim_remains_locked", absf(degree) < 0.05 and absf(ship.attack_heading - heading) < .001)
+	var minimum_lead := 650000 if sentry else 450000
 	_check(label + "_first_batch_after_warning", first and _bullets().size() == row[3] and
 		ship.attack_phase != Enemy.AttackPhase.PREPARE and
-		((_solo and not _graphical) or first_at - warning_at >= 450000))
+		((_solo and not _graphical) or first_at - warning_at >= minimum_lead))
 	await _capture(label + "-release")
 	var all_arrived := await _until(func(): return _bullets().size() == row[4], 1.2)
 	var all_at := Time.get_ticks_usec()
@@ -232,7 +244,7 @@ func _observe(index: int, row: Array) -> void:
 	if row[3] != row[4]:
 		await _capture(label + "-second-release")
 	await get_tree().create_timer(.16).timeout
-	if _host and index == 4:
+	if _host and (index == 4 or sentry):
 		_shooter._motion.handle_mobile_move(Vector2.ZERO)
 		_shooter.set_physics_process(false)
 		var moved: Vector2 = _shooter.position - (at + Vector2(200, 0))
@@ -251,9 +263,9 @@ func _observe(index: int, row: Array) -> void:
 		"origins": origins.map(func(value): return [value.x, value.y]), "first": row[3], "total": checked.size()}))
 	await _retire(label, ship)
 
-func _cancellations() -> void:
-	var label := "no-draw"
-	var ship := await _stage(label, 0, 1, Waves.PHASE_SETUP, _origin)
+func _unseen_warning(sentry: bool) -> void:
+	var label := "sentry-no-draw" if sentry else "no-draw"
+	var ship := await _stage(label, 1 if sentry else 0, 1, Waves.PHASE_SURGE, _origin, sentry)
 	if not is_instance_valid(ship):
 		_check("no_draw_enemy", false)
 		return
@@ -274,9 +286,10 @@ func _cancellations() -> void:
 		_main._rpc_enemy_warning_seen.rpc_id(1, round_id + 1, ship.entity_id, stamp)
 	var skipped := await _until(func(): return ship.attack_phase == Enemy.AttackPhase.RECOVER, 2.0)
 	var elapsed := (Time.get_ticks_usec() - prep_usec) / 1000.0
-	_check("unseen_warning_times_out_without_fire", started and skipped and not ship.attack_release
-		and _bullets().is_empty() and elapsed >= 800 and elapsed <= 1200)
-	print("[ENEMY] TIMEOUT ", JSON.stringify({"role": _role, "elapsed_ms": elapsed}))
+	var expected := 1150 if sentry else 950
+	_check(label + "_times_out_without_fire", started and skipped and not ship.attack_release
+		and _bullets().is_empty() and elapsed >= expected - 150 and elapsed <= expected + 250)
+	print("[ENEMY] TIMEOUT ", JSON.stringify({"role": _role, "case": label, "elapsed_ms": elapsed}))
 	if _host:
 		_main._rpc_enemy_attack.rpc(GameState.get_sync_round(), ship.entity_id, old_state)
 	else:
@@ -286,17 +299,26 @@ func _cancellations() -> void:
 	_check("retired_prepare_cannot_reopen", ship.attack_phase != Enemy.AttackPhase.PREPARE)
 	await _retire(label, ship)
 
-	for reason in ["death", "retarget"]:
-		ship = await _stage(reason, 0, 1, Waves.PHASE_SETUP, _origin)
+func _cancellations() -> void:
+	await _unseen_warning(false)
+	await _unseen_warning(true)
+	for reason: String in ["death", "retarget", "intercept"]:
+		var bonus := reason == "intercept"
+		var ship := await _stage(reason, 2 if bonus else 0, 1, Waves.PHASE_CREST, _origin, bonus)
 		if not is_instance_valid(ship):
 			_check(reason + "_enemy", false)
 			return
 		if _host:
 			ship._shoot_timer = 0.05
 		var prepared := await _until(func(): return ship.attack_phase == Enemy.AttackPhase.PREPARE, 2.0)
+		var guest: int = NetworkManager.recovery.guest_slot
+		var total := GameState.score
+		var guest_score := int(GameState._player_scores.get(str(guest), 0))
 		await _barrier(reason + "-visible")
 		var instance := ship.get_instance_id()
-		if _host and reason == "death":
+		if _host and bonus:
+			ship.take_damage(ship.health, guest)
+		elif _host and reason == "death":
 			ship.take_damage(ship.health)
 		elif _host:
 			ship.set_target(null)
@@ -305,17 +327,22 @@ func _cancellations() -> void:
 			return not is_instance_valid(remaining) or remaining.attack_phase == Enemy.AttackPhase.RECOVER, 2.0)
 		await get_tree().create_timer(.50).timeout
 		_check(reason + "_cancels_pending_shot", prepared and closed and _bullets().is_empty())
+		if bonus:
+			var credited := await _until(func(): return GameState.score == total + 20, 1.0)
+			_check("guest_intercept_credited_once", credited and
+				int(GameState._player_scores.get(str(guest), 0)) == guest_score + 20)
+			_check("intercept_feedback_on_both_peers", SFX._next_play.has(SFX._intercept))
 		await _retire(reason, ship if is_instance_valid(ship) else null)
 
-	label = "reconnect"
-	ship = await _stage(label, 1, 6, Waves.PHASE_CREST, _origin)
+	var label := "reconnect"
+	var ship := await _stage(label, 1, 6, Waves.PHASE_CREST, _origin)
 	if not is_instance_valid(ship):
 		_check("reconnect_enemy", false)
 		return
 	if _host:
 		ship._shoot_timer = 0.05
 	var fired := await _until(func(): return ship.attack_phase == Enemy.AttackPhase.FOLLOW_THROUGH and not _bullets().is_empty(), 2.0)
-	old_state = ship.ordinary_attack_snapshot()
+	var old_state := ship.ordinary_attack_snapshot()
 	await _barrier(label + "-first")
 	if not _host:
 		NetworkManager.drop_lan_transport()

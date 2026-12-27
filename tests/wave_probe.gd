@@ -59,7 +59,49 @@ func _ready() -> void:
 	_check_chapter_theme_bounds()
 	_check_simulation_stays_healthy()
 	_check_duo_shear_replaces_one_equal_budget_wave()
+	_check_sentries()
 	_report()
+
+
+func _check_sentries() -> void:
+	var normal: Node = _dir.new()
+	var mixed: Node = _dir.new()
+	var identical := true
+	var separated := true
+	var safe := true
+	var counts := [0, 0, 0]
+	for level in [1, 6, 30, 60]:
+		for director in [normal, mixed]:
+			director.reset()
+			director._rng.seed = 47681
+		var previous := false
+		for i in 64 * 60 * 2:
+			var original: Array = normal.advance(1.0/60, level, 0, SCREEN, 24, true)
+			var group: Array = mixed.advance(1.0/60, level, 0, SCREEN, 24, true, true)
+			for order: Dictionary in group:
+				if order.get("sentry", false):
+					counts[order.type] += 1
+					safe = safe and not order.has("duo_shear") and order.type in [1, 2]
+					order.erase("sentry")
+			identical = identical and original == group and normal._budget == mixed._budget
+			if mixed._cooldown == _dir.FORMATION_INTERVAL[mixed.current_phase()]:
+				var n := 0
+				for entry: Dictionary in mixed._pending:
+					n += int(entry.has("sentry"))
+				separated = separated and n <= 1 and not (previous and n > 0)
+				safe = safe and (n == 0 or mixed.current_phase() in [_dir.PHASE_SURGE, _dir.PHASE_CREST])
+				previous = n > 0
+	_check("sentry_same_schedule_and_budget", identical, str(counts))
+	_check("sentry_one_per_alternate_formation", separated, "")
+	_check("both_sentries_without_shear_or_lull", safe and counts[1] > 0 and counts[2] > 0, str(counts))
+	var distinct := true
+	for size in range(3, 9):
+		var plan: Array = _dir.plan_formation(_dir.FORMATION_VEE, Vector2(960,720), size)
+		for i in range(1, size):
+			distinct = distinct and plan[i].pos.x - plan[i-1].pos.x > 40
+	_check("vee_wings_clear_hulls_on_tablet", distinct, "")
+	normal.free()
+	mixed.free()
 
 
 func _report() -> void:

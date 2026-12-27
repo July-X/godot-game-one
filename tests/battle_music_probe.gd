@@ -73,6 +73,7 @@ func _run() -> void:
 	_check("stop_cancels_both_pending_fades", not player.playing and BGM._target_stream == null and BGM._duck_db == 0.0)
 	_test_dash_audio()
 	_test_fusion_audio()
+	_test_ordinary_audio()
 	await preload("res://tests/audio_drain.gd").finish(get_tree())
 	print("[MUSIC] SUMMARY pass=%d failed=%d" % [_passed, _failed])
 	get_tree().quit(int(_failed > 0))
@@ -131,6 +132,31 @@ func _test_fusion_audio() -> void:
 	SFX.stop_all()
 	_check("exit_releases_all_voices", SFX.get_child_count() == 24
 		and not SFX.get_children().any(func(voice: AudioStreamPlayer): return voice.playing))
+
+func _test_ordinary_audio() -> void:
+	var clips := SFX._ordinary_shots.duplicate()
+	clips.append_array([SFX._claw_shot, SFX._echo_shot, SFX._intercept])
+	for i in 3:
+		for kind in 3:
+			SFX.play_ordinary_shot(kind, false, false)
+		SFX.play_ordinary_shot(1, true, false)
+		SFX.play_ordinary_shot(2, true, false)
+		SFX.play_intercept()
+	var heard := {}
+	var voices := 0
+	for voice: AudioStreamPlayer in SFX._players:
+		if voice.playing:
+			heard[voice.stream] = true
+			voices += 1
+	_check("six_distinct_short_cues", heard.size() == 6 and clips.all(func(clip: AudioStreamWAV):
+		return (clip != null and clip.stereo and clip.loop_mode == AudioStreamWAV.LOOP_DISABLED
+			and clip.get_length() > 0.09 and clip.get_length() < 0.35 and heard.has(clip))))
+	_check("overlapping_volleys_share_one_voice_per_cue", voices == 6)
+	SFX.stop_all()
+	SFX.play_ordinary_shot(2, true, true)
+	_check("echo_answer_uses_higher_pitch", SFX._players.any(func(voice: AudioStreamPlayer):
+		return voice.playing and voice.stream == SFX._echo_shot and is_equal_approx(voice.pitch_scale, 1.19)))
+	SFX.stop_all()
 
 func _wait(seconds: float) -> void:
 	await get_tree().create_timer(seconds, true, false, true).timeout

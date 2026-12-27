@@ -850,9 +850,11 @@ func _tick_wave_director(delta: float) -> void:
 	var allow_duo_shear := NetworkManager.is_online() and _player_entry_ready \
 		and GameState.normal_growth_enabled and GameState.last_boss_level == 0 and _alive_players.size() == 2
 	var orders: Array = _wave_director.advance(delta, GameState.level, alive,
-		NetworkManager.battle_size(self), ENEMY_SCREEN_CAP, allow_duo_shear)
+		NetworkManager.battle_size(self), ENEMY_SCREEN_CAP, allow_duo_shear,
+		GameState.normal_growth_enabled and not GameState.rift_remix)
 	for order: Dictionary in orders:
-		_spawn_enemy_at(int(order["type"]), order["pos"], 0, true, bool(order.get("duo_shear", false)))
+		_spawn_enemy_at(int(order["type"]), order["pos"], 0, true,
+			bool(order.get("duo_shear", false)), bool(order.get("sentry", false)))
 	_refresh_wave_phase_hud()
 	if orders.is_empty() and alive <= 1:
 		_try_launch_transport()
@@ -1020,11 +1022,12 @@ static func compute_post_elite_multiplier(elite_count: int) -> float:
 ## 弹速变快的同时敌人变脆、开火变密，玩家的最优应对从"站桩输出"变成
 ## "贴脸抢输出窗口"。手感因此一章一换，而难度总量没变。
 func _spawn_enemy_at(enemy_type: int, pos: Vector2, authored_health := 0, can_drop := true,
-		duo_shear := false) -> CharacterBody2D:
+		duo_shear := false, sentry := false) -> CharacterBody2D:
 	var enemy = _enemy_scene.instantiate()
 	enemy.position = pos
 	enemy.enemy_type = enemy_type
 	enemy.duo_shear = duo_shear
+	enemy.is_sentry = sentry
 	var mult: float = GameState.post_elite_multiplier
 	var theme: Dictionary = _wave_director.theme_for_chapter(
 		_wave_director.chapter_for_level(GameState.level))
@@ -1053,6 +1056,8 @@ func add_enemy(enemy: CharacterBody2D, spawn_multiplier := 1.0) -> void:
 		_entities[eid] = enemy
 		enemy.enemy_died.connect(_on_network_enemy_died.bind(eid))
 		var initial_attack: Dictionary = {}
+		if enemy.is_sentry:
+			initial_attack = enemy.ordinary_attack_snapshot()
 		if enemy.is_transport:
 			enemy.transport_exited.connect(_on_network_enemy_died.bind(eid, false))
 			initial_attack = enemy.ordinary_attack_snapshot()
@@ -1072,7 +1077,7 @@ func _rpc_enemy_attack(round_id: int, eid: int, state: Dictionary) -> void:
 		return
 	var enemy := _entities.get(eid) as OrdinaryEnemy
 	if is_instance_valid(enemy) and enemy.ordinary_attack:
-		_apply_ordinary_enemy_state(enemy, round_id, state)
+		_apply_ordinary_enemy_state(enemy, round_id, state, true)
 
 func _queue_enemy_warning_ack(eid: int, round_id: int, stamp: int) -> void:
 	_pending_enemy_warning_acks[eid] = Vector2i(round_id, stamp)
@@ -2105,6 +2110,7 @@ func _rpc_spawn_enemy(eid: int, etype: int, pos_x: float, pos_y: float, hp: int,
 	enemy.bullet_speed_mult = bullet_mult
 	enemy.ordinary_attack = ordinary_round > 0
 	enemy.is_transport = enemy.ordinary_attack and bool(attack.get("transport", false))
+	enemy.is_sentry = enemy.ordinary_attack and bool(attack.get("sentry", false))
 	if _player and is_instance_valid(_player):
 		enemy.set_target(_player)
 	_entities[eid] = enemy
@@ -2113,11 +2119,12 @@ func _rpc_spawn_enemy(eid: int, etype: int, pos_x: float, pos_y: float, hp: int,
 	if enemy.is_transport and bool(attack.get("transport_approach", false)):
 		SFX.play_transport_approach()
 
-func _apply_ordinary_enemy_state(enemy: OrdinaryEnemy, round_id: int, state: Dictionary) -> void:
+func _apply_ordinary_enemy_state(enemy: OrdinaryEnemy, round_id: int, state: Dictionary,
+		live_event := false) -> void:
 	if state.is_empty() or (_lan_frozen_frame >= 0 and int(state.phase) != OrdinaryEnemy.AttackPhase.FLIGHT):
 		return
 	var previous := enemy.attack_stamp
-	if enemy.apply_ordinary_attack(state):
+	if enemy.apply_ordinary_attack(state, live_event):
 		_queue_enemy_warning_ack(enemy.entity_id, round_id, state.stamp)
 	elif enemy.attack_stamp != previous:
 		_pending_enemy_warning_acks.erase(enemy.entity_id)

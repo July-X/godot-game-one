@@ -34,6 +34,10 @@ var _stream_boss_pulse_fire: AudioStreamWAV = _effect("boss_pulse_fire")
 var _stream_boss_reward: AudioStreamWAV = _effect("reward")
 var _stream_transport_approach: AudioStreamWAV = _effect("transport")
 var _stream_volley: AudioStreamWAV = _effect("volley")
+var _ordinary_shots: Array[AudioStreamWAV] = [_effect("needle"), _effect("shear"), _effect("ring")]
+var _claw_shot := _effect("claw")
+var _echo_shot := _effect("echo")
+var _intercept := _effect("intercept")
 var _stream_laser: AudioStreamWAV = _effect("laser")
 var _stream_player_hurt: AudioStreamWAV = _effect("hurt")
 var _stream_ui_confirm: AudioStreamWAV = _effect("confirm")
@@ -153,6 +157,18 @@ func play_shield_hit() -> void:
 
 func play_enemy_volley() -> void:
 	_play_stream(_stream_volley, _players)
+
+func play_ordinary_shot(kind: int, sentry: bool, follow_up: bool) -> void:
+	var clip := _ordinary_shots[kind]
+	if sentry:
+		clip = _claw_shot if kind == 1 else _echo_shot
+	# 一批只响一次。密集阵型同音色合并，给受击、拾取与截击留出空间。
+	if _admit(clip, 0.11):
+		_play_stream(clip, _players, 1.19 if follow_up else 1.0)
+
+func play_intercept() -> void:
+	if _admit(_intercept, 0.14):
+		_play_stream(_intercept, _players)
 
 func play_shield_break() -> void:
 	_break_voice.play()
