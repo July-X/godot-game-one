@@ -1,5 +1,11 @@
 # Space Bullet Hell — 架构设计文档
 
+## 07 救生舱掩护
+
+标题与大厅按短试飞编号核对入口，普通合作、双线截击和掩护不能混房。房主确认后进入 `scenes/escort_trial.tscn`。控制器 `scripts/battle/trials/escort_trial.gd` 沿用开场试飞的重开与退出，专门安排一轮回声齐射。`scripts/battle/trials/escort_pod.gd` 沿用星港委托的感应区、锁扣、接触半径、绘制与同步，独立处理结算。
+
+只有这场试飞在断线后保留回声弹的飞行进度。接应者、击毁者和已发弹数随委托快照恢复，终局只重现结果。`tests/escort_probe.gd` 与 `tests/run_escort_probe.py` 从真实大厅启动双进程，复跑两端输入、判定与重连。
+
 ## 固定试飞
 
 `scripts/battle/trials/trial_routes.gd` 收拢编号与入口。战场开局只为短练习建立独立随机序列，选卡、敌阵、排期仍由各航线脚本负责。显示编号使用原计分行。重试重建本局状态，返航释放，正式对局不沿用试飞取值。`tests/trial_routes_probe.gd` 在不同随机起点对照生成与飞行轨迹。

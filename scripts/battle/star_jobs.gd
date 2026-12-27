@@ -30,7 +30,7 @@ var _max_hp := 8
 var _sync_in := 0.0
 var _clear_text := ""
 var _clear_left := 0.0
-var _initial_cargo := FlightPaint.station.cargo()
+var _initial_cargo := Vector4i.ZERO if GameState.flight.is_trial() else FlightPaint.station.cargo()
 var _job_manifest := ""
 var manifest := ""
 var rescued := 0
@@ -134,7 +134,7 @@ func _advance(delta: float) -> void:
 				continue
 			step += 1
 			if kind == Job.POD or step == 3:
-				_finish(Reward.RESCUE if kind == Job.POD else Reward.REFILL)
+				_finish(Reward.RESCUE if kind == Job.POD else Reward.REFILL, id)
 			else:
 				SFX.play_relay(step)
 				_burst(target, Art.RELAY)
@@ -209,7 +209,7 @@ func _on_contact(round_node: Area2D, index: int) -> void:
 		SFX.play_hit_confirm()
 	_sync()
 
-func _finish(reward: Reward) -> void:
+func _finish(reward: Reward, _pilot_id := 0) -> void:
 	if kind == Job.REST or not _authority():
 		return
 	var finished := kind

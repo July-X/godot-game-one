@@ -37,7 +37,7 @@ func _ready() -> void:
 	else:
 		$Menu/BtnSingle.detail = "击败首艘母舰解锁日冕涂装"
 	GameState.rift_remix = false
-	GameState.rift_dual_intercept = false
+	GameState.rift_duo_trial = ""
 	if not (OS.has_feature("android") or OS.has_feature("ios")):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	$Menu/BtnSingle.pressed.connect(_start_game)
@@ -52,11 +52,10 @@ func _ready() -> void:
 	$TrialHub/BtnRiftRoute.pressed.connect(_show_menu.bind(_rift_choices))
 	$RiftChoices/Original.text = RouteRules.ORIGINAL
 	$RiftChoices/Remix.text = RouteRules.REMIX
-	$RiftChoices/DualIntercept.text = RouteRules.DUAL_INTERCEPT + " · 仅双人"
 	$RiftChoices/Original.pressed.connect(_start_rift.bind(false))
 	$RiftChoices/Remix.pressed.connect(_start_rift.bind(true))
-	$RiftChoices/DualIntercept.pressed.connect(_on_multiplayer_pressed.bind(true))
-	_number_badge($RiftChoices/DualIntercept, GameState.TrialRoutes.DUAL)
+	_bind_paired($RiftChoices/DualIntercept, GameState.TrialRoutes.DUAL)
+	_bind_paired($RiftChoices/Escort, GameState.TrialRoutes.ESCORT)
 	_bind_trial($TrialChoices/A, "01A")
 	_bind_trial($TrialChoices/B, "01B")
 	_bind_trial($OpeningChoices/Start, "03B")
@@ -79,6 +78,11 @@ func _ready() -> void:
 		add_child(preload("res://scripts/ui/launch_veil.gd").new())
 		# 标题首帧呈现以后才在后台读取战斗资源。返航不再占用加载线程。
 		RenderingServer.frame_post_draw.connect(GameState.launch.prepare, CONNECT_ONE_SHOT)
+
+func _bind_paired(button: Button, number: String) -> void:
+	button.text = RouteRules.PAIRED[number].room + " · 仅双人"
+	button.pressed.connect(_on_multiplayer_pressed.bind(number))
+	_number_badge(button, number)
 
 func _bind_trial(button: Button, number: String) -> void:
 	button.pressed.connect(_start_game.bind(GameState.TrialRoutes.SOLO[number]))
@@ -214,7 +218,7 @@ func _input(event: InputEvent) -> void:
 		if event.keycode == KEY_W or (event.keycode == KEY_ENTER and get_viewport().gui_get_focus_owner() == null):
 			_start_game()
 
-func _start_game(scene_path := GameState.launch.BATTLE, remix := false, dual_intercept := false) -> void:
+func _start_game(scene_path := GameState.launch.BATTLE, remix := false, duo_trial := "") -> void:
 	if _departing or not is_inside_tree():
 		return
 	_departing = true
@@ -242,7 +246,7 @@ func _start_game(scene_path := GameState.launch.BATTLE, remix := false, dual_int
 	HarmonyBridge.stop_all()
 	NetworkManager.disconnect_network()
 	GameState.rift_remix = remix
-	GameState.rift_dual_intercept = dual_intercept
+	GameState.rift_duo_trial = duo_trial
 	var result := get_tree().change_scene_to_file(scene_path)
 	if result != OK:
 		_departing = false
@@ -251,5 +255,5 @@ func _start_game(scene_path := GameState.launch.BATTLE, remix := false, dual_int
 func _start_rift(remix: bool) -> void:
 	_start_game("res://scenes/rift_route_trial.tscn", remix)
 
-func _on_multiplayer_pressed(dual_intercept := false) -> void:
-	_start_game("res://scenes/ui/lobby.tscn", false, dual_intercept)
+func _on_multiplayer_pressed(duo_trial := "") -> void:
+	_start_game("res://scenes/ui/lobby.tscn", false, duo_trial)

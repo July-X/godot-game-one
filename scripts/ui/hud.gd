@@ -176,6 +176,8 @@ func _update_downed_display() -> void:
 	var downed := GameState.rescue_peer_id
 	if downed > 0:
 		text = "%s 倒地 · %d 秒 · 入圈%s" % [_peer_label(downed), GameState.rescue_seconds, text]
+	elif GameState.flight.is_escort():
+		text = "队友" + text
 	if _downed_label.text != text:
 		_downed_label.text = text
 		var warn := downed > 0 and GameState.rescue_seconds <= GameState.RESCUE_WARNING_SECONDS
@@ -836,7 +838,12 @@ func _refresh_powerup_display_if_needed() -> void:
 ## ── 显示更新 ────────────────────────────────────────────────
 
 func _update_score(score: int) -> void:
-	_score_label.text = "航线 %s · %d 分" % [GameState.flight.number, score] if GameState.flight.is_trial() else "总分 %d" % score
+	if GameState.flight.is_escort():
+		_score_label.text = "航线 " + GameState.flight.number
+	elif GameState.flight.is_trial():
+		_score_label.text = "航线 %s · %d 分" % [GameState.flight.number, score]
+	else:
+		_score_label.text = "总分 %d" % score
 	_cached_score = score
 
 func _refresh_score_if_needed() -> void:
@@ -878,7 +885,7 @@ func _update_player_scores(scores: Dictionary, total_score: int) -> void:
 		_player_scores_label.text = "P1: 0  |  P2: 0"
 	else:
 		_player_scores_label.text = "  |  ".join(rows)
-	_player_scores_label.visible = NetworkManager.is_online()
+	_player_scores_label.visible = NetworkManager.is_online() and not GameState.flight.is_escort()
 	_update_score(total_score)
 	_cached_player_scores_signature = str(scores)
 

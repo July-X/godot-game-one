@@ -18,7 +18,9 @@ var _compatible_peer := 0
 var _version_deadline := 0
 var _rule_revision := 0
 var _preview_revision := -1
-var _dual_intercept := false
+var _trial: Dictionary
+var _paired_trial: bool:
+	get: return not _trial.is_empty()
 var _scan_active := false
 var _search_deadline := 0
 var _joining := false
@@ -73,13 +75,13 @@ func _exit_tree() -> void:
 
 func _ready() -> void:
 	BGM.play_title()
-	_dual_intercept = GameState.rift_dual_intercept
+	_trial = RouteRules.PAIRED.get(GameState.rift_duo_trial, {})
 	_rift_rule.add_item(RouteRules.ORIGINAL)
 	_rift_rule.add_item(RouteRules.REMIX)
-	_rift_rule.select(1 if _dual_intercept else 0)
-	_room_type.text = RouteRules.DUAL_INTERCEPT if _dual_intercept else "普通合作 / 裂隙航道"
-	if _dual_intercept:
-		_btn_rift.text = "开始双线截击"
+	_rift_rule.select(1 if _paired_trial else 0)
+	_room_type.text = _trial.room if _paired_trial else "普通合作 / 裂隙航道"
+	if _paired_trial:
+		_btn_rift.text = "开始" + _trial.title
 	_connect_signals()
 	_bluetooth = NetworkManager.uses_bluetooth()
 	if _bluetooth:
@@ -180,16 +182,17 @@ func _show_panel(mode: LobbyMode, title: String) -> void:
 	_panel_mode_select.visible = mode == LobbyMode.NONE
 	_panel_host.visible = mode == LobbyMode.HOST
 	_panel_join.visible = mode == LobbyMode.JOIN
-	_subtitle.visible = mode == LobbyMode.NONE and (_dual_intercept or _bluetooth)
+	_subtitle.visible = mode == LobbyMode.NONE and (_paired_trial or _bluetooth)
 	_settings.visible = _bluetooth and mode == LobbyMode.NONE and NetworkManager.radio != null
 	_btn_back.text = "返回标题" if mode == LobbyMode.NONE else "返回角色选择"
 	_resize_column()
 
 func _show_mode_select() -> void:
-	_subtitle.text = "双方请从「试飞任务 → 裂隙航道 → 双线截击」进入"
-	if _bluetooth and not _dual_intercept:
+	if _paired_trial:
+		_subtitle.text = "双方请从「试飞任务 → 裂隙航道 → %s」进入" % _trial.title
+	elif _bluetooth:
 		_subtitle.text = "手机与平板蓝牙直连。首次开房请点「让搭档发现我」。"
-	_show_panel(LobbyMode.NONE, "双线截击 · 双人房间" if _dual_intercept else "双人联机")
+	_show_panel(LobbyMode.NONE, "%s · 双人房间" % _trial.title if _paired_trial else "双人联机")
 	_btn_be_host.grab_focus()
 
 func _on_host_mode_selected() -> void:
@@ -203,7 +206,7 @@ func _on_host_mode_selected() -> void:
 
 func _show_host_panel() -> void:
 	_show_panel(LobbyMode.HOST, "创建房间")
-	_rift_rule.select(1 if _dual_intercept else 0)
+	_rift_rule.select(1 if _paired_trial else 0)
 	_reset_host_actions()
 	_retry_host.hide()
 	_reveal.hide()
@@ -219,8 +222,8 @@ func _show_host_panel() -> void:
 		_show_host_failure("无法创建房间", "请关闭其他占用房间端口的游戏实例，再重新创建。")
 		return
 	_occupancy.text = "1 / 2"
-	var room := RouteRules.DUAL_INTERCEPT if _dual_intercept else "Space Bullet Hell"
-	var publish_err := HarmonyBridge.start_host_advertise(room, NetworkManager.DEFAULT_PORT, _dual_intercept)
+	var room: String = _trial.room if _paired_trial else "Space Bullet Hell"
+	var publish_err := HarmonyBridge.start_host_advertise(room, NetworkManager.DEFAULT_PORT, _paired_trial)
 	if publish_err != OK:
 		_show_host_failure("无法发布附近房间", "请检查附近设备权限和网络，再重新创建。")
 	elif not _retry_host.visible:
@@ -295,7 +298,7 @@ func _on_back_pressed() -> void:
 func _on_start_pressed(rift_route := false) -> void:
 	if _back_pending or _launching or not NetworkManager.is_host or not _compatible_peer in NetworkManager.connected_peers or (rift_route and _btn_rift.disabled):
 		return
-	if _dual_intercept and not rift_route:
+	if _paired_trial and (not rift_route or _rift_rule.selected != 1):
 		return
 	_stop_discovery_services()
 	_rpc_start_game.rpc(NetworkManager.LAN_BATTLE_SIZE, rift_route, rift_route and _rift_rule.selected == 1)
@@ -324,7 +327,7 @@ func _rpc_preview_rift_rule(revision: int, remix: bool) -> void:
 		return
 	_preview_revision = revision
 	_lbl_scan_hint.text = "确认本局玩法" if remix else "等待房主开始"
-	_lbl_join_status.text = RouteRules.DUAL_INTERCEPT if _dual_intercept and remix else RouteRules.description(remix)
+	_lbl_join_status.text = _trial.room if _paired_trial and remix else RouteRules.description(remix)
 	_confirm_rift_rule.visible = remix
 	if remix:
 		_confirm_rift_rule.grab_focus()
@@ -335,7 +338,7 @@ func _confirm_rift_preview() -> void:
 		return
 	_confirm_rift_rule.hide()
 	_lbl_scan_hint.text = "等待房主开始"
-	_lbl_join_status.text = (RouteRules.DUAL_INTERCEPT if _dual_intercept else RouteRules.REMIX) + " · 已确认"
+	_lbl_join_status.text = (_trial.room if _paired_trial else RouteRules.REMIX) + " · 已确认"
 	_btn_back.grab_focus()
 	_rpc_confirm_rift_rule.rpc_id(1, _preview_revision)
 
@@ -354,6 +357,9 @@ func _rpc_start_game(battle_size: Vector2i, rift_route := false, remix := false)
 		return
 	if not NetworkManager.is_online() or _compatible_peer == 0:
 		_show_version_error()
+		return
+	if _paired_trial and (not rift_route or not remix):
+		_show_version_error(true)
 		return
 	_stop_discovery_services()
 	if battle_size != NetworkManager.LAN_BATTLE_SIZE:
@@ -375,8 +381,11 @@ func _enter_battle(rift_route: bool, remix: bool) -> void:
 	GameState.launch.finish_pending()
 	game_start_requested.emit()
 	GameState.rift_remix = rift_route and remix
-	GameState.rift_dual_intercept = _dual_intercept and GameState.rift_remix
+	if not GameState.rift_remix:
+		GameState.rift_duo_trial = ""
 	var scene := "res://scenes/rift_route_trial.tscn" if rift_route else "res://scenes/main.tscn"
+	if GameState.rift_duo_trial == GameState.TrialRoutes.ESCORT:
+		scene = "res://scenes/escort_trial.tscn"
 	var err := get_tree().change_scene_to_file(scene)
 	if err != OK:
 		_launching = false
@@ -402,7 +411,7 @@ func _on_host_list_updated(hosts: Array) -> void:
 			name = "附近房间"
 		if not _host_buttons.has(key):
 			var button := EntryCard.new()
-			button.detail = "双线截击 · 仅双人" if _dual_intercept else "双人联机"
+			button.detail = "%s · 仅双人" % _trial.title if _paired_trial else "双人联机"
 			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			button.pressed.connect(_on_host_button_pressed.bind(ip, port))
 			_host_list.add_child(button)
@@ -429,7 +438,12 @@ func _update_room_search() -> void:
 		_lbl_join_status.text = "请确认双方在同一网络、从同一玩法入口进入，再重新搜索。"
 
 func _room_matches_mode(entry: Dictionary) -> bool:
-	return (entry.get("name") == RouteRules.DUAL_INTERCEPT) == _dual_intercept
+	if _paired_trial:
+		return entry.get("name") == _trial.room
+	for trial: Dictionary in RouteRules.PAIRED.values():
+		if entry.get("name") == trial.room:
+			return false
+	return true
 
 func _on_host_button_pressed(ip: String, port: int) -> void:
 	if _back_pending or _mode != LobbyMode.JOIN or not _scan_active or _joining or NetworkManager.is_online():
@@ -463,7 +477,7 @@ func _on_player_connected(peer_id: int) -> void:
 	_settings.hide()
 	_retry_host.hide()
 	_occupancy.text = "%d / 2" % (1 + NetworkManager.connected_peers.size())
-	_btn_start.visible = not _dual_intercept
+	_btn_start.visible = not _paired_trial
 	_btn_rift.show()
 	_btn_start.disabled = true
 	_btn_rift.disabled = true
@@ -481,7 +495,7 @@ func _on_player_disconnected(_peer_id: int) -> void:
 
 func _show_host_waiting(left: bool) -> void:
 	_lbl_host_status.text = "搭档已离开，等待重新加入" if left else "等待搭档加入"
-	_host_detail.text = "请搭档从「试飞任务 → 裂隙航道 → 双线截击」进入。" if _dual_intercept else "请搭档在「双人联机」中点击「加入附近房间」。"
+	_host_detail.text = "请搭档从「试飞任务 → 裂隙航道 → %s」进入。" % _trial.title if _paired_trial else "请搭档在「双人联机」中点击「加入附近房间」。"
 	_host_detail.show()
 	if _bluetooth:
 		var label := NetworkManager.radio_label(NetworkManager.radio.radioLocalLabel())
@@ -541,8 +555,7 @@ func _begin_version_check(peer_id: int) -> void:
 		_show_version_error()
 
 func _lobby_identity() -> PackedByteArray:
-	var identity := LAN_PROTOCOL + ":dual-intercept" if _dual_intercept else LAN_PROTOCOL
-	return identity.to_utf8_buffer()
+	return (LAN_PROTOCOL + str(_trial.get("tag", ""))).to_utf8_buffer()
 
 func _on_lobby_packet(peer_id: int, packet: PackedByteArray) -> void:
 	if _back_pending or not NetworkManager.is_online():
@@ -550,13 +563,17 @@ func _on_lobby_packet(peer_id: int, packet: PackedByteArray) -> void:
 	if peer_id not in NetworkManager.connected_peers and (NetworkManager.is_host or peer_id != 1):
 		return
 	if packet != _lobby_identity():
-		_show_version_error(packet == (LAN_PROTOCOL if _dual_intercept else LAN_PROTOCOL + ":dual-intercept").to_utf8_buffer())
+		var wrong_room := packet == LAN_PROTOCOL.to_utf8_buffer()
+		for trial: Dictionary in RouteRules.PAIRED.values():
+			if packet == (LAN_PROTOCOL + str(trial.tag)).to_utf8_buffer():
+				wrong_room = true
+		_show_version_error(wrong_room)
 		return
 	_compatible_peer = peer_id
 	_version_deadline = 0
 	if NetworkManager.is_host:
-		_btn_start.disabled = _dual_intercept
-		_rift_rule.visible = not _dual_intercept
+		_btn_start.disabled = _paired_trial
+		_rift_rule.visible = not _paired_trial
 		_publish_rift_rule()
 	else:
 		_lbl_scan_hint.text = "等待房主开始"
@@ -569,7 +586,7 @@ func _show_version_error(wrong_room := false) -> void:
 	_btn_rift.disabled = true
 	_rift_rule.hide()
 	_confirm_rift_rule.hide()
-	var message := "请确认双方都从标题进入「双线截击」，并使用同一版本" if wrong_room and _dual_intercept else VERSION_ERROR
+	var message := "请确认双方都从标题进入「%s」，并使用同一版本" % _trial.title if wrong_room and _paired_trial else VERSION_ERROR
 	if NetworkManager.is_host:
 		_lbl_host_status.text = message
 		_host_detail.text = "搭档可以返回并重新加入。"

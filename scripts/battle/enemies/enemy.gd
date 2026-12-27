@@ -23,6 +23,9 @@ var is_transport := false
 ## 双钳和回声分别占用剪翼与环卫的数值档位。
 var is_sentry := false
 var duo_shear := false
+## 试飞可单独安排一轮定向齐射。机体耐久、炮口、预警与子弹沿用同一套实现。
+var fixed_salvo := Vector2.ZERO
+var defeated_by := -1
 
 var entity_id: int = 0
 
@@ -191,7 +194,7 @@ func _tick_ordinary_attack(delta: float) -> void:
 		return
 	_shoot_timer -= delta
 	_attack_left -= delta
-	if attack_phase in [AttackPhase.PREPARE, AttackPhase.FOLLOW_THROUGH]:
+	if fixed_salvo.is_zero_approx() and attack_phase in [AttackPhase.PREPARE, AttackPhase.FOLLOW_THROUGH]:
 		if _target != _attack_target or not _target_can_be_attacked():
 			_finish_ordinary_attack()
 			return
@@ -199,7 +202,7 @@ func _tick_ordinary_attack(delta: float) -> void:
 		AttackPhase.FLIGHT:
 			if duo_shear and (_shoot_timer <= 0.0 or not _target_can_be_attacked()):
 				_target = _pick_duo_shear_target()
-			if _shoot_timer <= 0.0 and _target_can_be_attacked():
+			if _shoot_timer <= 0.0 and (not fixed_salvo.is_zero_approx() or _target_can_be_attacked()):
 				_begin_ordinary_attack()
 		AttackPhase.PREPARE:
 			_wait_for_ordinary_warning()
@@ -257,7 +260,7 @@ func _pick_duo_shear_target() -> Node2D:
 	return choices.front() if choices.size() == 1 else (choices.pick_random() if not choices.is_empty() else null)
 
 func _begin_ordinary_attack() -> void:
-	var heading := global_position.direction_to(_target.global_position)
+	var heading := fixed_salvo if not fixed_salvo.is_zero_approx() else global_position.direction_to(_target.global_position)
 	if heading.is_zero_approx():
 		return
 	_attack_target = _target
@@ -514,6 +517,8 @@ func _shoot_circle() -> void:
 			SPEED_SLOW, Palette.ENEMY_BULLET_SLOW)
 
 func take_damage(amount: int = 1, killer_peer_id: int = -1) -> void:
+	if GameState.rescue_peer_id > 0 and GameState.flight.is_escort():
+		return
 	if ordinary_attack and (_death_started or is_queued_for_deletion()):
 		return
 	health -= amount
@@ -532,7 +537,8 @@ func die(killer_peer_id: int = -1) -> void:
 			return
 		# 主炮和清屏炸弹共用此入口。分数或死亡回调可能在节点释放前再次进入。
 		_death_started = true
-	if not is_transport:
+	defeated_by = killer_peer_id
+	if not is_transport and not GameState.flight.is_escort():
 		GameState.add_kill(killer_peer_id, is_interceptable())
 	enemy_died.emit()
 	## 延迟生成特效和道具，避免物理查询冲突
@@ -561,7 +567,7 @@ func play_death_feedback() -> void:
 	get_tree().current_scene.add_child(exp)
 	exp.global_position = global_position
 	SFX.play_enemy_death()
-	if is_interceptable():
+	if is_interceptable() and not GameState.flight.is_escort():
 		OrdinaryVisual.show_intercept(get_tree().current_scene, global_position)
 		SFX.play_intercept()
 

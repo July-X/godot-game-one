@@ -50,7 +50,7 @@ func _trial_number() -> String:
 
 func _ready() -> void:
 	remix = GameState.rift_remix
-	dual_intercept = remix and GameState.rift_dual_intercept and NetworkManager.is_online()
+	dual_intercept = remix and GameState.rift_duo_trial == GameState.TrialRoutes.DUAL and NetworkManager.is_online()
 	super._ready()
 	_spark_layer.draw.connect(_draw_flank_sparks)
 	# Ships and their end-of-run effects can still be visible behind the result.

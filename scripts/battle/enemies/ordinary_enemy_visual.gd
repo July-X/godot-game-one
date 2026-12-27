@@ -31,6 +31,9 @@ func _ready() -> void:
 	_charge.global_transform = Transform2D.IDENTITY
 
 func _process(delta: float) -> void:
+	# 掩护试飞先救队友，后翼的预警与房主的开火时钟一起停住。
+	if ship.attack_phase == ship.AttackPhase.FOLLOW_THROUGH and GameState.rescue_peer_id and GameState.flight.is_escort():
+		return
 	var previous_age := _age
 	_age += delta
 	_flight_time += delta
@@ -120,7 +123,7 @@ func _draw_charge() -> void:
 			RenderingServer.frame_post_draw.connect(_mark_warning_visible, CONNECT_ONE_SHOT)
 	var first: int = ship.attack_first_count
 	var tint: Color = CHARGE_COLORS[ship.enemy_type]
-	if ship.is_sentry:
+	if ship.is_sentry and not GameState.flight.is_escort():
 		_draw_bonus(ship.attack_origin)
 	var duration: float = ship.FOLLOW_THROUGH_SECONDS if following else ship.warning_duration()
 	var heat := smoothstep(0.0, duration, _age)
@@ -305,9 +308,9 @@ func _draw_ring_arm(charging: bool, firing: bool, recovering: bool) -> void:
 	_rect(-2, 5, 4, 2, INK)
 
 
-static func show_intercept(battle: Node, at: Vector2) -> void:
+static func show_intercept(battle: Node, at: Vector2, text := "截击 ×2") -> void:
 	var tag := Label.new()
-	tag.text = "截击 ×2"
+	tag.text = text
 	tag.z_index = -1
 	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tag.add_theme_font_size_override("font_size", 17)

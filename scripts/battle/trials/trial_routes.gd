@@ -12,6 +12,7 @@ const SOLO := {
 	"05": "res://scenes/laser_trial.tscn",
 }
 const DUAL := "06"
+const ESCORT := "07"
 const ELITE_SEED := 90220
 
 ## 普通局仍走原来的全局随机源。短练习按系统分开，击中、掉落和特效不改下一次转向。
@@ -57,6 +58,9 @@ func _init(code := "", solo := false) -> void:
 
 func is_trial() -> bool:
 	return not number.is_empty()
+
+func is_escort() -> bool:
+	return number == ESCORT
 
 func now_usec() -> int:
 	return ticks * 1000000 / Engine.physics_ticks_per_second if fixed_clock else Time.get_ticks_usec()

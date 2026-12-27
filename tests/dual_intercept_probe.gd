@@ -67,7 +67,8 @@ func _run() -> void:
 	entry.pressed.emit()
 	await get_tree().scene_changed
 	var lobby := get_tree().current_scene
-	_check("existing_lobby_in_trial_mode", lobby.scene_file_path == LOBBY and lobby._dual_intercept)
+	_check("existing_lobby_in_trial_mode", lobby.scene_file_path == LOBBY and
+		(lobby._dual_intercept if _legacy_self else lobby._trial.room == RouteRules.DUAL_INTERCEPT))
 	if _host:
 		lobby._btn_be_host.pressed.emit()
 		_check("host_advertises_trial_name", NetworkManager.is_online() and NetworkDiscovery._room_name == RouteRules.DUAL_INTERCEPT)

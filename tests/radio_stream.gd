@@ -8,6 +8,7 @@ var session := 0
 var opens := 0
 var listener := TCPServer.new()
 var socket: StreamPeerTCP
+var _configured := false
 var want := 0
 var scanning := false
 var reveal := "visible"
@@ -75,6 +76,7 @@ func endRadio(token: int) -> void:
 		socket.disconnect_from_host()
 		socket = null
 	listener.stop()
+	_configured = false
 	want = 0
 	session = 0
 
@@ -92,7 +94,6 @@ func radioState(token: int) -> String:
 	socket.poll()
 	match socket.get_status():
 		StreamPeerTCP.STATUS_CONNECTED:
-			socket.set_no_delay(true)
 			return "connected"
 		StreamPeerTCP.STATUS_CONNECTING:
 			return "opening"
@@ -108,6 +109,11 @@ func radioRead(token: int) -> PackedByteArray:
 	if token != session or not socket or socket.get_status() != StreamPeerTCP.STATUS_CONNECTED:
 		return PackedByteArray()
 	if want == 0 and socket.get_available_bytes() >= 4:
+		# 重连时监听端还没重开，短暂的 CONNECTED 也可能紧接拒绝。
+		# 收到第一帧的长度后才为这条连接设置一次，避开已失效的套接字。
+		if not _configured:
+			socket.set_no_delay(true)
+			_configured = true
 		want = socket.get_32()
 	if want > 0 and socket.get_available_bytes() >= want:
 		var result := socket.get_data(want)

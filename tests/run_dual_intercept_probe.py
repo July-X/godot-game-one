@@ -9,7 +9,8 @@ from pathlib import Path
 CASES = ("center", "left", "right", "both", "both-no-pulse", "late", "downed", "mismatch")
 
 
-def run_pair(destination, mode, wide_host, capture, legacy_host=None, legacy_client=None):
+def run_pair(destination, mode, wide_host, capture, legacy_host=None, legacy_client=None, *,
+             probe="dual_intercept", marker="DUAL", extra_args=()):
     folder = destination / mode
     folder.mkdir(parents=True, exist_ok=True)
     logs = [folder / "host.log", folder / "client.log"]
@@ -24,18 +25,19 @@ def run_pair(destination, mode, wide_host, capture, legacy_host=None, legacy_cli
                         "--position", "5,35" if host else "240,110"] if capture else ["--headless"])
             with log.open("w", encoding="utf-8") as stream:
                 jobs.append(subprocess.Popen([godot, "--path", str(project)] + display + ["--audio-driver", "Dummy",
-                    "res://tests/dual_intercept_probe.tscn", "--", "host" if host else "client", mode,
-                    "wide" if wide else "tablet", str(folder) if capture else "", "--rift-log"] + legacy_args,
+                    f"res://tests/{probe}_probe.tscn", "--", "host" if host else "client", mode,
+                    "wide" if wide else "tablet", str(folder) if capture else "", "--rift-log",
+                    *extra_args, *legacy_args],
                     stdout=stream, stderr=subprocess.STDOUT))
             if host:
                 limit = time.monotonic() + 12
-                while "[DUAL] host_ready" not in log.read_text(encoding="utf-8"):
+                while f"[{marker}] host_ready" not in log.read_text(encoding="utf-8"):
                     if jobs[0].poll() is not None or time.monotonic() >= limit:
                         return False
                     time.sleep(.05)
         codes = [job.wait(timeout=105 if mode == "sequence" else 82) for job in jobs]
         return codes == [0, 0] and all(
-            "[DUAL] SUMMARY" in content and not any(line.startswith(("ERROR:", "SCRIPT ERROR"))
+            f"[{marker}] SUMMARY" in content and not any(line.startswith(("ERROR:", "SCRIPT ERROR"))
                 and "resources still in use at exit" not in line for line in content.splitlines())
             for content in (log.read_text(encoding="utf-8") for log in logs))
     except subprocess.TimeoutExpired:

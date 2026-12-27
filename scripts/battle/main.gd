@@ -76,6 +76,8 @@ var _pending_pickup_feedback: Array[Dictionary] = []
 var _lan_frozen_frame := -1
 var _lan_frozen_msec := 0
 var _lan_mouse_mode := Input.MOUSE_MODE_VISIBLE
+## 一次性齐射不能靠重连清除，也不能重发第一翼。普通关卡仍重新预告。
+var _resume_salvo := false
 var _lan_message: Label
 const PLAYER_ENTRY_RETRY_MS := 100
 const PLAYER_ENTRY_TIMEOUT_MS := 3000
@@ -416,10 +418,11 @@ func set_lan_hold(held: bool) -> void:
 		_pending_enemy_warning_acks.clear()
 		# A rejoining pilot should see a fresh warning before fighting these attacks.
 		for item in _entities.values():
-			if is_instance_valid(item) and item is OrdinaryEnemy and item.ordinary_attack:
+			if is_instance_valid(item) and item is OrdinaryEnemy and item.ordinary_attack \
+					and (not _resume_salvo or item.attack_phase == OrdinaryEnemy.AttackPhase.PREPARE):
 				item.clear_ordinary_attack_for_hold()
 		for shot in get_tree().get_nodes_in_group("enemy_bullets"):
-			if shot.ordinary_enemy_round > 0:
+			if shot.ordinary_enemy_round > 0 and not _resume_salvo:
 				Pool.release(shot)
 		GameState.clear_unconfirmed_actions()
 		_local_boss_bonus_before.clear()
@@ -548,10 +551,13 @@ func _resume_bullets() -> Array:
 			if shot.is_queued_for_deletion() or shot.get_parent() != self:
 				continue
 			if shot.scene_file_path == _bullet_scene.resource_path:
-				if shot.ordinary_enemy_round > 0:
+				if shot.ordinary_enemy_round > 0 and not _resume_salvo:
 					continue
-				data.append([shot.global_position, shot._direction.angle(), shot._damage, shot._is_player_bullet,
-					shot._level, shot._speed, shot.modulate, shot.owner_peer_id, shot._lifetime, shot._has_bounced, false])
+				var row := [shot.global_position, shot._direction.angle(), shot._damage, shot._is_player_bullet,
+					shot._level, shot._speed, shot.modulate, shot.owner_peer_id, shot._lifetime, shot._has_bounced, false]
+				if shot.ordinary_enemy_round > 0:
+					row.append(shot._launch_age)
+				data.append(row)
 			elif shot.scene_file_path == _laser_scene.resource_path:
 				data.append([shot.global_position, shot._direction.angle(), shot._damage, true,
 					1, shot._speed, shot.modulate, shot.owner_peer_id, shot._lifetime, shot._has_bounced, true])
@@ -572,6 +578,9 @@ func _restore_resume_bullets(data: Array) -> void:
 			shot._speed = row[5]
 		else:
 			shot.setup(row[0], row[1], row[2], row[3], row[4], row[5], row[7])
+			if _resume_salvo and row.size() > 11 and not row[3]:
+				shot.begin_ordinary_flight(GameState.get_sync_round())
+				shot._launch_age = row[11]
 		shot.modulate = row[6]
 		shot.set_network_ghost(true)
 		shot._lifetime = row[8]
@@ -1078,7 +1087,7 @@ func _spawn_enemy_at(enemy_type: int, pos: Vector2, authored_health := 0, can_dr
 
 ## 普通波次和精英召唤先各自配置属性，再共用实体登记、生成与销毁。
 func add_enemy(enemy: CharacterBody2D, spawn_multiplier := 1.0) -> void:
-	enemy.ordinary_attack = scene_file_path == "res://scenes/main.tscn"
+	enemy.ordinary_attack = scene_file_path == "res://scenes/main.tscn" or enemy.ordinary_attack
 	if NetworkManager.is_online() and multiplayer.is_server():
 		var eid := _next_entity_id
 		_next_entity_id += 1
@@ -2171,7 +2180,7 @@ func _rpc_spawn_enemy(eid: int, etype: int, pos_x: float, pos_y: float, hp: int,
 
 func _apply_ordinary_enemy_state(enemy: OrdinaryEnemy, round_id: int, state: Dictionary,
 		live_event := false) -> void:
-	if state.is_empty() or (_lan_frozen_frame >= 0 and int(state.phase) != OrdinaryEnemy.AttackPhase.FLIGHT):
+	if state.is_empty() or (not _resume_salvo and _lan_frozen_frame >= 0 and int(state.phase) != OrdinaryEnemy.AttackPhase.FLIGHT):
 		return
 	var previous := enemy.attack_stamp
 	if enemy.apply_ordinary_attack(state, live_event):

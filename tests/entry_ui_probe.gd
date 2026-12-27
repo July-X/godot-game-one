@@ -52,7 +52,7 @@ func _run() -> void:
 	HarmonyBridge.stop_all()
 	NetworkManager.disconnect_network()
 	print("[ENTRY_UI] SUMMARY pass=%d failed=%d" % [_passed, _failed])
-	get_tree().quit(int(_failed > 0))
+	preload("res://tests/audio_drain.gd").quit_after_scene(get_tree(), int(_failed > 0))
 
 func _open_title() -> Node:
 	get_tree().current_scene = null
@@ -114,7 +114,7 @@ func _walkthrough() -> void:
 	await _check_routes(title, "OpeningChoices", {"Start": "03B", "Classic": "03A", "A": "04A", "B": "04B"})
 	await _tap(title.get_node("OpeningChoices/Back"))
 	await _tap(title.get_node("TrialHub/BtnRiftRoute"))
-	await _check_routes(title, "RiftChoices", {"DualIntercept": "06"})
+	await _check_routes(title, "RiftChoices", {"DualIntercept": "06", "Escort": "07"})
 	_check("dual_intercept_explains_both_use_same_entry", title.get_node("RiftChoices/DualIntercept").text.ends_with("仅双人"))
 	await _tap(title.get_node("RiftChoices/Back"))
 	_check("back_returns_to_parent_with_focus", title.get_node("TrialHub").visible and title.get_node("TrialHub/BtnRiftRoute").has_focus())
