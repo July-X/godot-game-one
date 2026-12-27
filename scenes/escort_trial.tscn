@@ -3,6 +3,18 @@
 [ext_resource type="PackedScene" path="res://scenes/opening_trial.tscn" id="1"]
 [ext_resource type="Script" path="res://scripts/battle/trials/escort_trial.gd" id="2"]
 
+[sub_resource type="StyleBoxFlat" id="StyleBox_review"]
+content_margin_left = 16.0
+content_margin_top = 7.0
+content_margin_right = 16.0
+content_margin_bottom = 7.0
+bg_color = Color(0.018, 0.053, 0.113, 0.94)
+border_width_left = 3
+border_color = Color(0.39, 0.89, 0.98, 1)
+
 [node name="EscortTrial" instance=ExtResource("1")]
 script = ExtResource("2")
 show_first_volley = false
+
+[node name="Result" parent="TrialUI/Options" index="0"]
+theme_override_styles/normal = SubResource("StyleBox_review")

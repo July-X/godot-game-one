@@ -512,6 +512,9 @@ func _fly(mode: String) -> void:
 		and GameState.score == 0 and GameState.total_kills == 0 and _before == _profile())
 	_check("no_input_after_result", not GameState.game_running and _stick._move_touch_id < 0)
 	_check("visible_review", _trial._result.visible and _trial._result.text.contains("乘员") and "截断" in _trial._result.text)
+	var backing := _trial._result.get_theme_stylebox("normal") as StyleBoxFlat
+	_check("review_readable_over_ship", backing != null and backing.bg_color.a >= .9
+		and not _trial._result.get_global_rect().intersects(_trial._options.get_node("Buttons").get_global_rect()))
 	var display := _trial._options.get_global_rect()
 	_check("touch_controls_clear", get_viewport().get_visible_rect().encloses(display)
 		and not display.intersects(_trial._hud._skill_bar.get_global_rect()))
