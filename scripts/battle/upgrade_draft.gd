@@ -73,6 +73,14 @@ const CARDS: Array[Dictionary] = [
 	},
 ]
 
+## 即时收益不占成长池，也不累计层数。按顺序补空位，超时仍会选成长卡。
+const RESERVES: Array[Dictionary] = [
+	{"id": "overdrive", "icon": "overdrive", "name": "火力支援", "kind": "instant",
+		"desc": "全队主炮加速 8 秒"},
+	{"id": "bounty", "icon": "bounty", "name": "战功兑换", "kind": "instant",
+		"desc": "本机积分 +100"},
+]
+
 ## 抽卡次数与超时
 const DRAFT_POOL_SIZE: int = 3
 const DRAFT_TIMEOUT_SECONDS: float = 10.0
@@ -128,7 +136,10 @@ func open_draft(peer_id: int, recommended := "", from_job := false) -> Array:
 	if has_recommendation:
 		pool.erase(recommended)
 		pool.push_front(recommended)
-	return offer_cards(peer_id, pool.slice(0, mini(DRAFT_POOL_SIZE, pool.size())), has_recommendation, from_job)
+	var picks := pool.slice(0, DRAFT_POOL_SIZE)
+	for i in DRAFT_POOL_SIZE - picks.size():
+		picks.append(RESERVES[i].id)
+	return offer_cards(peer_id, picks, has_recommendation, from_job)
 
 
 ## 试飞指定候选，实际选择、超时和加成都走普通升级流程。
@@ -189,6 +200,8 @@ func choose_card(peer_id: int, index: int, source := "direct") -> bool:
 		else:
 			_queued_upgrades[peer_id] = queued - 1
 		open_draft(peer_id)
+		# 即时支援可能没有改动机师属性，下一批不能等掉落或受击才送到加入端。
+		GameState._mark_dirty()
 	return true
 
 
@@ -250,6 +263,9 @@ func _rpc_request_card(draft_id: int, index: int, source: String) -> void:
 static func card_by_id(card_id: String) -> Dictionary:
 	for card: Dictionary in CARDS:
 		if str(card.id) == card_id:
+			return card
+	for card: Dictionary in RESERVES:
+		if card.id == card_id:
 			return card
 	return {}
 

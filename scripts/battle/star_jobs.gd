@@ -48,6 +48,7 @@ func _ready() -> void:
 	_world._hud.add_child(_strip)
 	# Passive sensors see friendly rounds without consuming pierce or stealing homing targets.
 	if _authority():
+		UpgradeDraft.card_chosen.connect(_card_chosen)
 		for i in 2:
 			var sensor := Area2D.new()
 			sensor.collision_layer = 0
@@ -87,7 +88,6 @@ func _physics_process(delta: float) -> void:
 		hide()
 		_strip.hide()
 		return
-	GameState.overdrive_left = maxf(0.0, GameState.overdrive_left - delta)
 	_burst_age += delta
 	_flash = (_flash - Vector2.ONE * delta * 6).max(Vector2.ZERO)
 	if authority:
@@ -222,7 +222,7 @@ func _finish(reward: Reward) -> void:
 		_bonus_pending = completed % 3 == 0
 		match reward:
 			Reward.REPAIR: GameState.supply_team(6, 6, 0)
-			Reward.OVERDRIVE: GameState.overdrive_left = 8.0
+			Reward.OVERDRIVE: GameState.overdrive_left += GameState.OVERDRIVE_SECONDS
 			Reward.REFILL: GameState.supply_team(0, 0, 6)
 			Reward.RESCUE: GameState.supply_team(10, 4, 0)
 		GameState.add_score(SCORES[finished])
@@ -287,6 +287,11 @@ func checkpoint() -> Dictionary:
 		"reward": _reward, "bonus": _bonus_pending, "boost": GameState.overdrive_left,
 		"clears": clears, "clear_left": _clear_left, "rescued": rescued}
 
+func _card_chosen(_pid: int, card_id: String, _index: int) -> void:
+	# Send the shared clock immediately, including when the guest made the choice.
+	if card_id == "overdrive":
+		_sync()
+
 func _sync() -> void:
 	_sync_in = 1.0
 	if NetworkManager.is_online() and multiplayer.is_server() and _world._player_entry_ready:
@@ -346,7 +351,9 @@ func seconds() -> float:
 func ratio() -> float:
 	if _clear_left > 0:
 		return _clear_left / 3.0
-	return left / DURATIONS[kind] if kind != Job.REST else (GameState.overdrive_left / 8.0 if GameState.overdrive_left > 0 else 1.0)
+	if kind != Job.REST:
+		return left / DURATIONS[kind]
+	return minf(1.0, GameState.overdrive_left / GameState.OVERDRIVE_SECONDS) if GameState.overdrive_left > 0 else 1.0
 
 func ink() -> Color:
 	if _clear_left > 0:
@@ -366,6 +373,8 @@ func message() -> String:
 		Job.POD: return "救援 · 击破两侧锁扣" if hp != Vector2i.ZERO else "救援 · 飞入接应圈"
 	if _bonus_pending:
 		return "集齐 3 枚星章 · 加选一张"
+	if GameState.overdrive_left > 0 and left <= BETWEEN - NOTICE_TIME:
+		return "主炮加速中"
 	match _reward:
 		Reward.REPAIR: return "机体与护盾修复  +80 分"
 		Reward.OVERDRIVE: return "主炮加速  +80 分" if left > BETWEEN - NOTICE_TIME else "主炮加速中"

@@ -36,6 +36,15 @@ func _draw() -> void:
 		"spread": _draw_spread(c)
 		"vitality": _draw_vitality(c)
 		"shield": _draw_shield(c)
+		"overdrive":
+			for offset in [-7, 7]:
+				var tip := c + Vector2(offset, -6)
+				draw_polyline([tip + Vector2(-10, 11), tip, tip + Vector2(10, 11)], ACCENT_COLOR, 3.0)
+		"bounty":
+			var star := PackedVector2Array()
+			for i in 10:
+				star.append(c + Vector2.from_angle(i * PI / 5 - PI / 2) * (17 if i % 2 == 0 else 8))
+			draw_colored_polygon(star, ACCENT_COLOR)
 		_: _draw_power(c)
 
 

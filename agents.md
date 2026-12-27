@@ -118,7 +118,7 @@ godot --headless --path . res://tests/lan_probe.tscn -- client 7788
 
 改双星合体时运行 `bash tests/run_probe.sh 22511 fusion`，核对邀请、分工、开火、解体与重连。[配合与复跑](docs/boss_coop.md#双星合体)
 
-改联机三选一时加跑 `PROBE_KEEP_LOGS=1 bash tests/run_probe.sh 19616 draft`，核对同批确认、超时、连升补发和断线清理。[复现口径](docs/lan_upgrade_draft.md)
+改联机三选一时加跑 `PROBE_KEEP_LOGS=1 bash tests/run_probe.sh 19616 draft`，核对同批确认、超时、连升补发和断线清理。用 `tests/late_draft_probe.tscn` 复跑仅剩一两种成长卡、全部满级与触摸选卡。[复现口径](docs/lan_upgrade_draft.md)
 
 改倒地或救援时加跑 `PROBE_KEEP_LOGS=1 bash tests/run_probe.sh 19711 rescue`。专项覆盖双向救援、共用次数、到期帧和跨局快照。[复现口径](docs/lan_rescue.md)
 

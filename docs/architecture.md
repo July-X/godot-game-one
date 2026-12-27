@@ -1,5 +1,7 @@
 # Space Bullet Hell — 架构设计文档
 
+协议 14 新增火力支援与战功兑换。普通升级由 `scripts/battle/upgrade_draft.gd` 在抽取有效成长卡之后补足三个不同的选项。只有房主结算，火力支援复用全队主炮加速与委托快照，战功兑换沿用玩家积分。固定试飞仍走 `offer_cards`。[抽卡和复跑](lan_upgrade_draft.md)
+
 ## 哨所与本机档案
 
 `scripts/persistence/flight_paint.gd` 统一读写涂装与哨所。独立的 `scripts/persistence/outpost.gd` 保存机组岗位、库存和设施等级，预览和开工走同一套配方。`scripts/battle/star_jobs.gd` 只对房主确认的委托、救生舱和通关累计数结算差额。完整裂隙航道沿用首次通关判定。协议 13 的委托字典加可选的救援计数，旧字段保持原义。机组和库存留在本机。

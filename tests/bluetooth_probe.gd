@@ -182,6 +182,7 @@ func _exercise_battle() -> void:
 				and GameState.score == 253), 2.0)
 		_check("one_rock_award", broken and GameState.total_kills == 0, str(GameState.score))
 		await _finish_jobs(jobs)
+		await _late_joiner_cards()
 	await _wait_seconds(.6)
 	if _role == "client":
 		NetworkManager.disconnect_network()
@@ -252,3 +253,78 @@ func _finish_jobs(jobs: Node2D) -> void:
 	jobs.restore(jobs.checkpoint())
 	_check("local_crew_and_cargo_once", station.cores == 1 and station.ore == 12 and station.cells == 10
 		and station.posts.size() == 3 and jobs.rescued == 1, str(station.posts))
+
+## A returning guest has only one growth card left. Both screens must agree on the
+## timed benefit, but only the guest receives the score. No fresh deal on reconnect.
+func _late_joiner_cards() -> void:
+	const LAST := ["pierce", "overdrive", "bounty"]
+	var host := _role == "host"
+	var session := radio.session
+	var station := FlightPaint.station.cargo()
+	if host:
+		await _wait_seconds(.24)
+		var state := GameState._state(2)
+		for card: Dictionary in UpgradeDraft.CARDS:
+			state.card_stacks[card.id] = int(card.max_stacks) - int(card.id == "pierce")
+		GameState.overdrive_left = 0
+		_main._jobs._sync()
+		UpgradeDraft.open_draft(2)
+		UpgradeDraft.open_draft(2)
+		GameState._mark_dirty()
+	var shown := await _wait_until(func():
+		return UpgradeDraft.has_draft(2) and UpgradeDraft.get_draft(2).cards == LAST, 3)
+	_check("one_growth_three_choices", shown, str(UpgradeDraft.get_draft(2)))
+	if not shown:
+		return
+	var first: int = UpgradeDraft.get_draft(2).id
+	var score := GameState.get_peer_score(2)
+	var other := GameState.get_peer_score(1)
+	var stacks := GameState.get_card_stacks(2).duplicate()
+	if not host:
+		await _press_reserve(1)
+	var second := await _wait_until(func():
+		return (UpgradeDraft.has_draft(2) and UpgradeDraft.get_draft(2).id > first
+			and GameState.overdrive_left > 0), 3)
+	_check("guest_support_shared_once", second and GameState.overdrive_left <= 8.0
+		and GameState.get_card_stacks(2) == stacks and UpgradeDraft.get_draft(2).cards == LAST,
+		str(GameState.overdrive_left))
+	if not second:
+		return
+	var active: int = UpgradeDraft.get_draft(2).id
+	if not host:
+		UpgradeDraft.rpc_id(1, "_rpc_request_card", first, 2, "tap")
+		await _wait_seconds(.20)
+		radio.endRadio(session)
+	var paused := await _wait_until(func(): return NetworkManager.recovery.deadline > 0, 3)
+	var resumed := await _wait_until(func():
+		return radio.session > session and NetworkManager.recovery.deadline == 0 and not get_tree().paused, 10)
+	_check("same_three_choices_after_rejoin", paused and resumed and UpgradeDraft.has_draft(2)
+		and UpgradeDraft.get_draft(2).id == active and UpgradeDraft.get_draft(2).cards == LAST
+		and GameState.get_peer_score(2) == score and GameState.overdrive_left > 0,
+		str(UpgradeDraft.get_draft(2)))
+	if not host and resumed:
+		await _wait_seconds(.2)
+		await _press_reserve(2)
+		UpgradeDraft.rpc_id(1, "_rpc_request_card", active, 2, "tap")
+	var paid := await _wait_until(func(): return GameState.get_peer_score(2) > score, 3)
+	await _wait_seconds(.2)
+	_check("only_guest_gets_bounty", paid and GameState.get_peer_score(2) == score + GameState.MAXED_UPGRADE_SCORE
+		and GameState.get_peer_score(1) == other and GameState.get_card_stacks(2) == stacks
+		and not UpgradeDraft.has_draft(2) and FlightPaint.station.cargo() == station, str(GameState.score))
+
+func _press_reserve(index: int) -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var buttons: Array = _main._hud._draft_card_buttons
+	_check("three_live_targets_%d" % index, buttons.size() == 3
+		and buttons.all(func(b): return b.is_visible_in_tree() and not b.disabled), "")
+	if index >= buttons.size():
+		return
+	var at: Vector2 = get_viewport().get_final_transform() * buttons[index].get_global_rect().get_center()
+	for pressed in [true, false]:
+		var event := InputEventScreenTouch.new()
+		event.position = at
+		event.pressed = pressed
+		Input.parse_input_event(event)
+		Input.flush_buffered_events()
+		await get_tree().process_frame

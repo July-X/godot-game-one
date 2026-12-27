@@ -94,7 +94,7 @@ func _follow_restart() -> void:
 func _update_title() -> void:
 	AudioServer.set_bus_mute(0, _muted)
 	print("[LIVE] ready mode=", Mode.keys()[_mode], " muted=", _muted)
-	get_window().title = "星环哨站  /  %s     Tab  %s     F6  %s     M  %s     F5  重试" % [
+	get_window().title = "星环哨站  /  %s     Tab  %s     F6  %s     F7  后期选卡     M  %s     F5  重试" % [
 		["自动演示", "键鼠试飞", "按住左半屏拖动"][int(_mode)],
 		"自动演示" if _mode == Mode.DESKTOP else "键鼠试飞",
 		"自动演示" if _mode == Mode.TOUCH else "模拟触屏", "开启声音" if _muted else "静音"]
@@ -117,12 +117,24 @@ func _input(event: InputEvent) -> void:
 			elif event.keycode == KEY_F6:
 				next_mode = Mode.AUTO if _mode == Mode.TOUCH else Mode.TOUCH
 			_start.call_deferred(next_mode)
+		KEY_F7:
+			_preview_last_choice.call_deferred()
 		KEY_M:
 			_muted = not _muted
 			_update_title()
 		_:
 			return
 	get_viewport().set_input_as_handled()
+
+func _preview_last_choice() -> void:
+	_start(Mode.TOUCH)
+	# Use the actual growth path to reach the last layer. This scene is excluded from exports.
+	for card: Dictionary in UpgradeDraft.CARDS:
+		for i in int(card.max_stacks) - int(card.id == "pierce"):
+			if GameState.card_gain(1, card.id) <= 0:
+				break
+			GameState.apply_card(1, card.id)
+	GameState.level_up()
 
 func _forward_finger(event: InputEventMouse) -> void:
 	if event.device == InputEvent.DEVICE_ID_EMULATION:

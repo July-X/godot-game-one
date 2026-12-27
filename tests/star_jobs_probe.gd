@@ -180,7 +180,8 @@ func _late_rewards() -> void:
 	var first_id: int = UpgradeDraft.get_draft(1).id
 	UpgradeDraft.open_draft(1)
 	UpgradeDraft.open_draft(1)
-	_check("solo_rapid_levels_keep_first_offer", first == ["pierce"] and UpgradeDraft.get_draft(1).id == first_id)
+	_check("solo_rapid_levels_keep_first_offer", first == ["pierce", "overdrive", "bounty"]
+		and UpgradeDraft.get_draft(1).id == first_id)
 	UpgradeDraft.choose_card(1, 0)
 	_check("final_upgrade_converts_whole_queue", GameState.score == 400 and not UpgradeDraft.has_draft(1)
 		and UpgradeDraft._queued_upgrades.is_empty())

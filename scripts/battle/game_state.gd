@@ -23,6 +23,7 @@ const POWER_CAP := 50
 # 0.27 - 11 × 0.018 已经低于基础间隔下限。继续加等级不会让主炮更快。
 const RATE_CAP := 11
 const MAXED_UPGRADE_SCORE := 100
+const OVERDRIVE_SECONDS := 8.0
 const RESCUE_LIMIT := 3
 const RESCUE_SECONDS := 15
 const RESCUE_WARNING_SECONDS := 5
@@ -168,6 +169,11 @@ func _sync_local_view() -> void:
 
 func _is_local_peer(peer_id: int) -> bool:
 	return (peer_id if peer_id > 0 else _local_peer_id()) == _local_peer_id()
+
+func _physics_process(delta: float) -> void:
+	# Some trials return to random drafts without a StarJobs director.
+	if game_running and overdrive_left > 0.0:
+		overdrive_left = maxf(0.0, overdrive_left - delta)
 
 func _process(delta: float) -> void:
 	if not multiplayer.has_multiplayer_peer():
@@ -933,6 +939,12 @@ func card_gain(peer_id: int, card_id: String) -> int:
 ## 行为开关由 get_bullet_style_* 系列读取，combat_controller 与 bullet 用它们。
 func apply_card(peer_id: int, card_id: String) -> void:
 	var pid: int = peer_id if peer_id > 0 else _local_peer_id()
+	if card_id == "overdrive":
+		overdrive_left += OVERDRIVE_SECONDS
+		return
+	if card_id == "bounty":
+		add_score(MAXED_UPGRADE_SCORE, pid)
+		return
 	var s := _state(pid)
 	var gain := card_gain(pid, card_id)
 	if gain == 0:
