@@ -182,6 +182,7 @@ func _verify_route_reviews(trial: Trial) -> void:
 			"facts": "猎手击破 · 奖励已兑现 · 盾沿命中 1 次", "tip": "下局试试另一张首卡或另一条拦截路线"},
 	]
 	var scores := Leaderboard.get_entries().duplicate(true)
+	var start_cargo := FlightPaint.station.cargo()
 	for sample: Dictionary in cases:
 		var label: String = sample.name
 		if not trial.has_node("MobileControls"):
@@ -218,9 +219,12 @@ func _verify_route_reviews(trial: Trial) -> void:
 		if sample.outcome == "被击落":
 			_check(label + "_defeat_is_authoritative", await _wait_until(func():
 				return not GameState.is_player_alive(1) and not GameState.is_player_alive(_guest), .8), "")
-		var reward := " · 解锁日冕涂装" if sample.outcome == "通关" else ""
+		var won: bool = sample.outcome == "通关"
+		var reward := " · 解锁日冕涂装\n舰芯 +1    星矿 +6    电池 +4    云舟入驻" if won else ""
 		var expected := "%s · 截断 %d 次%s\n%s\n%s" % [sample.outcome, sample.cuts, reward, sample.facts, sample.tip]
-		_check(label + "_only_win_earns_paint", FlightPaint.unlocked == int(sample.outcome == "通关"), str(FlightPaint.unlocked))
+		_check(label + "_only_win_earns_paint", FlightPaint.unlocked == int(won), str(FlightPaint.unlocked))
+		var expected_cargo := start_cargo + (Vector4i(1, 6, 4, 1) if won else Vector4i.ZERO)
+		_check(label + "_only_win_brings_cargo", FlightPaint.station.cargo() == expected_cargo, str(FlightPaint.station.cargo()))
 		_check(label + "_same_review_and_actual_intercepts", settled and trial.leg == sample.leg
 			and trial.interruptions == sample.cuts and trial._result.text == expected,
 			"leg=%d %s" % [trial.leg, trial._result.text.replace("\n", " | ")])
@@ -262,6 +266,7 @@ func _verify_route_reviews(trial: Trial) -> void:
 		_check(label + "_remix_retry_rejects_old_round_review", trial.remix and not trial.finished and trial.interruptions == 0
 			and trial._route_review.is_empty() and not trial._result.visible and trial.leg == Trial.Leg.INTERCEPT
 			and trial._route_hint_left == 0.0, "")
+		_check(label + "_retry_preserves_cargo", FlightPaint.station.cargo() == expected_cargo, str(FlightPaint.station.cargo()))
 	_check("all_reviews_leave_ordinary_leaderboard_unchanged", Leaderboard.get_entries() == scores, "")
 	await _barrier("all_reviews_checked")
 	await _wait_seconds(.22)
@@ -299,6 +304,7 @@ func _review_flank_shot(trial: Trial) -> void:
 
 func _review_recovery(trial: Trial, expected: String) -> void:
 	var wire: int = NetworkManager.recovery.guest_wire
+	var cargo := FlightPaint.station.cargo()
 	await _barrier("review_result_before_recovery")
 	if _role == "client":
 		NetworkManager.recovery.set_background(true)
@@ -314,7 +320,7 @@ func _review_recovery(trial: Trial, expected: String) -> void:
 			and NetworkManager.recovery.deadline == 0 and trial.finished), 13.0)
 	_check("real_recovery_restores_same_terminal_review", restored and trial._result.text == expected, trial._result.text)
 	_check("restoring_review_cannot_duplicate_paint", FlightPaint.unlocked == int("通关" in expected), str(FlightPaint.unlocked))
-	_check("restoring_review_cannot_duplicate_manifest", FlightPaint.station.cores == int("通关" in expected), str(FlightPaint.station.cores))
+	_check("restoring_review_cannot_duplicate_manifest", FlightPaint.station.cargo() == cargo, str(FlightPaint.station.cargo()))
 	await _barrier("review_result_restored")
 
 func _hint_fits(trial: Trial) -> bool:

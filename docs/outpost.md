@@ -36,3 +36,4 @@
 - `python3 scripts/dev.py live --outpost` 开启可交互的哨所试建。提供两次母舰奖励、三名机组与两块加工好的钛板。每次保存脚本后重置为这份试用库存。
 - `godot --headless --path . --fixed-fps 60 res://tests/outpost_probe.tscn` 复跑哨所操作。在图形模式去掉 `--headless`，末尾加 `-- /已有目录` 保存各阶段画面。
 - `bash tests/run_probe.sh 7788` 和 `bash tests/run_probe.sh 7789 bluetooth` 复跑双机结算。
+- `bash tests/run_probe.sh 7792 rift-review` 复跑双人裂隙航道的四次落败和一次通关。检查两台设备的结算明细、重连后的仓库和重试后的机组人数，只有通关那次可以增加库存。
