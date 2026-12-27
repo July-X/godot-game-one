@@ -8,6 +8,8 @@
 
 ## 固定试飞
 
+`title_screen.gd` 在试飞列表读取 `application/config/version`。项目版本供玩家核对，联机握手仍用协议号和房间标识。`tests/dev_probe.py` 核对两种导出预设与项目版本，`tests/entry_ui_probe.gd` 检查三个画幅的标题和入口。
+
 `scripts/battle/trials/trial_routes.gd` 收拢编号与入口。战场开局只为短练习建立独立随机序列，选卡、敌阵、排期仍由各航线脚本负责。显示编号使用原计分行。重试重建本局状态，返航释放，正式对局不沿用试飞取值。`tests/trial_routes_probe.gd` 在不同随机起点对照生成与飞行轨迹。
 
 编号单练的物理时钟从本轮开局计起，精英进场和躲避也跟随物理更新。实际画面仍可按设备帧率渲染。暂停、重试和回标题都不得把定格或擦弹时限带入下一轮。
@@ -107,6 +109,9 @@ Android 的 `FlightRadioPlugin.java` 负责权限、系统配对和蓝牙连接�
 │   ├── offense_window_trial.tscn # 45 秒单人试飞，继承战斗主场景
 │   ├── offense_window_trial_v1.tscn # 同入口的旧版对照预设
 │   ├── opening_trial.tscn # 90 秒独立开场试飞
+│   ├── opening_trial_classic.tscn # 只看总数的 03A 对照
+│   ├── laser_trial.tscn # 05 母舰激光
+│   ├── escort_trial.tscn # 07 双人掩护试飞
 │   ├── elite_close_trial.tscn # 18 秒近身对照，继承开场试飞
 │   ├── elite_close_trial_a.tscn # A 版入口预设
 │   ├── elite_close_trial_b.tscn # B 版入口预设

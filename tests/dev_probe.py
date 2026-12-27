@@ -14,6 +14,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts import dev
 
 
+class TrialVersionTest(unittest.TestCase):
+    def test_menu_and_export_versions_agree(self):
+        project = (dev.ROOT / "project.godot").read_text(encoding="utf-8").splitlines()
+        presets = (dev.ROOT / "export_presets.cfg").read_text(encoding="utf-8").splitlines()
+        version, = (line.split("=", 1)[1] for line in project if line.startswith("config/version="))
+        self.assertRegex(version, r'^"\d+\.\d+\.\d+"$')
+        for key in ("version/name", "application/short_version", "application/version"):
+            self.assertIn(f"{key}={version}", presets)
+
+
 class PreviewTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

@@ -42,6 +42,8 @@ func _ready() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	$Menu/BtnSingle.pressed.connect(_start_game)
 	$Menu/BtnMultiplayer.pressed.connect(_on_multiplayer_pressed)
+	# 约定同一条固定航线时，在选号前即可核对版本。
+	$TrialHub/Title.text += "   v%s" % ProjectSettings.get_setting("application/config/version")
 	$Menu/BtnTrials.pressed.connect(_show_menu.bind(_trial_hub))
 	$TrialHub/BtnFirstCard.pressed.connect(_show_menu.bind(_trial_choices))
 	_number_badge($TrialHub/BtnFirstCard, "01")

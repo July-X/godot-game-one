@@ -45,6 +45,8 @@ func _run() -> void:
 			await _back_walkthrough()
 		"title-back":
 			await _title_back()
+			# 外层 runner 检查退出码和超时，进程必须自行退出。
+			return
 		"battle-host", "battle-join", "result-host", "result-join":
 			await _battle_back(role.ends_with("-host"), role.begins_with("result-"))
 		_:
@@ -296,9 +298,6 @@ func _title_back() -> void:
 	_check("title_retains_engine_exit", get_tree().quit_on_go_back)
 	print("[ENTRY_UI] TITLE_BACK")
 	_system_back()
-	# A zero exit without this marker verifies the actual SceneTree quit path.
-	await _frames()
-	_check("title_exit_did_not_run", false)
 
 func _battle_back(host: bool, after_result: bool) -> void:
 	var lobby := await _open_lobby()
@@ -518,6 +517,11 @@ func _check_routes(title: Node, panel: String, numbers: Dictionary) -> void:
 	var safe := _simulate_insets(title)
 	await _frames()
 	var ok := _fits(safe, [title.get_node(panel + "/Back")])
+	if panel == "TrialHub":
+		var heading: Label = title.get_node("TrialHub/Title")
+		var version: String = ProjectSettings.get_setting("application/config/version", "")
+		_check("trial_version_visible", not version.is_empty() and heading.text.ends_with("v" + version)
+			and heading.is_visible_in_tree() and safe.grow(1).encloses(heading.get_global_rect()))
 	for path: String in numbers:
 		var button: Button = title.get_node(panel + "/" + path)
 		var badge: Label = button.get_node("RouteNumber")

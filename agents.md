@@ -77,6 +77,8 @@
 
 ## 6. 测试与验证门槛
 
+试飞菜单从 `project.godot` 读取版本号。导出前核对安卓、macOS 与菜单版本，复跑 `python3 tests/dev_probe.py` 和[入口检查](docs/entry_ui.md#复跑)。双线截击混版对照分同协议和旧协议两组，见[复跑命令](docs/dual_intercept.md#结算反馈复跑)。
+
 改短试飞 07 的接应、回声齐射或断线恢复后，运行 `python3 tests/run_escort_probe.py "$(mktemp -d)"`。核对两端 6、3、0 发截断，已出膛弹的恢复、倒地停表和重试清零。另跑双线截击、普通敌机、救援与蓝牙专项。[掩护试飞复跑](docs/escort_trial.md)
 
 固定试飞用[航线编号](docs/flight_trials.md#固定航线)核对开局条件。改编队或随机取值后跑两种画幅的同输入对照，再回普通局检查随机抽卡。
