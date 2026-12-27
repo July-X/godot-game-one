@@ -133,7 +133,13 @@ def verify_mixed_versions(output, baseline):
                         [GODOT, "--headless", "--path", project, "res://tests/lobby_start_probe.tscn",
                          "--", role, "7777", "expect-mismatch", "discovery-wire"], stdout=log, stderr=subprocess.STDOUT))
                 if host:
-                    time.sleep(.4)
+                    # Both processes use UDP 7778. A cold title can take longer than .4 s.
+                    deadline = time.monotonic() + 12
+                    while b"[LOBBY] host_ready" not in path.read_bytes():
+                        if jobs[0].poll() is not None or time.monotonic() >= deadline:
+                            print("Discovery port not released by host", path, flush=True)
+                            return False
+                        time.sleep(.05)
             codes = [job.wait(timeout=25) for job in jobs]
         except subprocess.TimeoutExpired:
             codes = []

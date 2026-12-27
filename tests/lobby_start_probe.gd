@@ -69,6 +69,7 @@ func _join_announced_room(lobby: Node, host: bool) -> void:
 		# Loopback processes share the discovery port. Relay the production announcement
 		# over UDP after giving its receive socket to the joining process.
 		NetworkDiscovery.stop_all()
+		print("[LOBBY] host_ready")
 		var wire := PacketPeerUDP.new()
 		wire.set_dest_address("127.0.0.1", NetworkDiscovery.DISCOVERY_PORT)
 		var packet := ("%s|Space Bullet Hell|%d" % [NetworkDiscovery.DISCOVERY_RESPONSE, NetworkManager.DEFAULT_PORT]).to_utf8_buffer()
