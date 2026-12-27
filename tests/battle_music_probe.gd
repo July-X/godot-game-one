@@ -23,6 +23,16 @@ func _run() -> void:
 	playback = player.get_stream_playback()
 	BGM.play_bgm()
 	_check("duplicate_phase_keeps_cursor", player.get_stream_playback() == playback)
+	BGM.set_pressure(1)
+	await _wait(.55)
+	_check("combat_lifts_drums_in_place", absf(BGM._cruise.get_sync_stream_volume(1)) < .01
+		and player.get_stream_playback() == playback and is_zero_approx(BGM._cruise.get_sync_stream_volume(0)))
+	BGM.set_pressure(0)
+	await _wait(.25)
+	_check("eases_out_between_bursts", BGM._pulse > .5 and BGM._pulse < 1)
+	await _wait(1.25)
+	_check("quiet_keeps_same_clock", BGM._cruise.get_sync_stream_volume(1) <= -79.9
+		and player.get_stream_playback() == playback)
 
 	BGM.play_boss_bgm()
 	# 固定推进淡出的一部分，避免宿主一帧抖动跨过真正切流的边界。
@@ -37,9 +47,16 @@ func _run() -> void:
 	BGM.play_boss_bgm()
 	settled = await _wait_for_full_gain()
 	_check("boss_has_its_own_loop", player.stream == BGM._boss and player.playing and settled)
-	var lengths := {"title": 40, "cruise": 48, "boss": 40}
+	var lengths := {"title": 40, "cruise": 64, "boss": 40}
 	for stage: String in lengths:
-		var loop: AudioStreamWAV = BGM.get("_" + stage)
+		var loop := BGM._title
+		if stage != "title":
+			var score: AudioStreamSynchronized = BGM.get("_" + stage)
+			loop = score.get_sync_stream(0)
+			var pulse: AudioStreamWAV = score.get_sync_stream(1)
+			_check(stage + "_pulse_in_phase", score.stream_count == 2 and pulse.stereo and pulse.mix_rate == 44100
+				and pulse.loop_mode == AudioStreamWAV.LOOP_FORWARD and pulse.loop_begin == 0
+				and pulse.loop_end * (8 if stage == "cruise" else 6) == loop.loop_end)
 		_check(stage + "_whole_loop", loop.loop_mode == AudioStreamWAV.LOOP_FORWARD and loop.loop_begin == 0
 			and loop.loop_end == lengths[stage] * 44100 and loop.mix_rate == 44100 and loop.stereo)
 
@@ -53,9 +70,12 @@ func _run() -> void:
 
 	var warning_gain: float = SFX._warning_voice.volume_db
 	var hurt_gain: float = SFX._hurt_voice.volume_db
+	BGM.set_pressure(1)
+	await _wait(.55)
 	SFX.play_boss_warning()
 	await _wait(0.09)
-	_check("laser_warning_ducks_music", SFX._warning_voice.playing and player.volume_db < -5.8)
+	_check("laser_warning_ducks_music", SFX._warning_voice.playing and player.volume_db < -5.8
+		and is_zero_approx(BGM._boss.get_sync_stream_volume(1)))
 	SFX.play_player_hurt()
 	_check("priority_sfx_stays_at_original_gain", SFX._hurt_voice.playing
 		and SFX._warning_voice.volume_db == warning_gain and SFX._hurt_voice.volume_db == hurt_gain)
@@ -74,6 +94,7 @@ func _run() -> void:
 	_test_dash_audio()
 	_test_fusion_audio()
 	_test_ordinary_audio()
+	_test_job_audio()
 	await preload("res://tests/audio_drain.gd").finish(get_tree())
 	print("[MUSIC] SUMMARY pass=%d failed=%d" % [_passed, _failed])
 	get_tree().quit(int(_failed > 0))
@@ -156,6 +177,27 @@ func _test_ordinary_audio() -> void:
 	SFX.play_ordinary_shot(2, true, true)
 	_check("echo_answer_uses_higher_pitch", SFX._players.any(func(voice: AudioStreamPlayer):
 		return voice.playing and voice.stream == SFX._echo_shot and is_equal_approx(voice.pitch_scale, 1.19)))
+	SFX.stop_all()
+
+func _test_job_audio() -> void:
+	SFX.play_latch()
+	SFX.play_latch()
+	SFX.play_passenger()
+	SFX.play_supply(false)
+	SFX.play_supply(true)
+	for index in range(1, 4):
+		SFX.play_relay(index)
+	var heard := {}
+	var tones := []
+	for voice: AudioStreamPlayer in SFX._players:
+		if voice.playing:
+			heard[voice.stream] = heard.get(voice.stream, 0) + 1
+			if voice.stream == SFX._relay:
+				tones.append(voice.pitch_scale)
+	_check("five_job_cues_and_latch_limit", heard.size() == 5 and heard.get(SFX._latch, 0) == 1
+		and heard.keys().all(func(clip: AudioStreamWAV):
+			return clip.stereo and clip.loop_mode == AudioStreamWAV.LOOP_DISABLED and clip.get_length() < .56))
+	_check("three_rising_gates", tones.size() == 3 and tones[0] < tones[1] and tones[1] < tones[2])
 	SFX.stop_all()
 
 func _wait(seconds: float) -> void:

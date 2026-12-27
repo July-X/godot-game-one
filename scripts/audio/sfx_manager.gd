@@ -38,6 +38,11 @@ var _ordinary_shots: Array[AudioStreamWAV] = [_effect("needle"), _effect("shear"
 var _claw_shot := _effect("claw")
 var _echo_shot := _effect("echo")
 var _intercept := _effect("intercept")
+var _latch := _effect("latch")
+var _relay := _effect("relay")
+var _passenger := _effect("passenger")
+var _mend := _effect("mend")
+var _overdrive := _effect("overdrive")
 var _stream_laser: AudioStreamWAV = _effect("laser")
 var _stream_player_hurt: AudioStreamWAV = _effect("hurt")
 var _stream_ui_confirm: AudioStreamWAV = _effect("confirm")
@@ -169,6 +174,19 @@ func play_ordinary_shot(kind: int, sentry: bool, follow_up: bool) -> void:
 func play_intercept() -> void:
 	if _admit(_intercept, 0.14):
 		_play_stream(_intercept, _players)
+
+func play_latch() -> void:
+	if _admit(_latch, .055):
+		_play_stream(_latch, _players)
+
+func play_relay(step: int) -> void:
+	_play_stream(_relay, _players, [1.0, 1.1892, 1.4983][clampi(step, 1, 3) - 1])
+
+func play_passenger() -> void:
+	_play_stream(_passenger, _players)
+
+func play_supply(overdrive: bool) -> void:
+	_play_stream(_overdrive if overdrive else _mend, _players)
 
 func play_shield_break() -> void:
 	_break_voice.play()

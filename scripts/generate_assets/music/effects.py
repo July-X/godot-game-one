@@ -137,6 +137,36 @@ def squadron(write):
     write("intercept", .169, intercept)
 
 
+def salvage(write):
+    # Metallic latch, relay gate and a short transponder reply. Centre survives mono.
+    latch = Mix(.23)
+    latch.place(0, bolt(811, 113, .102, .86), .9)
+    latch.place(.041, chime(612, .188, 1.25), .58, -.39)
+    latch.place(.077, bolt(1990, 430, .136, .6), .41, .53)
+    write("latch", .196, latch)
+    ring = Mix(.315)
+    ring.place(0, chime(hz(74), .31, .11), .81)
+    ring.place(.057, chime(hz(81), .255, .16), .43, .42)
+    write("relay", .146, ring)
+    reply = Mix(.52)
+    for i, note in enumerate([74, 81, 86]):
+        reply.place(i*.107, instrument("beacon", note, .285), 1, (i-1)*.42)
+    write("passenger", .192, reply)
+    repair = Mix(.49)
+    for i, note in enumerate([62, 69]):
+        repair.place(i*.129, instrument("glass", note, .36), .8 if i else 1)
+        repair.place(.015+i*.129, chime(hz(note+12), .31, .07), .29, (-1)**i*.35)
+    write("mend", .158, repair)
+    thrust = Mix(.55)
+    t = time(.55)
+    rising = pitch(t, 120, 588, .31)
+    motor = np.sin(rising) + .3*np.sin(2.01*rising)
+    thrust.place(0, motor * gate(t, .044, .28) * np.exp(-t*2))
+    for side in (-1, 1):
+        thrust.place(0, wind(t, 36+side, 520, 4400)*gate(t, .14, .4), .19, .76*side)
+    write("overdrive", .156, thrust)
+
+
 def render(folder):
     folder.mkdir(parents=True, exist_ok=True)
 
@@ -162,6 +192,7 @@ def render(folder):
     write("shoot", .143, gun)
     write("volley", .108, bolt(414, 155, .139, .27))
     squadron(write)
+    salvage(write)
     laser = Mix(.215)
     for side in (-1, 1):
         laser.place(.005, bolt(1680+side*90, 248, .21), .51, side*.62)

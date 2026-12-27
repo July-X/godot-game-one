@@ -38,6 +38,23 @@ def instrument(name, note, seconds):
     f = hz(note)
     p = TAU * f * t
     sin = np.sin
+    if name == "horizon":
+        # Two slow, slightly drifting oscillators and a moving resonant overtone.
+        drift = sin(TAU*.23*t + note)
+        lift = np.sin(np.pi*t/t[-1])**2
+        body = sin(.998*p + .63*drift) + .83*sin(1.002*p - .48*drift)
+        shimmer = sin(2*p + .9*lift*sin(3*p)) + .36*sin(3.003*p + drift)
+        return gate(t, .64, .91) * (.53*body + (.12+.27*lift)*shimmer)
+    if name == "beacon":
+        # Fast metallic onset, then a pair of beating partials that die away slowly.
+        chime = sin(p + .8*sin(3.007*p)*np.exp(-t*6)) + .65*sin(p*1.003)
+        ping = .31*sin(p*2.009) + .18*sin(p*4.71)
+        return gate(t, .012, .36) * (.65*chime*np.exp(-t*1.84) + ping*np.exp(-t*5.1))
+    if name == "pulse":
+        p = pitch(t, f*1.026, f, .018)
+        flutter = (.38+1.2*np.exp(-t*15))*sin(p)
+        body = sin(p+flutter) + .52*sin(2*p+flutter) + .28*sin(3*p)
+        return gate(t, .009, .08) * np.tanh(body*1.31) * np.exp(-t*4)
     if name == "glass":
         # FM tine and a much shorter, inharmonic hammer.
         tine = sin(p + 1.6 * np.exp(-t * 8) * sin(2.006 * p))
