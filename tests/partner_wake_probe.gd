@@ -12,7 +12,8 @@ func run(probe: Node) -> void:
 	var own: Node2D = main._player.get_node("FlightWake")
 	probe._check("local_slot", local == main._player.peer_id and other != local, str(local))
 	probe._check("local_only", own.self_modulate.a == 1.0 and wake.self_modulate.a == 0.5, "")
-	await probe._encounter("compare")
+	if not await probe._encounter("compare"):
+		return
 	await _pair(probe, "crossfire", wing)
 	await probe._join("shared", true)
 	probe._check("one_wake", main._players[1].get_node("FlightWake").self_modulate.a == 1.0

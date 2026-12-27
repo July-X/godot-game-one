@@ -20,7 +20,9 @@ func _run() -> void:
 	if not _require("connected", err == OK and await _wait_until(func(): return NetworkManager.is_online() and not NetworkManager.connected_peers.is_empty(), 8)):
 		return
 	_enter_main_scene()
-	if not _require("pair", await _wait_until(func(): return _cond_both_players() and NetworkManager.recovery.is_reserved(), 8)):
+	# 名单先于输入确认抵达。与合体的 _pair_ready 一致，等到双方都可以操控再召唤。
+	if not _require("pair", await _wait_until(func():
+		return _cond_both_players() and _main._player_entry_ready and NetworkManager.recovery.is_reserved(), 8)):
 		return
 	_guest = NetworkManager.recovery.guest_slot
 	link = _main._fusion
@@ -43,7 +45,8 @@ func _run() -> void:
 		await preload("res://tests/partner_wake_probe.gd").new().run(self)
 		_finish_checks()
 		return
-	await _encounter("first")
+	if not await _encounter("first"):
+		return
 	await _capture("offer")
 	if host:
 		_space()
@@ -61,7 +64,8 @@ func _run() -> void:
 	await _barrier("first-end")
 	if host:
 		_main._boss.die()
-	await _encounter("rewire")
+	if not await _encounter("rewire"):
+		return
 	await _join("rewire", true)
 	if not _require("reconnected", await _rewire("fusion")):
 		return
@@ -71,7 +75,8 @@ func _run() -> void:
 	await _barrier("rewired")
 	if host:
 		_main._boss.die()
-	await _encounter("kill")
+	if not await _encounter("kill"):
+		return
 	await _join("kill", true)
 	if host:
 		_main._boss.take_damage(_main._boss.get_shield_hp(), 1)
@@ -81,7 +86,8 @@ func _run() -> void:
 		_touch()
 	_check("lethal_shot_releases_both", await _wait_until(func(): return not link.active and not is_instance_valid(_main._boss), 3)
 		and link.shots == 1 and _main._hud._skill_bar.visible and _main._players[_guest].visible, "")
-	await _encounter("down")
+	if not await _encounter("down"):
+		return
 	await _join("down", false)
 	if host:
 		_main._players[1].force_kill()
@@ -144,7 +150,7 @@ func _live_battle() -> void:
 	await _wait_seconds(0.7)
 	_finish_checks()
 
-func _encounter(label: String) -> void:
+func _encounter(label: String) -> bool:
 	await _barrier(label + "_begin")
 	var pilot: Node = _main._player
 	pilot._motion.stop_for_downed()
@@ -156,12 +162,18 @@ func _encounter(label: String) -> void:
 		_main._boss._stop_entry_motion()
 		_main._boss.global_position = AT
 		_main._boss.set_physics_process(false)
-	if not _require(label + "_offer", await _wait_until(func(): return link.available and link.panel.visible, 4)):
-		return
+	var offered := await _wait_until(func(): return link.available and link.panel.visible, 4)
+	if not offered:
+		_log("offer timeout: playable=%s pair_ready=%s entry=%s boss=%s available=%s visible=%s" % [
+			link._can_play(), link._pair_ready(), _main._player_entry_ready, is_instance_valid(_main._boss),
+			link.available, link.panel.visible])
+	if not _require(label + "_offer", offered):
+		return false
 	_boss_id = _main._boss.entity_id
 	_check(label + "_safe", _main._hud._safe_rect.encloses(link.panel.get_global_rect())
 		and not link.panel.get_global_rect().intersects(_main._hud._skill_bar.get_global_rect()), "")
 	await _barrier(label + "_visible")
+	return true
 
 func _join(label: String, driver_first: bool) -> void:
 	if driver_first == host:

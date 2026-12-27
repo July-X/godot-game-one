@@ -621,8 +621,7 @@ Invalid packet received. Requested node was not found.
 这是既有设计的固有现象，丢掉的包由 `_request_entity_snapshot_from_host()`
 自愈机制补齐（`_rpc_sync_entity_positions` 见到未知实体 ID 时触发）。
 
-`tests/run_probe.sh` 显式放行这一类噪音，但会打印计数；数量暴涨说明同步链路
-真的退化了，应作为回归处理。
+`tests/run_probe.sh` 会打印这类错误的数量。标准回放直接建房，不经过标题和大厅。过去加入端每次连接都等满 200 毫秒才进场。房主在这段时间已能发包，因此直连回放现在收到连接成功信号就继续加载，只在未成功时保留轮询间隔。冷启动和真实进房另用 `tests/run_lobby_entry_probe.py` 检查，要求双方都没有寻址错误。
 
 ### 11.9 玩家节点生成时序
 

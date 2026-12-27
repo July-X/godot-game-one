@@ -499,7 +499,8 @@ func _client_scenario() -> void:
 		elif link_state[0] == "idle":
 			NetworkManager.join_host("127.0.0.1", _port)
 			link_state[0] = "connecting"
-		await _wait_seconds(0.2)
+		# 直连探针跳过大厅。连接成功后立即挂上 Main，以免空等时错过首批场景消息。
+		await _wait_until(func(): return link_state[0] == "ok" and NetworkManager.is_online(), 0.2)
 	_check("c0.joined_host", joined, "attempts=%d link_state=%s" % [attempts, str(link_state[0])])
 	if not joined:
 		return
