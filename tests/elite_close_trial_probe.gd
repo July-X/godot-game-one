@@ -2,6 +2,8 @@ extends "res://tests/opening_trial_probe.gd"
 
 const CloseScene := preload("res://scenes/elite_close_trial.tscn")
 const Close := preload("res://scripts/battle/trials/elite_close_trial.gd")
+const RETREAT_TICK := 7 * 60
+const PULL_BACK_TICKS := 36
 
 var close_trial: Close
 var break_tick := -1
@@ -11,7 +13,6 @@ var frames: Array = []
 var bonus: Array = []
 var flight: Array = []
 var _replay: Array = []
-var _aim := Vector2.ZERO
 var _late_contact := false
 
 func _run() -> void:
@@ -115,17 +116,21 @@ func _planned_stick(route: String) -> Vector2:
 	var target := trial.field * Vector2(axis, .78)
 	var at: Vector2 = trial._player.position
 	var since_break := trial.trial_tick - break_tick if break_tick >= 0 else -1
-	var leave := (route == "early" and since_break >= 0) or (route == "press" and age >= 410) \
+	var leave := (route == "early" and since_break >= 0) or (route == "press" and age >= RETREAT_TICK) \
 		or (route == "late" and (_late_contact or since_break >= 236))
+	# 晚进路线先绕开第一轮。其余路线等瞄准落定再侧移，避免急转后停在预判弹线上。
+	var sidestep_tick := 286 if route == "late" else 296
 	if age < 36:
 		target.x = width * .46
+	elif route == "press" and age >= RETREAT_TICK + PULL_BACK_TICKS and is_instance_valid(trial._elite):
+		# 拉开 0.6 秒后转身射击，保持在近身圈外，仍要用同一根摇杆避让回击。
+		var enemy: Vector2 = trial._elite.position
+		target = _approach(at, enemy, enemy.y + Close.CLOSE_RANGE + 4.0)
 	elif route == "dodge" or leave:
-		var sweep := age if route == "dodge" else maxi(0, age - 410)
+		var sweep := age if route == "dodge" else maxi(0, age - RETREAT_TICK)
 		target.x = width * .12 + pingpong(width * .48 + sweep * 3.6, width * .76)
 		target.y = trial.field.y * .82
-	elif route == "early":
-		target.y -= clampf((age - 158) * 3.75, 0, 310.0)
-	elif age < 286:
+	elif age < sidestep_tick:
 		target.y -= clampf((age - 193) * 1.8, 0, 298.0)
 	elif age < 333:
 		target.x += 92.0
@@ -134,14 +139,17 @@ func _planned_stick(route: String) -> Vector2:
 		target.x = width * .62
 		target.y = at.y
 	else:
-		if _aim == Vector2.ZERO or route == "late":
-			_aim = trial._elite.position if is_instance_valid(trial._elite) else Vector2(width * .5, 120)
+		# 自动主炮随朝向开火，回切时跟随可见的猎手，避免继续朝入场时的空位射击。
+		var aim: Vector2 = trial._elite.position if is_instance_valid(trial._elite) else Vector2(width * .5, 120)
 		var floor_y := 256.0
 		if route == "late":
-			floor_y = 368.0 if since_break < 0 else _aim.y + 150.0
-		target = at.lerp(_aim, clampf((at.y - floor_y) / maxf(1.0, at.y - _aim.y), 0.0, 1.0))
+			floor_y = 368.0 if since_break < 0 else aim.y + 150.0
+		target = _approach(at, aim, floor_y)
 	var desired := ((target - at) * 7).limit_length(trial._player.move_speed)
 	return _avoid_visible_bullets(desired) if leave or route in ["dodge", "late"] else desired
+
+func _approach(at: Vector2, aim: Vector2, floor_y: float) -> Vector2:
+	return at.lerp(aim, clampf((at.y - floor_y) / maxf(1.0, at.y - aim.y), 0.0, 1.0))
 
 func _observe_node(node: Node) -> void:
 	super._observe_node(node)

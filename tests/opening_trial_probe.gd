@@ -312,11 +312,13 @@ func _steer(route: String) -> void:
 	var final_age := now - Opening.FINALE_TICK
 	if _push_finale and final_age >= -108 and final_age <= 302:
 		var axis := 1.0 - Opening.CLUSTER_X + Opening.FINALE_SHIFT
-		target.x = trial.field.x * axis - clampf((final_age - 202) * 3.2, 0, 38)
+		# 齐射后再直飞 8 帧，让两种画幅的对照航线都实际穿过未被截断的扇弹。
+		target.x = trial.field.x * axis - clampf((final_age - 210) * 3.2, 0, 38)
 		target.y -= clampf((final_age - 148) * 1.73, 0, 235)
 	elif final_age >= -108:
 		var width := trial.field.x
-		var sweep_step := 4.0 if route == "dodge" and width > 1280.0 else 3.45
+		# 两种画幅用同一绕行速度，约为玩家极速的九成，留出转向避弹的余量。
+		var sweep_step := 3.9 if route == "dodge" else 3.45
 		target.x = width * .11 + pingpong(width * .54 + maxi(final_age, 0) * sweep_step, width * .78)
 		var returning := final_age < 0 or (_push_finale and final_age <= 435)
 		target.y = trial.field.y * .82 if returning else trial._player.position.y
@@ -342,7 +344,9 @@ func _steer(route: String) -> void:
 			var x: float = {
 				"column": Opening.COLUMN_X, "cluster": Opening.CLUSTER_X, "wing": Opening.WING_X,
 			}[route]
-			target.x = trial.field.x * x - (22 if route == "wing" else 0)
+			# 双炮口各偏 12。用右炮口对准聚团前排，避免另一颗弹抢先擦到右后排。
+			var offset := 22 if route == "wing" else 12 if route == "cluster" else 0
+			target.x = trial.field.x * x - offset
 			var turn := 153 if route == "column" else 147
 			if route in ["column", "wing"] and age >= turn:
 				target.x = trial._player.position.x
@@ -418,8 +422,22 @@ func _projected_clearance(desired: Vector2, bullets: Array) -> float:
 func _centered_cards() -> bool:
 	var panel: Control = trial._hud._draft_panel
 	var safe := SafeArea.for_viewport(get_viewport())
-	return panel.visible and safe.encloses(panel.get_global_rect()) and trial._hud._draft_card_buttons.size() == 3 \
-		and absf(panel.get_global_rect().get_center().y - safe.get_center().y) < 2.0
+	var cards := panel.get_global_rect()
+	var keys: Rect2 = trial._hud._skill_bar.get_global_rect()
+	# 触摸时整组上移给技能键留出 8 个画布单位，不能按键鼠布局断言纵向正中。
+	var center := safe.get_center()
+	center.y = minf(center.y, keys.position.y - cards.size.y * .5 - 8.0)
+	if not panel.is_visible_in_tree() or not safe.encloses(cards) or cards.intersects(keys) \
+			or cards.get_center().distance_to(center) >= 2.0:
+		return false
+	var right := cards.position.x
+	for button: Button in trial._hud._draft_card_buttons:
+		var rect := button.get_global_rect()
+		if not button.is_visible_in_tree() or button.disabled or not rect.has_area() \
+				or not cards.encloses(rect) or rect.position.x < right:
+			return false
+		right = rect.end.x
+	return trial._hud._draft_card_buttons.size() == 3
 
 func _observe_node(node: Node) -> void:
 	if node is Enemy and node.get_parent() == trial:
