@@ -114,8 +114,7 @@ func _enter_main_scene() -> void:
 
 ## 逐帧检查玩家节点的同步归属（只在客户端跑）
 ##
-## 玩家节点位置没有走 main.gd 的手工实体同步（那条只覆盖 _entities 里的
-## 敌人/子弹/掉落物），完全依赖 player.tscn 上的 MultiplayerSynchronizer。
+## main.gd 通过玩家位置上报和批量广播同步飞机。
 ## 因此要同时验证两个方向：
 ##   - 远端 P1 幽灵必须跟到 Host 挪动的位置（Host → Client 通路）
 ##   - 本机 P2 不能被 Host 幽灵的坐标拽走（Client → Host 不能反向覆盖自己）
@@ -184,9 +183,9 @@ func _cond_p1_gone() -> bool:
 
 
 func _cond_local_node() -> bool:
-	if not _main_alive():
+	if not _main_alive() or not NetworkManager.is_online():
 		return false
-	return _main.get_node_or_null(str(multiplayer.get_unique_id())) != null
+	return _main.get_node_or_null(str(NetworkManager.local_player_id())) != null
 
 
 ## 场景树里实际存在的玩家节点数。玩家有两条生成路径（引擎场景复制 + 手工 RPC），
@@ -233,15 +232,19 @@ func _host_scenario() -> void:
 	if not ready_ok:
 		return
 
-	var joined: bool = await _wait_until(_cond_both_players, 40.0)
+	# 只有房主放标记前才需等客机确认出生并上报坐标，否则标记会写进初始快照。
+	var joined: bool = await _wait_until(func():
+		return _cond_both_players() and _main._player_entry_ready and _main.get_player_report_count() > 0, 40.0)
 	_check("h2.client_joined", joined,
-		"peers=%d players=%d alive=%d" % [
+		"peers=%d players=%d alive=%d ready=%s reports=%d" % [
 			NetworkManager.connected_peers.size(),
-			_main._players.size(), _main._alive_players.size()])
+			_main._players.size(), _main._alive_players.size(),
+			_main._player_entry_ready, _main.get_player_report_count()])
 	if not joined:
 		return
 
-	var client_id: int = NetworkManager.connected_peers[0]
+	# 慢加载触发重连时，连接编号会变，分数、飞机和拾取仍属于原来的槽位。
+	var client_id := NetworkManager.slot_for_peer(NetworkManager.connected_peers[0])
 
 	await _wait_seconds(2.0)
 	await _check_swift_slots()
@@ -255,7 +258,7 @@ func _host_scenario() -> void:
 	## 制造两端分数差，验证记分牌跨端刷新 + 槽位标签
 	GameState.add_score(500, 1)
 	GameState.add_score(700, client_id)
-	GameState.force_sync_to_peer(client_id)
+	GameState.force_sync_to_peer(NetworkManager.peer_for_slot(client_id))
 	await _wait_seconds(1.5)
 	await _verify_peer_labels("h4")
 	_check("h5.exactly_two_player_nodes", _player_node_count() == 2,
@@ -296,7 +299,7 @@ func _grant_health_buffer(peer_id: int, hp: int = 100000) -> void:
 
 ## 把两个玩家节点挪到标记位置，验证同步归属方向正确
 ##
-## Host 侧断言：P2 幽灵留在标记点（说明客户端没把本机位置推过来覆盖它）
+## Host 侧断言：P2 幽灵离开标记点，回到客户端上报的真实位置。
 ## 客户端侧断言（c4）：P1 幽灵跟到标记点（说明远端玩家位置仍在同步）
 func _verify_sync_authority(client_id: int) -> void:
 	if not is_instance_valid(_main._player):
@@ -306,9 +309,6 @@ func _verify_sync_authority(client_id: int) -> void:
 	if _main._players.has(client_id) and is_instance_valid(_main._players[client_id]):
 		(_main._players[client_id] as Node2D).position = SYNC_MARKER_GHOST_P2
 	await _wait_seconds(2.5)
-	## 玩家位置不走 main.gd 的手工实体同步（那条只覆盖 _entities），
-	## 完全靠 player.tscn 的 MultiplayerSynchronizer，所以 Host 上的 P2 幽灵
-	## 必须被客户端的权威坐标拉回客户端真实位置，而不是冻在 Host 挪的标记点。
 	var expected: Vector2 = _main._get_networked_player_spawn_position(client_id)
 	var err: float = -1.0
 	var from_marker: float = -1.0
@@ -335,7 +335,7 @@ func _verify_peer_labels(tag: String) -> void:
 		return
 	var client_id: int = -1
 	if NetworkManager.connected_peers.size() > 0:
-		client_id = NetworkManager.connected_peers[0]
+		client_id = NetworkManager.slot_for_peer(NetworkManager.connected_peers[0])
 	var l1: String = hud._peer_label(1)
 	var l2: String = hud._peer_label(client_id)
 	var scores_text: String = ""
@@ -349,7 +349,7 @@ func _verify_peer_labels(tag: String) -> void:
 	var ok: bool = l1 == "P1" and l2 == "P2" and leaked.is_empty() \
 		and scores_text.contains("P1") and scores_text.contains("P2")
 	_check(tag + ".label", ok,
-		"raw_client_peer_id=%d l1=%s l2=%s scores='%s' leaked=%s" % [
+		"client_slot=%d l1=%s l2=%s scores='%s' leaked=%s" % [
 			client_id, l1, l2, scores_text, str(leaked)])
 
 
@@ -509,9 +509,9 @@ func _client_scenario() -> void:
 	_check("c1.main_scene_loaded", ready_ok, "")
 	if not ready_ok:
 		return
-	var my_id: int = multiplayer.get_unique_id()
 	var has_node: bool = await _wait_until(_cond_local_node, 25.0)
-	_check("c2.local_player_node", has_node, "my_peer_id=%d" % my_id)
+	var my_id := NetworkManager.local_player_id()
+	_check("c2.local_player_node", has_node, "my_slot=%d" % my_id)
 	if not has_node:
 		return
 
@@ -598,7 +598,7 @@ func _verify_peer_labels_client(my_id: int, tag: String) -> void:
 	var ok: bool = self_label == "P2" and leaked.is_empty() \
 		and scores_text.contains("P1") and scores_text.contains("P2")
 	_check(tag + ".label", ok,
-		"raw_my_peer_id=%d self_label=%s scores='%s' leaked=%s" % [
+		"my_slot=%d self_label=%s scores='%s' leaked=%s" % [
 			my_id, self_label, scores_text, str(leaked)])
 
 
