@@ -6,6 +6,19 @@
 
 普通机出膛按弹型区分音色。双钳左右短响，回声分两次应答，成功截击再给一次清亮的确认声。音色由原有的 `effects.py` 离线合成。密集齐射按音色限频，在共享声部播放，受击、破盾和母舰警报继续使用独立声部。
 
+桌面左下角保留一行方向键与鼠标提示。释放光标后可以点技能，再按 Esc 才恢复跟随。用图形模式运行 `tests/live_flight_probe.tscn` 检查点击后光标仍可用，模拟触屏时提示隐藏。
+
+复验音效需在有 NumPy 的 Python 环境中生成。导入后的检查按真实时间运行。最后一条命令录制一轮模拟双指操控，开场包含一次截击机会，正式普通局由波次导演排期。
+
+```bash
+out=$(mktemp -d)
+python3 scripts/generate_assets/music/compose.py "$out" --only fx
+diff -qr -x '*.import' assets/audio/fx "$out/fx"
+godot --headless --path . res://tests/battle_music_probe.tscn
+godot --path . --windowed --resolution 1280x720 --fixed-fps 60 --quit-after 1290 \
+  --write-movie "$out/flight.avi" res://tests/live_flight.tscn -- sound
+```
+
 Godot 4.6.2 本机复跑通过 29 项音频检查。用 `tests/flight_replay.tscn` 录制八机蓄力和母舰红焰两段同场回放，原始立体声真峰值分别为 −7.2 和 −2.4 分贝（相对数字满刻度）。普通段记录到敌我双方共 119 次子弹入场，红焰段在进入核心约 183 毫秒时闪避脱离。
 
 ## 闪避掠过声

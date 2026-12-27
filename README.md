@@ -187,6 +187,25 @@ godot-game-one/
 - `backup_3d/` 是旧 3D 版本完整存档，**已废弃**，文档与实现均不再参考
 - `docs/architecture.md` 之外的历史设计文档（`AI_HANDOFF_2026-05-12.md` 等）按时间点记录，允许保留当时状态
 
+## 边改边试
+
+需要 Godot 4.6 和 Python 3.9 以上版本。引擎不在搜索路径里时，用环境变量 `GODOT` 指定可执行文件。
+
+```bash
+python3 scripts/dev.py live          # 循环演示，默认静音
+python3 scripts/dev.py live --touch --sound  # 从触屏试驾开始
+python3 scripts/dev.py play          # 正式标题入口
+python3 scripts/dev.py check         # 主场景和常用回归
+python3 scripts/dev.py apk           # Android 调试包
+python3 scripts/dev.py mac           # macOS 调试压缩包
+```
+
+演示窗口按 Tab 切到键鼠，按 F6 切到模拟触屏。再按同一个键回到演示。左半屏按住拖动，右边点技能。桌面模拟一根手指，可用 Shift 配合拖杆闪避。M 开关声音，F5 重试。保存脚本、场景或素材后，新窗口会沿用驾驶方式和声音开关，重新开始战斗。新窗口通过前 20 帧检查后，旧窗口自动关闭。关闭试玩窗口或按 Ctrl+C 结束监听。
+
+日常调手感用 `live`，修改脚本无需导出。素材有变化才会检查导入缓存，离线工具重新生成的同内容素材可以复用。预检报错时上一次能玩的窗口会保留，改好后再保存即可。可用 `python3 tests/dev_probe.py` 单独验证缓存更新和错误识别。
+
+导出使用当前 Godot 版本的默认模板，文件放在 `.godot/dev/`，不携带测试场景和编辑器助手。Android 还需要[项目构建模板、安卓开发工具和 Java 环境](docs/first_card_trial.md#android-调试导出)。Mac 调试包使用本地临时签名。
+
 ## 验证
 
 ```bash

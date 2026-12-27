@@ -157,6 +157,10 @@ godot --headless --path . res://tests/mobile_check.tscn
 
 改摇杆推力、方向键或定向闪避时运行 `godot --headless --fixed-fps 60 --path . res://tests/steering_probe.tscn`，检查微移、正交与反向急转、越界回拉和闪避后松手。改哨兵出招时按[普通敌机出招](docs/ordinary_enemy_attacks.md)复跑，包含断线清理、丢弃旧序号、加延迟、客机计分和预告超时。
 
+`python3 scripts/dev.py live` 打开循环演示，F6 用鼠标模拟一根手指。调试导出和常用回归见[边改边试](README.md#边改边试)。快速检查不覆盖完整图形和联机门禁。
+
+修改预览监听或输入交接时，运行 `python3 tests/dev_probe.py` 和图形模式的 `godot --path . --windowed --resolution 960x540 --fixed-fps 60 res://tests/live_flight_probe.tscn`。图形窗口会额外检查 Esc 释放鼠标、点击技能并重新接管。
+
 涉及 `hud.gd` / 场景结构的改动，还必须额外跑主场景运行验证
 （`--quit` 不覆盖 `_ready` / `_process` 链路）：
 
