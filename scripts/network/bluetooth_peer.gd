@@ -1,11 +1,13 @@
 extends MultiplayerPeerExtension
-## One secure, already paired Bluetooth link. The game sees the same two slots and
+## One secure Bluetooth link. First-time system pairing precedes the game handshake.
+## The game sees the same two slots and
 ## SceneMultiplayer messages as on desktop. No IP address, relay or network device.
 const HOST := 1
 const GUEST := 2
 const FRAME_LIMIT := 256 * 1024
 const HEADER := 6
 const CONNECT_TIMEOUT_MS := 12_000
+const PAIR_TIMEOUT_MS := 65_000
 const FRAME_BUDGET := 128
 
 var _radio: Object
@@ -24,6 +26,7 @@ var _failed := false
 var partner_label := ""
 var lock_partner := false
 var sent_bytes := 0
+var phase := "opening"
 
 func open(radio: Object, host: bool, address := "") -> Error:
 	_radio = radio
@@ -43,6 +46,13 @@ func _poll() -> void:
 	if _token == 0:
 		return
 	var state: String = _radio.radioState(_token)
+	if phase != state:
+		# Only the system pairing screen gets extra time. A paired connection never waits a minute.
+		if state == "pairing":
+			_until = Time.get_ticks_msec() + PAIR_TIMEOUT_MS
+		elif phase == "pairing":
+			_until = Time.get_ticks_msec() + CONNECT_TIMEOUT_MS
+		phase = state
 	if state == "connected" and not _peer_up:
 		if _refuse:
 			_drop()
@@ -63,7 +73,7 @@ func _poll() -> void:
 				break
 		if not _inbox.is_empty():
 			return
-	if state in ["closed", "denied"] or _failed or (not _peer_up and not _host and Time.get_ticks_msec() >= _until):
+	if state in ["closed", "denied", "unpaired", "unsupported"] or _failed or (not _peer_up and not _host and Time.get_ticks_msec() >= _until):
 		_drop()
 
 func _drop() -> void:

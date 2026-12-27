@@ -27,11 +27,60 @@ func _run() -> void:
 	lobby._retry_search.pressed.emit()
 	await _wait_seconds(.08)
 	_check("pairing_help", "配对" in lobby._lbl_join_status.text and radio.opens == 0, "")
-	radio.devices = devices
+	_check("no_bonds_starts_real_search", radio.scanning and lobby._host_buttons.is_empty(), "")
+	radio.discovered = [{"id":"paired", "name":"星海平板"}, {"id":"paired", "name":"星海平板"}, {"id":null}]
+	await _wait_seconds(.32)
+	_check("nearby_phone_or_tablet_deduped", lobby._host_buttons.size() == 1 and
+		lobby._host_buttons.paired.text == "星海平板" and "首次" in lobby._host_buttons.paired.detail, "")
 	lobby._btn_back.pressed.emit()
 	await _wait_seconds(.08)
+	_check("back_cancels_nearby_scan", not radio.scanning and lobby._host_buttons.is_empty(), "")
+	radio.devices = devices
+	radio.scan_state = "unavailable"
+	lobby._btn_be_client.pressed.emit()
+	_check("paired_still_usable_without_scan", lobby._host_buttons.has("paired")
+		and not lobby._retry_search.disabled and "卓易通" in lobby._lbl_join_status.text, "")
+	radio.scan_state = "searching"
+	radio.devices = '[{"id":"last","name":"耳机"},{"id":"paired","name":"旧名称"}]'
+	radio.discovered.append({"id":"phone","name":"远航号"})
+	lobby._retry_search.pressed.emit()
+	await _wait_seconds(.32)
+	_check("nearby_before_old_bonds", lobby._host_buttons.size() == 3
+		and lobby._host_list.get_child(2) == lobby._host_buttons.last
+		and "在附近" in lobby._host_buttons.paired.detail and "附近 2" in lobby._lbl_scan_hint.text,
+		lobby._lbl_scan_hint.text)
+	radio.discovered.pop_back()
+	radio.forced_state = "unpaired"
+	lobby._host_buttons.paired.pressed.emit()
+	await _wait_seconds(.12)
+	_check("retry_after_pairing_cancel", "未完成" in lobby._lbl_scan_hint.text
+		and not lobby._retry_search.disabled and "重新搜索" in lobby._retry_search.text and not radio.scanning,
+		lobby._lbl_scan_hint.text)
+	radio.forced_state = ""
+	lobby._btn_back.pressed.emit()
+	await _wait_seconds(.08)
+	radio.devices = "[]"
 	if _role == "host":
+		radio.forced_state = "unsupported"
 		lobby._btn_be_host.pressed.emit()
+		await _wait_seconds(.12)
+		_check("unsupported_listener_stops_waiting", lobby._retry_host.visible and not lobby._reveal.visible
+			and "监听" in lobby._lbl_host_status.text, lobby._lbl_host_status.text)
+		radio.forced_state = ""
+		lobby._btn_back.pressed.emit()
+		await _wait_seconds(.08)
+		lobby._btn_be_host.pressed.emit()
+		_check("open_before_first_pair", radio.listener.is_listening() and lobby._reveal.visible, "")
+		radio.reveal = "declined"
+		lobby._reveal.pressed.emit()
+		await _wait_seconds(.08)
+		_check("declined_visibility_keeps_listener", radio.listener.is_listening() and not lobby._reveal.disabled
+			and "未开启" in lobby._lbl_host_status.text, "")
+		radio.reveal = "visible"
+		lobby._reveal.pressed.emit()
+		await _wait_seconds(.08)
+		_check("visible_limited_window", "本机可见" in lobby._reveal.text
+			and "未开启" not in lobby._lbl_host_status.text and not lobby._settings.visible, lobby._reveal.text)
 		_check("local_name_shown", "远航号 一队" in lobby._host_detail.text, lobby._host_detail.text)
 		lobby._btn_back.pressed.emit()
 		await _wait_seconds(.08)
@@ -53,12 +102,15 @@ func _run() -> void:
 					await get_tree().process_frame
 			_check("touch_dispatch_before_scene_change", lobby.is_inside_tree() and lobby._launching, "")
 	else:
+		await _wait_seconds(.48)
 		lobby._btn_be_client.pressed.emit()
-		_check("paired_device_list", lobby._host_buttons.size() == 1 and not lobby._scan_active, "")
+		await _wait_seconds(.16)
+		_check("nearby_device_list", lobby._host_buttons.size() == 1 and not lobby._scan_active, "")
 		var device: Button = lobby._host_list.get_child(0)
+		var attempts := radio.opens
 		device.pressed.emit()
 		device.pressed.emit()
-		_check("one_dial", radio.opens == 1 and lobby._joining, "")
+		_check("one_dial", radio.opens == attempts + 1 and lobby._joining and not radio.scanning and radio.stale_scans == 0, "")
 	var ready := await _wait_until(func():
 		var current := get_tree().current_scene
 		if not is_instance_valid(current) or current.scene_file_path != MAIN_SCENE:

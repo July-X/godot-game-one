@@ -23,4 +23,5 @@ android/build/**
 !android/build/src/main/java/com/godot/game/harmony/HarmonyNearbyGamePlugin.kt
 !android/build/src/main/java/com/godot/game/harmony/FlightChannel.java
 !android/build/src/main/java/com/godot/game/harmony/FlightRadioPlugin.java
+!android/build/src/main/java/com/godot/game/harmony/NearbyDevices.java
 *.apk

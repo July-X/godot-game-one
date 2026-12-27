@@ -116,14 +116,19 @@ class PreviewTest(unittest.TestCase):
 
 
 class BluetoothExportTest(unittest.TestCase):
-    def check_archive(self, permission="BLUETOOTH_CONNECT", encoding="utf-8", channel=True):
+    def check_archive(self, permission="BLUETOOTH_CONNECT", encoding="utf-8", channel=True, discovery=True, search=True):
         manifest = ("org.godotengine.plugin.v2.FlightRadio com.godot.game.harmony.FlightRadioPlugin "
+                    "android.permission.BLUETOOTH_SCAN android.permission.BLUETOOTH_ADVERTISE "
                     "android.permission." + permission)
         with ZipFile(io.BytesIO(), "w") as apk:
             apk.writestr("AndroidManifest.xml", manifest.encode(encoding))
             apk.writestr("classes.dex", "Lcom/godot/game/harmony/FlightRadioPlugin;")
             if channel:
                 apk.writestr("classes3.dex", "Lcom/godot/game/harmony/FlightChannel;")
+            if discovery:
+                apk.writestr("classes4.dex", "Lcom/godot/game/harmony/NearbyDevices;")
+            if search:
+                apk.writestr("classes5.dex", "radioReveal radioVisibility radioSearch radioResults radioStopSearch")
             dev.check_bluetooth_apk(apk)
 
     def test_multidex_manifest_string_pools(self):
@@ -131,6 +136,10 @@ class BluetoothExportTest(unittest.TestCase):
             self.check_archive(encoding=encoding)
 
     def test_missing_radio_or_network_permission(self):
+        with self.assertRaisesRegex(RuntimeError, "radioSearch"):
+            self.check_archive(search=False)
+        with self.assertRaisesRegex(RuntimeError, "NearbyDevices"):
+            self.check_archive(discovery=False)
         with self.assertRaisesRegex(RuntimeError, "FlightChannel"):
             self.check_archive(channel=False)
         with self.assertRaisesRegex(RuntimeError, "AndroidManifest"):

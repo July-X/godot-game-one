@@ -5,6 +5,7 @@ signal game_start_requested
 const SafeArea := preload("res://scripts/ui/battle_safe_area.gd")
 const RouteRules := preload("res://scripts/battle/trials/rift_route_rules.gd")
 const EntryCard := preload("res://scripts/ui/entry_card.gd")
+const NearbySearch := preload("res://scripts/network/nearby_search.gd")
 const LAN_PROTOCOL := "space-bullet-hell-lan:13"
 const VERSION_WAIT_MS := 3000
 const VERSION_ERROR := "联机版本不兼容，请将两台设备更新到同一版本后重试"
@@ -30,6 +31,10 @@ var _bluetooth := false
 var _permission_pending := false
 var _app_settings := false
 var _return_from_settings := false
+var _nearby: NearbySearch
+var _search_requested := false
+var _paired := {}
+var _seen := {}
 
 @onready var _column: VBoxContainer = $VBox
 @onready var _title: Label = $VBox/Title
@@ -46,6 +51,7 @@ var _return_from_settings := false
 @onready var _lbl_host_status: Label = $VBox/PanelHost/LblHostStatus
 @onready var _host_detail: Label = $VBox/PanelHost/HostDetail
 @onready var _retry_host: Button = $VBox/PanelHost/RetryHost
+@onready var _reveal: Button = $VBox/PanelHost/Reveal
 @onready var _panel_join: VBoxContainer = $VBox/PanelJoin
 @onready var _lbl_scan_hint: Label = $VBox/PanelJoin/LblScanHint
 @onready var _lbl_join_status: Label = $VBox/PanelJoin/LblJoinStatus
@@ -61,6 +67,8 @@ func _enter_tree() -> void:
 	get_tree().quit_on_go_back = false
 
 func _exit_tree() -> void:
+	if _nearby:
+		_nearby.stop()
 	get_tree().quit_on_go_back = _saved_quit_on_go_back
 
 func _ready() -> void:
@@ -75,11 +83,15 @@ func _ready() -> void:
 	_connect_signals()
 	_bluetooth = NetworkManager.uses_bluetooth()
 	if _bluetooth:
+		_nearby = NearbySearch.new(NetworkManager.radio)
+		_nearby.visibility.connect(_update_visibility)
+		_nearby.results.connect(_show_radio_results)
+		_reveal.pressed.connect(_nearby.start.bind(true, true))
 		_btn_be_host.text = "蓝牙开房"
-		_btn_be_host.detail = "等搭档连接本机"
+		_btn_be_host.detail = "开房后可让搭档发现本机"
 		_btn_be_client.text = "连接搭档"
-		_btn_be_client.detail = "从已配对设备选择房主"
-		_retry_search.text = "刷新设备"
+		_btn_be_client.detail = "搜索附近或选择已配对设备"
+		_retry_search.text = "搜索附近设备"
 		_settings.pressed.connect(_open_radio_settings)
 	else:
 		HarmonyBridge.refresh_plugin_binding()
@@ -128,6 +140,15 @@ func _process(_delta: float) -> void:
 	if _permission_pending:
 		_prepare_radio(false)
 	var now := Time.get_ticks_msec()
+	if _nearby:
+		_nearby.poll(now)
+		var link := multiplayer.multiplayer_peer as NetworkManager.BluetoothPeer
+		if _joining and link and link.phase == "pairing":
+			_lbl_scan_hint.text = "等待系统配对"
+			_lbl_join_status.text = "请在两台设备上核对配对码并确认。若没有弹窗，请查看通知栏。"
+		elif _joining and link and link.phase == "opening" and _lbl_scan_hint.text == "等待系统配对":
+			_lbl_scan_hint.text = "配对完成，正在连接房主"
+			_lbl_join_status.text = "请保持两台设备的蓝牙开启。"
 	if _version_deadline > 0 and now >= _version_deadline:
 		_show_version_error()
 	if _scan_active and _search_deadline > 0 and now >= _search_deadline:
@@ -167,7 +188,7 @@ func _show_panel(mode: LobbyMode, title: String) -> void:
 func _show_mode_select() -> void:
 	_subtitle.text = "双方请从「试飞任务 → 裂隙航道 → 双线截击」进入"
 	if _bluetooth and not _dual_intercept:
-		_subtitle.text = "首次连接请先在系统蓝牙设置中配对。无需 Wi-Fi 或热点。"
+		_subtitle.text = "手机与平板蓝牙直连。首次开房请点「让搭档发现我」。"
 	_show_panel(LobbyMode.NONE, "双线截击 · 双人房间" if _dual_intercept else "双人联机")
 	_btn_be_host.grab_focus()
 
@@ -185,6 +206,7 @@ func _show_host_panel() -> void:
 	_rift_rule.select(1 if _dual_intercept else 0)
 	_reset_host_actions()
 	_retry_host.hide()
+	_reveal.hide()
 	_occupancy.text = "— / 2"
 	_lbl_host_status.text = "正在创建房间"
 	_host_detail.hide()
@@ -207,6 +229,7 @@ func _show_host_panel() -> void:
 func _on_join_mode_selected() -> void:
 	if _back_pending or (_mode == LobbyMode.JOIN and not _retry_search.visible):
 		return
+	_search_requested = _mode == LobbyMode.JOIN
 	_leave_panel()
 	_show_join_panel()
 
@@ -214,6 +237,7 @@ func _show_join_panel() -> void:
 	_show_panel(LobbyMode.JOIN, "连接搭档" if _bluetooth else "加入附近房间")
 	_confirm_rift_rule.hide()
 	_room_scroll.hide()
+	_retry_search.disabled = false
 	_retry_search.show()
 	if _bluetooth:
 		_prepare_radio(true)
@@ -229,6 +253,8 @@ func _show_join_panel() -> void:
 		_on_host_list_updated(HarmonyBridge.get_discovered_hosts())
 
 func _leave_panel() -> void:
+	_paired.clear()
+	_seen.clear()
 	_permission_pending = false
 	_return_from_settings = false
 	_app_settings = false
@@ -429,6 +455,10 @@ func _deferred_join_host(ip: String, port: int, generation := -1) -> void:
 func _on_player_connected(peer_id: int) -> void:
 	if not NetworkManager.is_host:
 		return
+	if _nearby:
+		_nearby.stop()
+	_reveal.hide()
+	_settings.hide()
 	_retry_host.hide()
 	_occupancy.text = "%d / 2" % (1 + NetworkManager.connected_peers.size())
 	_btn_start.visible = not _dual_intercept
@@ -453,7 +483,31 @@ func _show_host_waiting(left: bool) -> void:
 	_host_detail.show()
 	if _bluetooth:
 		var label := NetworkManager.radio_label(NetworkManager.radio.radioLocalLabel())
-		_host_detail.text = "请搭档点「连接搭档」，选择「%s」。" % (label if not label.is_empty() else "本机蓝牙名称")
+		_host_detail.text = "请搭档点「连接搭档」，选择「%s」。首次连接需双方确认配对。" % (label if not label.is_empty() else "本机蓝牙名称")
+		_reveal.show()
+		_update_visibility("hidden")
+		_reveal.grab_focus()
+
+func _update_visibility(state: String) -> void:
+	if not _reveal.visible or _mode != LobbyMode.HOST:
+		return
+	_reveal.disabled = state in ["asking", "waiting", "visible"]
+	_reveal.text = "让搭档发现我"
+	match state:
+		"asking", "waiting":
+			_reveal.text = "请在系统弹窗中允许临时可见"
+		"visible":
+			_lbl_host_status.text = "等待搭档加入"
+			_settings.hide()
+			_app_settings = false
+			_reveal.text = "本机可见 · 请搭档搜索附近设备"
+		"declined", "denied", "unavailable", "expired", "disabled":
+			_app_settings = state == "denied"
+			_settings.text = "应用权限设置" if _app_settings else "蓝牙设置"
+			_settings.show()
+			_lbl_host_status.text = "未开启临时可见 · 已配对的搭档仍可直连"
+			if state == "unavailable":
+				_lbl_host_status.text = "系统未提供可见开关，请在蓝牙设置页完成配对"
 
 func _reset_host_actions() -> void:
 	_btn_start.disabled = true
@@ -525,13 +579,19 @@ func _show_version_error(wrong_room := false) -> void:
 func _on_connection_failed() -> void:
 	if not _back_pending and _mode == LobbyMode.JOIN and _joining:
 		if _bluetooth:
-			_show_join_failure("未能连接搭档", "请确认对方已蓝牙开房，两机仍处于配对状态。")
+			match NetworkManager.radio_failure:
+				"denied": _radio_error("请检查卓易通和游戏的附近设备权限。")
+				"unpaired": _show_join_failure("配对未完成", "请在两端确认系统配对，或先在蓝牙设置里配对。")
+				_: _show_join_failure("未能连接搭档", "请确认选中的是已开房的设备，且兼容环境支持经典蓝牙直连。")
 			return
 		_show_join_failure("未能连接房间", "请确认房间仍然开放、双方在同一网络，再重新搜索。")
 
 func _on_server_disconnected() -> void:
 	if _bluetooth and _mode == LobbyMode.HOST and not _back_pending:
-		_show_host_failure("蓝牙连接已关闭", "请确认本机蓝牙已打开，再重新开房。")
+		if NetworkManager.radio_failure == "unsupported":
+			_show_host_failure("无法开启蓝牙监听", "请检查卓易通的蓝牙权限，或交换手机和平板的房主身份。")
+		else:
+			_show_host_failure("蓝牙连接已关闭", "请确认本机蓝牙已打开，再重新开房。")
 		return
 	if not _back_pending and _mode == LobbyMode.JOIN and _joining:
 		_show_join_failure("与房主的连接已断开", "请等搭档重新创建房间，再重新搜索。")
@@ -544,6 +604,9 @@ func _show_join_failure(title: String, detail: String) -> void:
 	_stop_discovery_services()
 	_confirm_rift_rule.hide()
 	_room_scroll.hide()
+	_retry_search.disabled = false
+	if _bluetooth:
+		_retry_search.text = "重新搜索附近设备"
 	_retry_search.show()
 	_settings.visible = _bluetooth and NetworkManager.radio != null
 	_lbl_scan_hint.text = title
@@ -552,6 +615,7 @@ func _show_join_failure(title: String, detail: String) -> void:
 
 func _show_host_failure(title: String, detail: String) -> void:
 	_stop_discovery_services()
+	_reveal.hide()
 	if NetworkManager.is_online():
 		NetworkManager.disconnect_network()
 	_reset_host_actions()
@@ -587,6 +651,8 @@ func _clear_host_list() -> void:
 func _stop_discovery_services() -> void:
 	_scan_active = false
 	_search_deadline = 0
+	if _nearby:
+		_nearby.stop()
 	if not _bluetooth:
 		HarmonyBridge.stop_all()
 
@@ -616,16 +682,12 @@ func _prepare_radio(ask: bool) -> void:
 		_retry_search.hide()
 		return
 	if state != "ready":
-		var reason := "这台设备未提供经典蓝牙，请确认安装包和机型。"
+		var reason := "兼容环境未提供经典蓝牙。请检查卓易通的权限和蓝牙开关。"
 		if state == "disabled":
 			reason = "请先打开系统蓝牙，已配对的手机无需再次配对。"
 		elif _app_settings:
-			reason = "请在应用权限中允许「附近设备」，再回来重试。"
+			reason = "请在卓易通和游戏的权限中允许「附近设备」，再回来重试。"
 		_radio_error(reason)
-		return
-	var devices: Variant = JSON.parse_string(radio.radioDevices())
-	if not devices is Array or devices.is_empty():
-		_radio_error("请在系统蓝牙设置中先与搭档配对，完成后返回游戏。")
 		return
 	if _mode == LobbyMode.HOST:
 		if NetworkManager.start_bluetooth(true) != OK:
@@ -634,21 +696,72 @@ func _prepare_radio(ask: bool) -> void:
 		_occupancy.text = "1 / 2"
 		_show_host_waiting(false)
 		return
-	_lbl_scan_hint.text = "已配对设备"
-	_lbl_join_status.text = "先请搭档蓝牙开房，再点对方的手机名称。"
 	_settings.show()
 	_retry_search.show()
 	_room_scroll.show()
-	for item: Dictionary in devices:
-		var key: String = item.id
-		var button := EntryCard.new()
-		button.detail = "蓝牙直连 · 连接这台设备"
-		button.text = NetworkManager.radio_label(item.name)
+	var raw: String = radio.radioDevices()
+	var devices: Variant = JSON.parse_string(raw) if not raw.is_empty() else []
+	if devices is Array:
+		for item: Variant in devices:
+			_add_radio_result(item, true)
+	# Paired devices remain usable even if the compatibility layer cannot scan.
+	_nearby.start(false, _search_requested)
+
+func _add_radio_result(item: Variant, paired: bool) -> void:
+	if not item is Dictionary or not item.get("id") is String or not item.get("name") is String:
+		return
+	var key: String = item.id
+	if key.is_empty():
+		return
+	if paired:
+		_paired[key] = true
+	var button := _host_buttons.get(key) as Button
+	if not button:
+		button = EntryCard.new()
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.pressed.connect(_connect_radio.bind(key, _join_generation))
 		_host_buttons[key] = button
 		_host_list.add_child(button)
-	_host_list.get_child(0).grab_focus()
+		if _host_buttons.size() == 1:
+			button.grab_focus()
+	button.text = NetworkManager.radio_label(item.name)
+	button.detail = "已配对 · 点击直连" if _paired.has(key) else "附近设备 · 首次连接需双方确认"
+	if not paired:
+		if _paired.has(key):
+			button.detail = "在附近 · 已配对"
+		# Keep live results in discovery order, ahead of stored headsets and old phones.
+		# Repeated broadcasts must not move the same card under a finger.
+		if not _seen.has(key):
+			_host_list.move_child(button, _seen.size())
+			_seen[key] = true
+
+func _show_radio_results(devices: Array, state: String) -> void:
+	if _mode != LobbyMode.JOIN or _joining or _back_pending:
+		return
+	for item: Variant in devices:
+		_add_radio_result(item, false)
+	var counts := "附近 %d 台   ·   已配对 %d 台" % [_seen.size(), _paired.size()]
+	_lbl_scan_hint.text = counts if _host_buttons.size() else "还没找到搭档"
+	_lbl_join_status.text = "房主先点「让搭档发现我」，再搜索。已配对可直接连接。"
+	_retry_search.text = "重新搜索附近设备"
+	_retry_search.disabled = state in ["asking", "searching"]
+	_app_settings = state in ["denied", "location_denied"]
+	_settings.text = "应用权限设置" if _app_settings else "蓝牙设置"
+	match state:
+		"asking": _lbl_scan_hint.text = "等待系统授权"
+		"searching":
+			_lbl_scan_hint.text = "搜索中   ·   " + counts
+			_retry_search.text = "搜索中 · 可直接点选搭档"
+		"complete":
+			if _seen.is_empty():
+				_lbl_join_status.text = "让房主开启临时可见后再搜。仍未找到，可先在两台设备的蓝牙设置里配对。"
+		"denied", "expired": _lbl_join_status.text = "请检查卓易通和游戏的附近设备权限，再重新搜索。"
+		"location_denied": _lbl_join_status.text = "旧版系统搜索需要位置权限。已配对可直连，或点重新搜索授权。"
+		"location_off": _lbl_join_status.text = "旧版系统搜索需要打开位置开关。已配对可直接连接。"
+		"disabled": _lbl_join_status.text = "请打开蓝牙，再重新搜索。"
+		"unavailable": _lbl_join_status.text = "系统未能搜索。请检查卓易通权限，或在系统蓝牙设置中配对。"
+	if _host_buttons.is_empty() and not _retry_search.disabled:
+		_retry_search.grab_focus()
 
 func _radio_error(detail: String) -> void:
 	if _mode == LobbyMode.HOST:
@@ -660,12 +773,13 @@ func _connect_radio(address: String, generation: int) -> void:
 	if _back_pending or _mode != LobbyMode.JOIN or _joining or generation != _join_generation:
 		return
 	_joining = true
+	_stop_discovery_services()
 	_settings.hide()
 	_retry_search.hide()
 	_room_scroll.hide()
 	_btn_back.grab_focus()
 	_lbl_scan_hint.text = "正在连接搭档"
-	_lbl_join_status.text = "请保持两台手机的蓝牙开启。"
+	_lbl_join_status.text = "请保持两台设备的蓝牙开启。"
 	if NetworkManager.start_bluetooth(false, address) != OK:
 		_on_connection_failed()
 

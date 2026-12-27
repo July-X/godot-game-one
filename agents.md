@@ -21,7 +21,7 @@
 - **引擎与语言**：Godot 4.6，GDScript。
 - **游戏类型**：`Space Bullet Hell` —— 2D 俯视角 Roguelike 弹幕射击。
 - **视觉方向**：像素风 / 街机高对比，2.5D 透视、侧倾与厚度只作用于绘制，俯视平面判定不变。美术与音频**全部程序化生成**。
-- **联机**：2 人本地合作（P1 房主 / P2 加入），Android 走已配对的经典蓝牙，桌面保留 ENet。
+- **联机**：华为手机和平板在兼容环境中运行安卓安装包，系统蓝牙发现、配对后直连。桌面保留 ENet 联调。不能依赖 Wi-Fi、移动数据或服务器中转。
 - **主场景**：`scenes/ui/title_screen.tscn`（入口分流），战斗场景 `scenes/main.tscn`。
 - **代码结构权威**：`docs/architecture.md`。该文档与代码冲突时以代码为准，并回头修文档。
 - **固定项目目录**：`/Users/zhongxingxing/2026/code/godot-game-one`。后续开发、测试和提交直接在这个工作树的 `master` 分支上进行。

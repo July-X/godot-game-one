@@ -10,9 +10,9 @@
 
 协议 13 增加星港委托。普通战场的 `scripts/battle/star_jobs.gd` 负责计时、碰撞、判奖与恢复。`scripts/visuals/job_art.gd` 绘制补给舱、接力环与救生舱。`scripts/ui/job_strip.gd` 在中央空位显示倒计时和进度。房主用同一个状态描述向加入端发送变化和重连快照。选卡与积分仍由 `UpgradeDraft` 和 `GameState` 结算。
 
-Android 的 `FlightRadioPlugin.java` 负责系统权限、已配对设备和蓝牙连接，`FlightChannel.java` 在工作线程读写有边界的数据帧。`scripts/network/bluetooth_peer.gd` 接入 Godot 的 MultiplayerPeerExtension。它与桌面的 ENet 共用 `NetworkManager`、大厅版本检查、战斗和恢复握手。两条路径在连接前分开，手机不广播局域网房间。[连接与复跑](bluetooth_direct.md)
+Android 的 `FlightRadioPlugin.java` 负责权限、系统配对和蓝牙连接。`NearbyDevices.java` 管理大厅的限时蓝牙发现和设备去重。`FlightChannel.java` 在工作线程读写有边界的数据帧。`scripts/network/bluetooth_peer.gd` 接入 Godot 的 MultiplayerPeerExtension。它与桌面的 ENet 共用 `NetworkManager`、大厅版本检查、战斗和恢复握手。两条路径在连接前分开，手机不广播局域网房间。[连接与复跑](bluetooth_direct.md)
 
-`tests/bluetooth_probe.gd` 通过 `tests/radio_stream.gd` 在两个进程间复跑手机大厅、战斗和重连。`tests/FlightChannelProbe.java` 单独验证原生帧读写。`tests/star_jobs_probe.gd`、`tests/asteroid_probe.gd` 与 `tests/flight_paint_probe.gd` 分别覆盖任务与升级、小行星和涂装持久化。
+`scripts/network/nearby_search.gd` 只在大厅的搜索或可见请求期间轮询，取消、连接和超时都会停止。`tests/bluetooth_probe.gd` 通过 `tests/radio_stream.gd` 在两个进程间复跑手机大厅、战斗和重连。`tests/FlightChannelProbe.java` 单独验证原生帧读写。`tests/star_jobs_probe.gd`、`tests/asteroid_probe.gd` 与 `tests/flight_paint_probe.gd` 分别覆盖任务与升级、小行星和涂装持久化。
 
 `tests/elite_pace_probe.tscn` 在普通战场用真实主炮检查精英出场间隔、破盾和反击。运行方式见[交战强度](elite-shield-table.md)。
 

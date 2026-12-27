@@ -41,6 +41,7 @@ var connected_peers: Array[int] = []
 ## 每场战斗只使用建立大厅时选定的传输，断线时不得切换到局域网。
 var transport_mode: String = TRANSPORT_ENET
 var radio: Object
+var radio_failure := ""
 ## 当前是否处于联机会话（create_host/join_host 后置 true，disconnect 后置 false）
 var _session_active: bool = false
 var recovery: Node
@@ -84,6 +85,7 @@ func uses_bluetooth() -> bool:
 	return OS.has_feature("android") or radio != null
 
 func start_bluetooth(host: bool, address := "") -> Error:
+	radio_failure = ""
 	var peer := BluetoothPeer.new()
 	var err := peer.open(radio, host, address)
 	if err != OK:
@@ -333,6 +335,7 @@ func _on_connection_failed() -> void:
 	if recovery.is_reserved():
 		_drop_lan_transport_if_current.call_deferred(multiplayer.multiplayer_peer)
 		return
+	_record_radio_error()
 	status_changed.emit("蓝牙连接失败" if transport_mode == TRANSPORT_BLUETOOTH else "连接失败，请检查 IP 地址")
 	multiplayer.multiplayer_peer = null
 	_session_active = false
@@ -343,6 +346,7 @@ func _on_server_disconnected() -> void:
 	if recovery.is_reserved():
 		_drop_lan_transport_if_current.call_deferred(multiplayer.multiplayer_peer)
 		return
+	_record_radio_error()
 	status_changed.emit("连接已断开")
 	multiplayer.multiplayer_peer = null
 	is_host = false
@@ -350,3 +354,8 @@ func _on_server_disconnected() -> void:
 	release_remix_pilot_scripts()
 	connected_peers.clear()
 	server_disconnected.emit()
+
+func _record_radio_error() -> void:
+	var direct := multiplayer.multiplayer_peer as BluetoothPeer
+	if direct:
+		radio_failure = direct.phase

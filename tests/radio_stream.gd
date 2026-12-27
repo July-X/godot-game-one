@@ -9,6 +9,32 @@ var opens := 0
 var listener := TCPServer.new()
 var socket: StreamPeerTCP
 var want := 0
+var scanning := false
+var reveal := "visible"
+var scan_state := "searching"
+var discovered: Array = []
+var stale_scans := 0
+var forced_state := ""
+
+func radioSearch(_request: bool) -> String:
+	scanning = scan_state == "searching"
+	return scan_state
+
+func radioResults(revision: int) -> String:
+	if not scanning:
+		stale_scans += 1
+	if revision == discovered.size():
+		return ""
+	return JSON.stringify({"revision": discovered.size(), "devices": discovered, "status": scan_state})
+
+func radioStopSearch() -> void:
+	scanning = false
+
+func radioReveal(_request: bool) -> String:
+	return "waiting"
+
+func radioVisibility() -> String:
+	return reveal
 
 func radioAccess(_request: bool) -> String:
 	return access
@@ -26,6 +52,10 @@ func beginRadio(host: bool, partner: String) -> int:
 	if access != "ready" or (not host and partner != "paired"):
 		return 0
 	endRadio(session)
+	if not forced_state.is_empty():
+		opens += 1
+		session = opens
+		return session
 	if host:
 		if listener.listen(port, "127.0.0.1") != OK:
 			return 0
@@ -51,6 +81,8 @@ func endRadio(token: int) -> void:
 func radioState(token: int) -> String:
 	if token != session or token == 0:
 		return "closed"
+	if not forced_state.is_empty():
+		return forced_state
 	if listener.is_connection_available():
 		socket = listener.take_connection()
 		socket.big_endian = true

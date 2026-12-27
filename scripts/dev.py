@@ -215,21 +215,24 @@ def check_bluetooth_apk(archive):
         return any(value.encode(encoding) in manifest for encoding in ("utf-8", "utf-16-le"))
 
     required = ("org.godotengine.plugin.v2.FlightRadio", "com.godot.game.harmony.FlightRadioPlugin",
-                "android.permission.BLUETOOTH_CONNECT")
+                "android.permission.BLUETOOTH_CONNECT", "android.permission.BLUETOOTH_SCAN",
+                "android.permission.BLUETOOTH_ADVERTISE")
     if not all(map(contains, required)):
         raise RuntimeError("安装包缺少蓝牙插件注册或附近设备权限，请核对 AndroidManifest.xml")
     for permission in ("INTERNET", "ACCESS_NETWORK_STATE", "ACCESS_WIFI_STATE", "CHANGE_WIFI_MULTICAST_STATE"):
         if contains("android.permission." + permission):
             raise RuntimeError(f"蓝牙直连包带有网络权限 {permission}，请检查导出预设和清单")
 
-    missing = {"FlightRadioPlugin", "FlightChannel"}
+    missing = {"FlightRadioPlugin", "FlightChannel", "NearbyDevices"}
+    callbacks = {"radioReveal", "radioVisibility", "radioSearch", "radioResults", "radioStopSearch"}
     for entry in archive.namelist():
         if re.fullmatch(r"classes\d*\.dex", entry):
             code = archive.read(entry)
             missing = {name for name in missing if f"Lcom/godot/game/harmony/{name};".encode() not in code}
-            if not missing:
+            callbacks = {name for name in callbacks if name.encode() not in code}
+            if not missing and not callbacks:
                 return
-    raise RuntimeError("安装包缺少蓝牙组件 " + ", ".join(sorted(missing)))
+    raise RuntimeError("安装包缺少蓝牙组件 " + ", ".join(sorted(missing | callbacks)))
 
 
 def export(task):

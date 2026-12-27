@@ -91,6 +91,12 @@ text = ""
 theme_override_colors/font_color = Color(0.63, 0.73, 0.83, 1)
 autowrap_mode = 3
 
+[node name="Reveal" type="Button" parent="VBox/PanelHost"]
+visible = false
+layout_mode = 2
+custom_minimum_size = Vector2(0, 60)
+text = "让搭档发现我"
+
 [node name="BtnStart" type="Button" parent="VBox/PanelHost"]
 layout_mode = 2
 custom_minimum_size = Vector2(0, 54)

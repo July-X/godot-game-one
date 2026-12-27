@@ -11,8 +11,10 @@ import android.bluetooth.BluetoothSocket;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
 
@@ -25,18 +27,21 @@ import org.json.JSONObject;
 
 import java.io.Closeable;
 import java.io.IOException;
-import java.util.HashSet;
-import java.util.Set;
 import java.util.UUID;
 
-/** Paired devices only. No discovery, location, network sockets or unencrypted fallback. */
-@SuppressLint("MissingPermission") // radioAccess checks CONNECT; each operation also handles revocation.
+/** Foreground Bluetooth discovery and authenticated two-device transport. */
+@SuppressLint("MissingPermission") // Each entry checks its own permissions and handles revocation.
 public final class FlightRadioPlugin extends GodotPlugin {
     private static final String TAG = "FlightRadio";
     private static final UUID SERVICE = UUID.fromString("da54bd5c-2ee8-40cd-8b91-2aba449ef9cb");
     private static final int REQUEST_CONNECT = 7416;
+    private static final int REQUEST_VISIBLE = 7417;
+    private static final int VISIBLE_SECONDS = 120;
+    private static final long PROMPT_TIMEOUT_MS = 60_000;
     private static final byte[] EMPTY = new byte[0];
-    private volatile boolean asking;
+    private volatile long permissionDeadline;
+    private volatile String visibility = "hidden";
+    private final NearbyDevices nearby = new NearbyDevices();
     private volatile Session current;
     private int serial;
 
@@ -50,35 +55,120 @@ public final class FlightRadioPlugin extends GodotPlugin {
         return manager == null ? null : manager.getAdapter();
     }
 
+    private String permission(Activity activity, boolean request, String... names) {
+        if (Build.VERSION.SDK_INT < 23) return "ready";
+        for (String name : names) {
+            if (activity.checkSelfPermission(name) == PackageManager.PERMISSION_GRANTED) continue;
+            // Some compatibility activities swallow the callback. A missing result must
+            // never leave the room stuck in "waiting for permission" on subsequent visits.
+            if (SystemClock.elapsedRealtime() < permissionDeadline) return "asking";
+            if (!request) return "denied";
+            permissionDeadline = SystemClock.elapsedRealtime() + PROMPT_TIMEOUT_MS;
+            activity.runOnUiThread(() -> {
+                try {
+                    activity.requestPermissions(names, REQUEST_CONNECT);
+                } catch (RuntimeException error) {
+                    permissionDeadline = 0;
+                    Log.w(TAG, "Permission prompt unavailable", error);
+                }
+            });
+            return "asking";
+        }
+        return "ready";
+    }
+
     @UsedByGodot public String radioAccess(boolean request) {
         Activity activity = getActivity();
         if (activity == null) return "missing";
         try {
             BluetoothAdapter adapter = adapter();
             if (adapter == null) return "missing";
-            if (Build.VERSION.SDK_INT >= 31 && activity.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
-                    != PackageManager.PERMISSION_GRANTED) {
-                if (asking) return "asking";
-                if (!request) return "denied";
-                asking = true;
-                activity.runOnUiThread(() -> {
-                    try {
-                        activity.requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, REQUEST_CONNECT);
-                    } catch (RuntimeException error) {
-                        asking = false;
-                        Log.w(TAG, "Permission prompt unavailable", error);
-                    }
-                });
-                return "asking";
+            if (Build.VERSION.SDK_INT >= 31) {
+                // An update from the paired-only build may retain CONNECT without SCAN / ADVERTISE.
+                if (request) {
+                    String pending = permission(activity, true, Manifest.permission.BLUETOOTH_CONNECT,
+                            Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_ADVERTISE);
+                    if (!"ready".equals(pending)) return pending;
+                }
+                String access = permission(activity, false, Manifest.permission.BLUETOOTH_CONNECT);
+                if (!"ready".equals(access)) return access;
             }
             return adapter.isEnabled() ? "ready" : "disabled";
         } catch (SecurityException revoked) {
             return "denied";
+        } catch (RuntimeException unavailable) {
+            Log.w(TAG, "No Bluetooth service in this environment", unavailable);
+            return "missing";
         }
     }
 
     @Override public void onMainRequestPermissionsResult(int request, String[] permissions, int[] results) {
-        if (request == REQUEST_CONNECT) asking = false;
+        if (request == REQUEST_CONNECT) permissionDeadline = 0;
+    }
+
+    /** Hosts stay connectable to known partners even when discoverability is declined. */
+    @UsedByGodot public String radioReveal(boolean request) {
+        Activity activity = getActivity();
+        if (activity == null || !"ready".equals(radioAccess(false))) return "disabled";
+        if (Build.VERSION.SDK_INT >= 31) {
+            String result = permission(activity, request, Manifest.permission.BLUETOOTH_ADVERTISE);
+            if (!"ready".equals(result)) return result;
+        }
+        if (!request && "waiting".equals(visibility)) return visibility;
+        visibility = "waiting";
+        activity.runOnUiThread(() -> {
+            try {
+                Intent reveal = new Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)
+                        .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, VISIBLE_SECONDS);
+                activity.startActivityForResult(reveal, REQUEST_VISIBLE);
+            } catch (RuntimeException unavailable) {
+                visibility = "unavailable";
+                Log.w(TAG, "System visibility prompt unavailable", unavailable);
+            }
+        });
+        return visibility;
+    }
+
+    @Override public void onMainActivityResult(int request, int result, Intent data) {
+        if (request == REQUEST_VISIBLE) visibility = result > 0 ? "visible" : "declined";
+    }
+
+    @UsedByGodot public String radioVisibility() {
+        try {
+            BluetoothAdapter adapter = adapter();
+            if (adapter == null || !adapter.isEnabled()) return "disabled";
+            if (adapter.getScanMode() == BluetoothAdapter.SCAN_MODE_CONNECTABLE_DISCOVERABLE) return "visible";
+            return "visible".equals(visibility) ? "hidden" : visibility;
+        } catch (RuntimeException unavailable) {
+            return "unavailable";
+        }
+    }
+
+    @UsedByGodot public String radioSearch(boolean request) {
+        Activity activity = getActivity();
+        if (activity == null || !"ready".equals(radioAccess(false))) return "disabled";
+        boolean modern = Build.VERSION.SDK_INT >= 31;
+        String result = permission(activity, request, modern ? Manifest.permission.BLUETOOTH_SCAN
+                : Manifest.permission.ACCESS_FINE_LOCATION);
+        if (!"ready".equals(result)) return !modern && "denied".equals(result) ? "location_denied" : result;
+        try {
+            if (!modern && Build.VERSION.SDK_INT >= 28) {
+                LocationManager location = (LocationManager) activity.getSystemService(Context.LOCATION_SERVICE);
+                if (location != null && !location.isLocationEnabled()) return "location_off";
+            }
+            return nearby.start(activity.getApplicationContext(), adapter());
+        } catch (RuntimeException unavailable) {
+            Log.w(TAG, "System scan unavailable", unavailable);
+            return "unavailable";
+        }
+    }
+
+    @UsedByGodot public String radioResults(int revision) {
+        return nearby.update(revision);
+    }
+
+    @UsedByGodot public void radioStopSearch() {
+        nearby.stop();
     }
 
     @UsedByGodot public boolean radioSettings(boolean permissions) {
@@ -101,7 +191,7 @@ public final class FlightRadioPlugin extends GodotPlugin {
             BluetoothAdapter adapter = adapter();
             String name = adapter == null ? null : adapter.getName();
             return name == null ? "" : name;
-        } catch (SecurityException revoked) {
+        } catch (RuntimeException revoked) {
             return "";
         }
     }
@@ -116,7 +206,7 @@ public final class FlightRadioPlugin extends GodotPlugin {
                 devices.put(new JSONObject().put("id", device.getAddress()).put("name", label(device)));
             }
             return devices.toString();
-        } catch (SecurityException | JSONException error) {
+        } catch (RuntimeException | JSONException error) {
             Log.w(TAG, "Cannot list paired devices", error);
             return "";
         }
@@ -130,8 +220,20 @@ public final class FlightRadioPlugin extends GodotPlugin {
     /** A new session invalidates callbacks, packets and delayed closes from the previous peer. */
     @UsedByGodot public synchronized int beginRadio(boolean host, String partner) {
         if (!"ready".equals(radioAccess(false))) return 0;
+        nearby.stop();
         BluetoothAdapter adapter = adapter();
         if (adapter == null) return 0;
+        if (!host) {
+            Activity activity = getActivity();
+            try {
+                if (Build.VERSION.SDK_INT < 31 || (activity != null &&
+                        activity.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED)) {
+                    if (adapter.isDiscovering()) adapter.cancelDiscovery();
+                }
+            } catch (RuntimeException unavailable) {
+                Log.w(TAG, "Discovery control unavailable, keeping paired connection path", unavailable);
+            }
+        }
         if (current != null) current.cancel();
         Session session = new Session(++serial);
         current = session;
@@ -147,6 +249,7 @@ public final class FlightRadioPlugin extends GodotPlugin {
     }
 
     @Override public synchronized void onMainDestroy() {
+        nearby.stop();
         if (current != null) endRadio(current.id);
     }
 
@@ -211,10 +314,6 @@ public final class FlightRadioPlugin extends GodotPlugin {
         }
 
         private BluetoothSocket accept(BluetoothAdapter adapter, String expected) throws IOException {
-            Set<String> allowed = new HashSet<>();
-            for (BluetoothDevice device : adapter.getBondedDevices()) {
-                if (expected.isEmpty() || device.getAddress().equals(expected)) allowed.add(device.getAddress());
-            }
             try (BluetoothServerSocket listener = adapter.listenUsingRfcommWithServiceRecord("Starflight", SERVICE)) {
                 track(listener);
                 state = "listening";
@@ -223,7 +322,9 @@ public final class FlightRadioPlugin extends GodotPlugin {
                     boolean accepted = false;
                     try {
                         BluetoothDevice remote = socket.getRemoteDevice();
-                        if (allowed.contains(remote.getAddress()) && remote.getBondState() == BluetoothDevice.BOND_BONDED) {
+                        // The host may have opened before first pairing. Re-check the current bond here.
+                        if ((expected.isEmpty() || expected.equals(remote.getAddress()))
+                                && remote.getBondState() == BluetoothDevice.BOND_BONDED) {
                             track(socket);
                             accepted = true;
                             return socket;
@@ -237,9 +338,34 @@ public final class FlightRadioPlugin extends GodotPlugin {
             throw new IOException("Listener cancelled");
         }
 
+        private void pair(BluetoothDevice device) throws IOException {
+            if (device.getBondState() == BluetoothDevice.BOND_BONDED) return;
+            state = "pairing";
+            if (device.getBondState() == BluetoothDevice.BOND_NONE && !device.createBond()
+                    && device.getBondState() == BluetoothDevice.BOND_NONE) throw new IOException("Pairing unavailable");
+            long started = SystemClock.elapsedRealtime();
+            while (!cancelled) {
+                int bond = device.getBondState();
+                if (bond == BluetoothDevice.BOND_BONDED) {
+                    state = "opening";
+                    return;
+                }
+                long elapsed = SystemClock.elapsedRealtime() - started;
+                if (elapsed > PROMPT_TIMEOUT_MS || (elapsed > 1500 && bond == BluetoothDevice.BOND_NONE))
+                    throw new IOException("Pairing not confirmed");
+                try {
+                    Thread.sleep(150);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("Pairing interrupted", interrupted);
+                }
+            }
+            throw new IOException("Pairing cancelled");
+        }
+
         private BluetoothSocket connect(BluetoothAdapter adapter, String address) throws IOException {
             BluetoothDevice device = adapter.getRemoteDevice(address);
-            if (device.getBondState() != BluetoothDevice.BOND_BONDED) throw new IOException("Pairing required");
+            pair(device);
             BluetoothSocket socket = device.createRfcommSocketToServiceRecord(SERVICE);
             track(socket);
             socket.connect();
@@ -259,6 +385,8 @@ public final class FlightRadioPlugin extends GodotPlugin {
             } catch (SecurityException error) {
                 result = "denied";
             } catch (IOException | RuntimeException error) {
+                if ("pairing".equals(state)) result = "unpaired";
+                else if (host && "opening".equals(state)) result = "unsupported";
                 if (!cancelled) Log.i(TAG, "Bluetooth link ended: " + error.getClass().getSimpleName());
             } finally {
                 synchronized (this) {
