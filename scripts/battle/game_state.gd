@@ -79,6 +79,9 @@ var move_speed_bonus: float = 0.0      # 移速加成百分比
 var _player_states: Dictionary = {}
 var _player_scores: Dictionary = {}
 
+# 预载在标题和大厅之间继续，战斗场景接手资源后释放。
+var launch := preload("res://scripts/ui/launch_scenes.gd").new()
+
 ## ── 网络同步 ──────────────────────────────────────────────────
 var _sync_dirty: bool = false
 var _sync_timer: float = 0.0
@@ -175,7 +178,11 @@ func _physics_process(delta: float) -> void:
 	if game_running and overdrive_left > 0.0:
 		overdrive_left = maxf(0.0, overdrive_left - delta)
 
+func _exit_tree() -> void:
+	launch.release()
+
 func _process(delta: float) -> void:
+	launch.poll()
 	if not multiplayer.has_multiplayer_peer():
 		return
 	if not multiplayer.is_server():
@@ -462,6 +469,7 @@ func ensure_player_state(peer_id: int) -> void:
 	_mark_dirty()
 
 func reset_game(normal_growth := false) -> void:
+	launch.release()
 	if NetworkManager.is_online() and multiplayer.is_server():
 		_sync_round += 1
 	UpgradeDraft.clear_drafts()

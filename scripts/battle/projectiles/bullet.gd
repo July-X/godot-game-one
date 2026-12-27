@@ -169,18 +169,18 @@ func _apply_bullet_appearance() -> void:
 func _steer_to_nearest_enemy(delta: float) -> void:
 	var best: Node2D = null
 	var best_d: float = 420.0
-	for e in get_tree().get_nodes_in_group("enemies"):
-		if not is_instance_valid(e) or not (e is Node2D):
+	var origin := global_position
+	for node: Node in get_tree().get_nodes_in_group(&"enemies"):
+		var enemy := node as Node2D
+		if not enemy:
 			continue
-		if _pierced.has(e):
-			continue
-		var d: float = global_position.distance_to((e as Node2D).global_position)
-		if d < best_d:
+		var d := origin.distance_to(enemy.global_position)
+		if d < best_d and not _pierced.has(enemy):
 			best_d = d
-			best = e as Node2D
+			best = enemy
 	if best == null:
 		return
-	var want: Vector2 = global_position.direction_to(best.global_position)
+	var want := origin.direction_to(best.global_position)
 	_direction = _direction.lerp(want, clampf(_homing_strength * delta, 0.0, 1.0)).normalized()
 	rotation = _direction.angle() + PI * 0.5
 
@@ -216,33 +216,41 @@ func _physics_process(delta: float) -> void:
 		_launch_age += delta
 		travel = launch_travel_time(_launch_age) - launch_travel_time(previous)
 		queue_redraw()
-	global_position += _direction * _speed * travel
+	var at := global_position + _direction * _speed * travel
 	_lifetime -= delta
 
 	## 屏幕外裁剪：超出屏幕一定距离后回收
 	var screen := NetworkManager.battle_size(self)
 	var margin: float = 60.0
 
-	if _is_player_bullet:
-		if not _has_bounced:
-			var b_margin: float = 10.0
-			var bounced: bool = false
-			if global_position.x < b_margin:
-				global_position.x = b_margin; _direction.x = abs(_direction.x); bounced = true
-			elif global_position.x > screen.x - b_margin:
-				global_position.x = screen.x - b_margin; _direction.x = -abs(_direction.x); bounced = true
-			if global_position.y < b_margin:
-				global_position.y = b_margin; _direction.y = abs(_direction.y); bounced = true
-			elif global_position.y > screen.y - b_margin:
-				global_position.y = screen.y - b_margin; _direction.y = -abs(_direction.y); bounced = true
-			if bounced:
-				_speed *= 1.3
-				_direction = _direction.normalized()
-				rotation = _direction.angle() + PI * 0.5
-				set_bounced(true)
+	if _is_player_bullet and not _has_bounced:
+		var b_margin: float = 10.0
+		var bounced: bool = false
+		if at.x < b_margin:
+			at.x = b_margin
+			_direction.x = absf(_direction.x)
+			bounced = true
+		elif at.x > screen.x - b_margin:
+			at.x = screen.x - b_margin
+			_direction.x = -absf(_direction.x)
+			bounced = true
+		if at.y < b_margin:
+			at.y = b_margin
+			_direction.y = absf(_direction.y)
+			bounced = true
+		elif at.y > screen.y - b_margin:
+			at.y = screen.y - b_margin
+			_direction.y = -absf(_direction.y)
+			bounced = true
+		if bounced:
+			_speed *= 1.3
+			_direction = _direction.normalized()
+			rotation = _direction.angle() + PI * 0.5
+			set_bounced(true)
 
-	if global_position.x < -margin or global_position.x > screen.x + margin \
-		or global_position.y < -margin or global_position.y > screen.y + margin:
+	global_position = at
+	if at.x < -margin or at.x > screen.x + margin \
+		or at.y < -margin or at.y > screen.y + margin:
 		_recycle()
 		return
 

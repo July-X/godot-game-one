@@ -67,7 +67,7 @@ func _run() -> void:
 	seed(SEED)
 	if "--entry" in args:
 		await _check_title()
-		_report()
+		await _report()
 		return
 	var card := args[0] if args.size() > 0 else "pierce"
 	var route := args[1] if args.size() > 1 else "column"
@@ -158,13 +158,17 @@ func _run() -> void:
 		"position_hash": var_to_bytes(path).hex_encode().sha256_text(), "samples": path.size(),
 		"end": trial.trial_tick,
 	}))
-	get_tree().current_scene = null
-	trial.queue_free()
-	await get_tree().process_frame
-	await get_tree().process_frame
-	_report()
+	await _report()
 
 func _report() -> void:
+	# 入口回放会停在普通单人战斗。先移除当前战场，否则音频收尾时主炮又会开火。
+	var scene := get_tree().current_scene
+	if is_instance_valid(scene) and scene != self:
+		get_tree().current_scene = null
+		scene.queue_free()
+		await get_tree().process_frame
+		await get_tree().process_frame
+	await preload("res://tests/audio_drain.gd").finish(get_tree())
 	print("[OPENING] SUMMARY failed=", _fail)
 	get_tree().quit(int(_fail != 0))
 

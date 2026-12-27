@@ -665,8 +665,15 @@ Main 在房主和加入端的 `_rpc_set_boss_bg` 里应用同一个阶段值并�
 
 ## 13. 性能优化措施
 
+性能对照从标题页实际出击，固定种子、物理步长和触屏布局，分别测巡航、密集弹幕、追踪贯穿和母舰激光。看每帧墙钟耗时的中位数、慢帧、同屏数量和返航后的存活节点。比较前后要核对出弹、命中与回收，不能用降低分辨率、少发子弹或跳过判定换取更短的帧时间。测法见[战斗性能复跑](performance.md)。
+
 | 优化项 | 位置 | 说明 |
 |--------|------|------|
+| 首次出击 | `ui/title_screen.gd`、`ui/launch_scenes.gd`、`battle/game_state.gd`、`player/player.gd` | 标题首帧后依次预读大厅、哨所和战场，连同四个机载组件。跨场景保留资源，战斗接手后解除引用 |
+| 普通机绘制 | `battle/enemies/ordinary_enemy_visual.gd`、`hull_batch.gd` | 巡航按机型和尾焰帧复用三角形，逐架算投影偏移。炮口预警单独绘制与计时 |
+| 追踪贯穿 | `battle/projectiles/bullet.gd` | 单次选敌只取一次弹体坐标，优先判断距离，再排除已穿过的目标 |
+| 补给显示 | `ui/hud.gd` | 复用机体的扩散、射速和威力条，母舰强化变化时单独更新 |
+| 性能回放 | `tests/battle_performance_probe.gd`、同名场景、`tests/run_battle_performance_probe.py` | 交替运行两个项目，先核对工作量，再统计慢帧和内存 |
 | 星空平铺贴图 | `main.gd` `_build_star_tile()` | 305 节点 → 3 节点 |
 | 渲染后端 | `project.godot` | GL Compatibility，比 Forward+ 快 2.7 倍 |
 | 物理插值 | `project.godot` | 120fps 渲染下补中间帧 |

@@ -126,15 +126,15 @@ func _init_multiplayer() -> void:
 
 func _init_components() -> void:
 	var loads := Time.get_ticks_usec()
-	_action_router = _add_component("ActionRouter", "res://scripts/player/action_router.gd")
-	_motion = _add_component("MotionController", "res://scripts/player/motion_controller.gd")
+	_action_router = _add_component("ActionRouter", preload("res://scripts/player/action_router.gd"))
+	_motion = _add_component("MotionController", preload("res://scripts/player/motion_controller.gd"))
 	_motion.move_speed = move_speed
 	_motion.mouse_sensitivity = mouse_sensitivity
 	if OS.has_feature("android") or OS.has_feature("ios"):
 		_motion.mobile_mode = true
 
-	_combat = _add_component("CombatController", "res://scripts/player/combat_controller.gd")
-	_feedback = _add_component("FeedbackController", "res://scripts/player/feedback_controller.gd")
+	_combat = _add_component("CombatController", preload("res://scripts/player/combat_controller.gd"))
+	_feedback = _add_component("FeedbackController", preload("res://scripts/player/feedback_controller.gd"))
 	NetworkManager.release_remix_pilot_scripts()
 	var appearance := Time.get_ticks_usec()
 	_feedback.update_appearance()
@@ -198,10 +198,9 @@ func _flash_grazed_bullet(area: Area2D) -> void:
 	tween.tween_property(sprite, "modulate", Color(1, 1, 1, 1), 0.12)
 
 
-func _add_component(name_prefix: String, script_path: String) -> Node:
-	var node := Node.new()
+func _add_component(name_prefix: String, component: Script) -> Node:
+	var node: Node = component.new()
 	node.name = name_prefix
-	node.set_script(load(script_path))
 	add_child(node)
 	return node
 

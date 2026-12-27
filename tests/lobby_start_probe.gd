@@ -16,6 +16,7 @@ var _guest_move_at := 0
 var _guest_position := Vector2.INF
 var _local_visual_seen := false
 var _host_sampled_entry := false
+var _guest_timeout_round := -1
 
 func _ready() -> void:
 	Engine.max_fps = 60
@@ -33,6 +34,11 @@ func _run() -> void:
 	get_tree().current_scene = null
 	get_tree().change_scene_to_file("res://scenes/ui/title_screen.tscn")
 	await get_tree().scene_changed
+	if args.has("--cold-title"):
+		# 探针占了首帧，主动重放刚显示标题就进入大厅的路径。
+		var launch = GameState.get("launch")
+		if launch != null:
+			launch.prepare()
 	get_tree().current_scene.get_node("Menu/BtnMultiplayer").pressed.emit()
 	await get_tree().scene_changed
 	var lobby := get_tree().current_scene
@@ -264,7 +270,23 @@ func _verify_entry_timeout(battle: Node, host: bool, original_rift: bool) -> voi
 	if original_rift:
 		_check("timeout_clears_temporary_profile", await _wait_until(func(): return _entry_profile() == Vector3i(5000, 2, 2), .4)
 			and battle._remix_entry_peer == null)
+	# 两端各自从进场开始计时。不能在客机还没检查提示时重试并释放它正在观察的场景。
+	var round_id := GameState.get_sync_round()
+	if host:
+		var checked := await _wait_until(func(): return _guest_timeout_round == round_id, 4.0)
+		_check("guest_checked_timeout_before_retry", checked)
+		if not checked:
+			return
+	else:
+		_guest_checked_timeout.rpc_id(1, round_id)
 	await _verify_entry_retry(battle, host, original_rift)
+
+@rpc("any_peer", "reliable", "call_remote")
+func _guest_checked_timeout(round_id: int) -> void:
+	if not multiplayer.is_server():
+		return
+	if multiplayer.get_remote_sender_id() in NetworkManager.connected_peers and round_id == GameState.get_sync_round():
+		_guest_timeout_round = round_id
 
 func _verify_entry_retry(battle: Node, host: bool, original_rift: bool) -> void:
 	var battle_id := battle.get_instance_id()

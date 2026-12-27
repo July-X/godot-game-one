@@ -72,8 +72,12 @@ func _ready() -> void:
 	# or lobby must not reload the splash texture or cover the menu.
 	if Engine.get_process_frames() == 0 and get_tree().current_scene == self:
 		add_child(preload("res://scripts/ui/launch_veil.gd").new())
+		# 标题首帧呈现以后才在后台读取战斗资源。返航不再占用加载线程。
+		RenderingServer.frame_post_draw.connect(GameState.launch.prepare, CONNECT_ONE_SHOT)
 
 func _change_paint() -> void:
+	if _departing:
+		return
 	FlightPaint.next()
 	_update_paint()
 	SFX.play_ui_confirm()
@@ -112,6 +116,8 @@ func _show_scores() -> void:
 	_show_menu(_scores, $Scores/Back)
 
 func _show_menu(active: VBoxContainer, focus: Button = null) -> void:
+	if _departing:
+		return
 	_active_menu = active
 	for menu: VBoxContainer in [_menu, _scores, _trial_hub, _trial_choices, _opening_choices, _rift_choices]:
 		menu.visible = menu == active
@@ -185,7 +191,7 @@ func _input(event: InputEvent) -> void:
 		if event.keycode == KEY_W or (event.keycode == KEY_ENTER and get_viewport().gui_get_focus_owner() == null):
 			_start_game()
 
-func _start_game(scene_path := "res://scenes/main.tscn", remix := false, dual_intercept := false) -> void:
+func _start_game(scene_path := GameState.launch.BATTLE, remix := false, dual_intercept := false) -> void:
 	if _departing or not is_inside_tree():
 		return
 	_departing = true
@@ -194,6 +200,22 @@ func _start_game(scene_path := "res://scenes/main.tscn", remix := false, dual_in
 	await get_tree().process_frame
 	if not is_inside_tree():
 		return
+	# 试飞同样引用主战场，预载途中直接同步读这些依赖会让标题动画停住。
+	if GameState.launch.waiting_for(scene_path):
+		var heading := _active_menu.get_node_or_null("Title") as Label
+		var detail: String = heading.text if heading else $Menu/BtnSingle.detail
+		if heading:
+			heading.text = "正在准备试飞…"
+		elif scene_path == GameState.launch.BATTLE:
+			$Menu/BtnSingle.detail = "正在准备战机…"
+		while GameState.launch.waiting_for(scene_path):
+			await get_tree().process_frame
+			if not is_inside_tree():
+				return
+		if heading:
+			heading.text = detail
+		else:
+			$Menu/BtnSingle.detail = detail
 	HarmonyBridge.stop_all()
 	NetworkManager.disconnect_network()
 	GameState.rift_remix = remix

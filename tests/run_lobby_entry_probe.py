@@ -199,6 +199,7 @@ def main():
     parser.add_argument("--remix-runs", type=int, default=6)
     parser.add_argument("--normal-runs", type=int, default=1)
     parser.add_argument("--normal-only", action="store_true")
+    parser.add_argument("--cold-title", action="store_true", help="Enter lobby as title preloading starts")
     parser.add_argument("--normal-recovery", action="store_true")
     parser.add_argument("--rift-only", type=int, metavar="RUNS")
     parser.add_argument("--rift-lifecycle", action="store_true", help="Test original Rift reconnect and timeout with Retry")
@@ -229,6 +230,8 @@ def main():
     failed = 0
     port = args.start_port
     for index, (name, mode, swap, extra) in enumerate(cases):
+        if args.cold_title:
+            extra = (*extra, "--cold-title")
         projects = [("", Path.cwd())]
         if args.baseline_project:
             projects = [("baseline-", args.baseline_project.resolve()), ("candidate-", Path.cwd())]

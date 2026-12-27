@@ -6,6 +6,7 @@ const INK := Color("#101828")
 const HOT := Color("#ffbf76")
 const COOL := Color("#6ae6f1")
 const Palette = preload("res://scripts/visuals/palette.gd")
+const HullBatch := preload("res://scripts/battle/enemies/hull_batch.gd")
 const CHARGE_COLORS := [Palette.ENEMY_BULLET_FAST, Palette.ENEMY_BULLET_MID, Palette.ENEMY_BULLET_SLOW]
 
 var ship: Node2D
@@ -15,8 +16,14 @@ var _age := 0.0
 var _flight_time := 0.0
 var _next_draw := 0.0
 var _charge := Node2D.new()
+# 巡航只按机型、尾焰帧缓存顶点，不把角度、时间或节点存入键。蓄力与开火按实时状态绘制。
+static var _flight_shapes: Dictionary[Vector4i, HullBatch] = {}
+var _hull_batch: HullBatch
+var _jet_frame := 0
 
 func _ready() -> void:
+	# 同一编队的巡航尾焰错开刷新。出招仍由 phase_changed 当帧重画整机和预警。
+	_next_draw = (1 + ship.get_index() % 3) / 60.0
 	_charge.z_index = -1
 	_charge.draw.connect(_draw_charge)
 	add_child(_charge)
@@ -44,25 +51,40 @@ func phase_changed() -> void:
 	_charge.queue_redraw()
 
 func _draw() -> void:
-	if ship.is_transport:
-		_draw_transport()
-		return
 	var phase: int = ship.attack_phase
 	var preparing: bool = phase == ship.AttackPhase.PREPARE
 	var following: bool = phase == ship.AttackPhase.FOLLOW_THROUGH
 	var recovering: bool = phase == ship.AttackPhase.RECOVER
-	var charging := preparing or following
 	var firing: bool = ship.attack_release and _age < 0.10
-	if ship.is_sentry:
+	var flying: bool = phase == ship.AttackPhase.FLIGHT and not firing
+	_jet_frame = int(fmod(_flight_time * 22.0, 5.0)) if ship.is_transport else int(fmod(_flight_time * 18.0, 4.0))
+	var key := Vector4i(ship.enemy_type, int(ship.is_sentry), int(ship.is_transport), _jet_frame)
+	if flying and _flight_shapes.has(key):
+		_hull_batch = _flight_shapes[key]
+	else:
+		_hull_batch = HullBatch.new()
+		_build_shape(preparing, following, firing, recovering)
+		if flying:
+			_flight_shapes[key] = _hull_batch
+	if ship.enemy_type == 2 and not ship.is_transport and not ship.is_sentry:
+		_draw_ring(preparing or following)
+	else:
+		_hull_batch.draw(get_canvas_item(), global_rotation)
+
+func _build_shape(preparing: bool, following: bool, firing: bool, recovering: bool) -> void:
+	var charging := preparing or following
+	if ship.is_transport:
+		_draw_transport()
+	elif ship.is_sentry:
 		if ship.enemy_type == 1:
 			_draw_claw(charging, firing, recovering)
 		else:
 			_draw_echo(preparing, following, firing, recovering)
-		return
-	match ship.enemy_type:
-		0: _draw_needle(charging, firing, recovering)
-		1: _draw_shear(charging, firing, recovering, charging and ship.attack_first_count == 2)
-		2: _draw_ring(charging, firing, recovering)
+	else:
+		match ship.enemy_type:
+			0: _draw_needle(charging, firing, recovering)
+			1: _draw_shear(charging, firing, recovering, charging and ship.attack_first_count == 2)
+			2: _draw_ring_arm(charging, firing, recovering)
 
 func _draw_transport() -> void:
 	# 两节方货舱与并列短尾迹使用同一轴线，静音时也能看出行进方向。
@@ -80,12 +102,12 @@ func _draw_transport() -> void:
 			_rect(x, y, 3, 10, Color("#714546"))
 			_rect(x, y + 1, 2, 3, Color("#fff5c2"))
 	for side in [-1, 1]:
-		draw_polyline([Vector2(10 * side, -18), Vector2(16 * side, -9), Vector2(16 * side, 13)],
+		_hull_batch.stroke([Vector2(10 * side, -18), Vector2(16 * side, -9), Vector2(16 * side, 13)],
 			Color("#edbd7d"), 2.0)
 		_rect(side * 9 - 3, 15, 6, 5, INK)
 	for x: float in [-11.0, 7.0]:
 		_rect(x, 19, 4, 8, COOL)
-		_rect(x, 31, 4, 6 + int(fmod(_flight_time * 22.0, 5.0)), Color(0.42, 0.90, 0.95, 0.45))
+		_rect(x, 31, 4, 6 + _jet_frame, Color(0.42, 0.90, 0.95, 0.45))
 
 func _draw_charge() -> void:
 	var preparing: bool = ship.attack_phase == ship.AttackPhase.PREPARE
@@ -134,22 +156,16 @@ func _mark_warning_visible() -> void:
 		warning_visible_usec = Time.get_ticks_usec()
 
 func _rect(x: float, y: float, w: int, h: int, color: Color) -> void:
-	draw_rect(Rect2(Vector2(x, y), Vector2(w, h)), color)
+	_hull_batch.rect(Rect2(Vector2(x, y), Vector2(w, h)), color)
 
-func _hull(points: Array, color: Color, local_angle := 0.0) -> void:
-	var vertices := PackedVector2Array(points)
-	# 下层舷板朝屏幕下方露出。转向后光源仍在左上，预警坐标保持不动。
-	var offset := Vector2(1.5, 3.0).rotated(-global_rotation - local_angle)
-	draw_colored_polygon(Transform2D(0, offset) * vertices, color.darkened(0.55))
-	draw_colored_polygon(vertices, color)
-	vertices.append(vertices[0])
-	draw_polyline(vertices, INK, 2.0)
+func _hull(points: PackedVector2Array, color: Color) -> void:
+	_hull_batch.plate(points, color, INK)
 
 func _jet(at: Vector2, recovering: bool) -> void:
-	var length := 3 if recovering else 6 + int(fmod(_flight_time * 18.0, 4.0))
+	var length := 3 if recovering else 6 + _jet_frame
 	# 针尖的命中火花会出现在尾端半径 20 处。实色焰芯留在半径内，外侧只画薄光。
 	var core := mini(length, 4) if ship.enemy_type == 0 else length
-	draw_colored_polygon([at + Vector2(-4, 0), at + Vector2(4, 0),
+	_hull_batch.polygon([at + Vector2(-4, 0), at + Vector2(4, 0),
 		at + Vector2(0, length * 1.7)], Color("#56caff55"))
 	_rect(at.x - 3, at.y, 6, core, Color("#245777"))
 	_rect(at.x - 1, at.y, 2, core - 1, COOL)
@@ -158,7 +174,7 @@ func _muzzle(at: Vector2, charging: bool, firing: bool) -> void:
 	_rect(at.x - 3, at.y, 6, 7, INK)
 	_rect(at.x - 1, at.y + 1, 2, 4, HOT if charging or firing else Color("#b2d4dd"))
 	if charging:
-		draw_colored_polygon([at + Vector2(0, -8), at + Vector2(6, -2),
+		_hull_batch.polygon([at + Vector2(0, -8), at + Vector2(6, -2),
 			at + Vector2(0, 5), at + Vector2(-6, -2)], Color("#ff92453d"))
 		_rect(at.x - 3, at.y - 3, 6, 2, HOT)
 		_rect(at.x - 1, at.y - 4, 2, 4, Color("#fff8d4"))
@@ -174,11 +190,11 @@ func _draw_needle(charging: bool, firing: bool, recovering: bool) -> void:
 		Vector2(4, 10), Vector2(3, 17), Vector2(-3, 17), Vector2(-4, 10),
 		Vector2(-wing, 13), Vector2(-wing, 8), Vector2(-6, -10)], Color("#873857"))
 	for side in [-1, 1]:
-		draw_colored_polygon([Vector2(0, -19), Vector2(side * 5, -9), Vector2(side * (wing - 1), 9),
+		_hull_batch.polygon([Vector2(0, -19), Vector2(side * 5, -9), Vector2(side * (wing - 1), 9),
 			Vector2(side * 3, 4)], Color("#ff926a") if side < 0 else Color("#d85056"))
-		draw_polyline([Vector2(0, -18), Vector2(side * 5, -7), Vector2(side * (wing - 1), 9)],
+		_hull_batch.stroke([Vector2(0, -18), Vector2(side * 5, -7), Vector2(side * (wing - 1), 9)],
 			Color("#ffd3ab"), 1)
-		draw_line(Vector2(side * 4, 3), Vector2(side * (wing - 2), 9), INK, 1)
+		_hull_batch.stroke([Vector2(side * 4, 3), Vector2(side * (wing - 2), 9)], INK, 1)
 	_hull([Vector2(0, -12), Vector2(4, -3), Vector2(3, 7), Vector2(0, 10),
 		Vector2(-3, 7), Vector2(-4, -3)], Color("#ffab81"))
 	_rect(-1, -6, 2, 7, Color("#fff4c5"))
@@ -196,7 +212,7 @@ func _draw_claw(charging: bool, firing: bool, recovering: bool) -> void:
 		_hull([Vector2(4*side, -2), Vector2(12*side, -8), Vector2(15*side, -reach),
 			Vector2(20*side, -reach), Vector2(18*side, 4), Vector2(9*side, 14),
 			Vector2(4*side, 10)], Color("#b4563c"))
-		draw_polyline([Vector2(6*side, 4), Vector2(14*side, -3),
+		_hull_batch.stroke([Vector2(6*side, 4), Vector2(14*side, -3),
 			Vector2(17*side, 2-reach)], Color("#ffce77"), 3)
 		_rect(14*side-2, 1, 4, 4, INK)
 		_rect(14*side-1, 1, 2, 2, COOL)
@@ -224,7 +240,7 @@ func _draw_echo(preparing: bool, following: bool, firing: bool, recovering: bool
 		_hull([Vector2(5*side,-5), Vector2(11*side,-16), Vector2(width*side,-10),
 			Vector2((width+2)*side,0), Vector2(width*side,10), Vector2(11*side,16),
 			Vector2(5*side,5)], Color("#8658a3"))
-		draw_polyline([Vector2(11*side,-14), Vector2((width-2)*side,-8),
+		_hull_batch.stroke([Vector2(11*side,-14), Vector2((width-2)*side,-8),
 			Vector2((width-1)*side,6)], Color("#f3bcf7"), 2)
 		for row in [-1, 0, 1]:
 			var x := (width - 3 * absi(row)) * side
@@ -239,19 +255,19 @@ func _draw_shear(charging: bool, firing: bool, recovering: bool, split: bool) ->
 			_jet(Vector2(side * 11, 11), recovering)
 		_hull([Vector2(side * 5, -9), Vector2(side * tip, -6 + skew), Vector2(side * tip, 1 + skew),
 			Vector2(side * 15, 9), Vector2(side * 6, 8)], Color("#589f8c"))
-		draw_colored_polygon([Vector2(side * 7, -8), Vector2(side * (tip - 1), -5 + skew),
+		_hull_batch.polygon([Vector2(side * 7, -8), Vector2(side * (tip - 1), -5 + skew),
 			Vector2(side * 13, 1 + skew), Vector2(side * 8, 3)], Color("#99dcb3"))
-		draw_line(Vector2(side * 14, 7), Vector2(side * (tip - 1), skew), Color("#ffbe73"), 1)
+		_hull_batch.stroke([Vector2(side * 14, 7), Vector2(side * (tip - 1), skew)], Color("#ffbe73"), 1)
 		_rect(side * 13 - 2, 1 + skew, 4, 6, Color("#215264"))
 		_rect(side * 13 - 1, 1 + skew, 2, 4, COOL)
 		_rect(side * 15 - 3, -4 + skew, 6, 2, Color("#ebefbe"))
 		_muzzle(Vector2(side * 11, -14 + skew), charging, firing)
 	_hull([Vector2(-4, -16), Vector2(4, -16), Vector2(9, -4), Vector2(7, 12),
 		Vector2(-7, 12), Vector2(-9, -4)], Color("#375b60"))
-	draw_colored_polygon([Vector2(-4, -14), Vector2(-7, -4), Vector2(-5, 10),
+	_hull_batch.polygon([Vector2(-4, -14), Vector2(-7, -4), Vector2(-5, 10),
 		Vector2(-2, 5), Vector2(-2, -13)], Color("#75a79b"))
 	for side in [-1, 1]:
-		draw_polyline([Vector2(2 * side, -14), Vector2(7 * side, -4), Vector2(5 * side, 5)],
+		_hull_batch.stroke([Vector2(2 * side, -14), Vector2(7 * side, -4), Vector2(5 * side, 5)],
 			Color("#b6f2c6"), 1)
 	_rect(-3, -10, 6, 12, INK)
 	_rect(-2, -9, 4, 8, COOL)
@@ -259,30 +275,35 @@ func _draw_shear(charging: bool, firing: bool, recovering: bool, split: bool) ->
 	for y in [4, 7]:
 		_rect(-3, y, 6, 1, INK)
 
-func _draw_ring(charging: bool, firing: bool, recovering: bool) -> void:
+func _draw_ring(charging: bool) -> void:
 	var radius := 17.0 if charging else 11.0
 	var spin := 0.0 if charging else _flight_time * 1.8
 	draw_circle(Vector2.ZERO, 10, INK)
 	draw_circle(Vector2.ZERO, 7, Color("#8b75ba"))
 	draw_circle(Vector2.ZERO, 5, INK)
-	_rect(-3, -3, 6, 6, HOT if charging else COOL)
-	_rect(-2, -2, 2, 2, Color("#ffe8dc"))
+	draw_rect(Rect2(-3, -3, 6, 6), HOT if charging else COOL)
+	draw_rect(Rect2(-2, -2, 2, 2), Color("#ffe8dc"))
 	for index in range(3):
 		var angle := TAU * index / 3.0 + spin
 		var at := (Vector2.DOWN.rotated(angle) * radius).round()
 		draw_set_transform(at, angle, Vector2.ONE)
-		if not charging:
-			_jet(Vector2(0, 8), recovering)
-		_hull([Vector2(-6, -5), Vector2(6, -5), Vector2(8, 3), Vector2(4, 9),
-			Vector2(-4, 9), Vector2(-8, 3)], Color("#a083bd"), angle)
-		draw_colored_polygon([Vector2(-6, -4), Vector2(-2, -4), Vector2(-4, 6),
-			Vector2(-7, 3)], Color("#f4ccee"))
-		draw_line(Vector2(6, 1), Vector2(3, 7), Color("#efd4ad"), 1)
-		_rect(-3, -5, 6, 2, Color("#d8b3f1"))
-		_rect(-4, -2, 9, 6, Color("#573661"))
-		_rect(-3, -1, 7, 3, HOT if charging or firing else Color("#fbb5de"))
-		_rect(-2, 5, 4, 2, INK)
+		_hull_batch.draw(get_canvas_item(), global_rotation + angle)
 	draw_set_transform(Vector2.ZERO)
+
+
+func _draw_ring_arm(charging: bool, firing: bool, recovering: bool) -> void:
+	if not charging:
+		_jet(Vector2(0, 8), recovering)
+	_hull([Vector2(-6, -5), Vector2(6, -5), Vector2(8, 3), Vector2(4, 9),
+		Vector2(-4, 9), Vector2(-8, 3)], Color("#a083bd"))
+	_hull_batch.polygon([Vector2(-6, -4), Vector2(-2, -4), Vector2(-4, 6),
+		Vector2(-7, 3)], Color("#f4ccee"))
+	_hull_batch.stroke([Vector2(6, 1), Vector2(3, 7)], Color("#efd4ad"), 1)
+	_rect(-3, -5, 6, 2, Color("#d8b3f1"))
+	_rect(-4, -2, 9, 6, Color("#573661"))
+	_rect(-3, -1, 7, 3, HOT if charging or firing else Color("#fbb5de"))
+	_rect(-2, 5, 4, 2, INK)
+
 
 static func show_intercept(battle: Node, at: Vector2) -> void:
 	var tag := Label.new()

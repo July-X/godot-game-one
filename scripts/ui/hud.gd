@@ -39,6 +39,12 @@ var _damage_flash: ColorRect
 var _skill_data: Array[Dictionary] = []
 ## 运行时生成的技能槽节点列表
 var _skill_slots: Array[Dictionary] = []
+class PowerBar extends HBoxContainer:
+	var background := ColorRect.new()
+	var fill := ColorRect.new()
+	var value := Label.new()
+
+var _power_bars: Dictionary[String, PowerBar] = {}
 var _cached_spread_level: int = -1
 var _cached_speed_level: int = -1
 var _cached_power_level: int = -1
@@ -796,8 +802,8 @@ func _return_to_outpost() -> void:
 		_home_button.disabled = false
 		push_error("无法返回哨所 %s" % error_string(error))
 
-func _on_powerup_collected(type: String) -> void:
-	_update_powerup_display()
+func _on_powerup_collected(_type: String) -> void:
+	_refresh_powerup_display_if_needed()
 
 func _refresh_powerup_display_if_needed() -> void:
 	var spread_level := GameState.get_shoot_level()
@@ -896,7 +902,7 @@ func _update_pilot(panel: Control, peer_id: int, role: String) -> void:
 	shield.modulate = tint
 	readout.text = "机体 %d/%d  护盾 %d/%d" % [hull.value, hull.max_value, shield.value, shield.max_value]
 
-func _update_powerup_display() -> void:
+func _update_powerup_display(reset_bonus := false) -> void:
 	# 选卡期间也可以拾取掉落。保留触控按钮，只更新实际能拿到的增量。
 	if _draft_panel.visible and not _draft_cards.is_empty():
 		_populate_draft(_draft_cards)
@@ -915,63 +921,39 @@ func _update_powerup_display() -> void:
 	_cached_extra_damage_bonus = GameState.get_extra_damage_bonus()
 	_cached_laser_cd_bonus = GameState.get_laser_cd_bonus()
 	_cached_move_speed_bonus = GameState.get_move_speed_bonus()
-	for child in _powerup_display.get_children():
-		child.queue_free()
 
-	var labels := {
-		"spread": {"name": "扩散", "color": Color("#94e6c5"), "bar": Color("#349c86")},
-		"speed": {"name": "射速", "color": Color("#98d3ff"), "bar": Color("#438fc4")},
-		"power": {"name": "威力", "color": Color("#ffce81"), "bar": Color("#d99142")},
-	}
-	var ordered_types: Array[String] = ["spread", "speed", "power"]
-	for type in ordered_types:
-		var level: int = 0
-		var max_level: int = 15
-		match type:
-			"spread":
-				level = GameState.get_shoot_level()
-				max_level = GameState.SPREAD_CAP
-			"speed":
-				level = GameState.get_shoot_speed_level()
-				max_level = GameState.RATE_CAP
-			"power":
-				level = GameState.get_bullet_power_level()
-				max_level = GameState.POWER_CAP
-		if level <= 0:
-			continue
+	_update_power_bar("扩散", _cached_spread_level, prev_spread_level, GameState.SPREAD_CAP, Color("#94e6c5"), Color("#349c86"))
+	_update_power_bar("射速", _cached_speed_level, prev_speed_level, GameState.RATE_CAP, Color("#98d3ff"), Color("#438fc4"))
+	_update_power_bar("威力", _cached_power_level, prev_power_level, GameState.POWER_CAP, Color("#ffce81"), Color("#d99142"))
 
-		var prev_level: int = -1
-		match type:
-			"spread":
-				prev_level = prev_spread_level
-			"speed":
-				prev_level = prev_speed_level
-			"power":
-				prev_level = prev_power_level
-		var bar_w: int = POWERUP_BAR_WIDTH
-		var bar_h: int = POWERUP_BAR_HEIGHT
-		var fill_w: int = int(bar_w * float(level) / float(max_level))
-		var prev_fill_w: int = 0
-		if prev_level > 0:
-			prev_fill_w = int(bar_w * float(prev_level) / float(max_level))
-
-		_add_powerup_bar(
-			labels[type].name,
-			labels[type].color,
-			labels[type].bar,
-			fill_w,
-			"%d/%d" % [level, max_level],
-			prev_fill_w,
-			prev_level >= 0 and prev_level != level
-		)
-
-	_render_boss_bonus_section()
-
-	if not first_boss_bonus_presentation and (prev_extra_bullet_count != _cached_extra_bullet_count
+	var bonus_changed := (prev_extra_bullet_count != _cached_extra_bullet_count
 		or prev_extra_damage_bonus != _cached_extra_damage_bonus
 		or not is_equal_approx(prev_laser_cd_bonus, _cached_laser_cd_bonus)
-		or not is_equal_approx(prev_move_speed_bonus, _cached_move_speed_bonus)):
-		_pulse_powerup_bonus_lines()
+		or not is_equal_approx(prev_move_speed_bonus, _cached_move_speed_bonus))
+	if bonus_changed or reset_bonus:
+		for child in _powerup_display.get_children():
+			if child.has_meta("boss_bonus_row"):
+				child.queue_free()
+		_render_boss_bonus_section()
+		if bonus_changed and not first_boss_bonus_presentation:
+			_pulse_powerup_bonus_lines()
+
+
+# 三条常驻火力条原位刷新，连续拾取时不打断其他行尚未结束的增长动画。
+func _update_power_bar(title: String, level: int, previous: int, cap: int, tint: Color, bar_color: Color) -> void:
+	if level == previous:
+		return
+	var width := int(POWERUP_BAR_WIDTH * float(level) / cap)
+	var text := "%d/%d" % [level, cap]
+	if not _power_bars.has(title):
+		_power_bars[title] = _add_powerup_bar(title, tint, bar_color, width, text)
+	var row := _power_bars[title]
+	row.visible = level > 0
+	row.fill.size.x = clampi(width, 0, POWERUP_BAR_WIDTH)
+	row.value.text = text
+	if previous >= 0:
+		var from := int(POWERUP_BAR_WIDTH * float(previous) / cap)
+		_animate_powerup_row(row, row.background, row.fill, row.value, from, width, POWERUP_BAR_HEIGHT, bar_color)
 
 
 func _render_boss_bonus_section() -> void:
@@ -993,7 +975,7 @@ func _render_boss_bonus_section() -> void:
 
 func _add_boss_bonus_bar(reward_type: String, name: String, value: float, max_value: float, value_text: String, name_color: Color, bar_color: Color) -> void:
 	var fill_w := int(POWERUP_BAR_WIDTH * clampf(value / max(max_value, 0.001), 0.0, 1.0))
-	_add_powerup_bar(name, name_color, bar_color, fill_w, value_text, 0, false, reward_type)
+	_add_powerup_bar(name, name_color, bar_color, fill_w, value_text, reward_type)
 
 func _add_boss_bonus_group_header() -> void:
 	var spacer := Control.new()
@@ -1006,12 +988,13 @@ func _add_boss_bonus_group_header() -> void:
 	title.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.88))
 	title.add_theme_constant_override("shadow_outline_size", 1)
 	title.add_theme_font_size_override("font_size", 17)
+	title.set_meta("boss_bonus_row", true)
 	title.set_meta("boss_bonus_label", true)
 	_powerup_display.add_child(title)
 
-func _add_powerup_bar(name: String, name_color: Color, bar_color: Color, fill_w: int, value_text: String, prev_fill_w: int = 0, animate: bool = false, reward_type: String = "") -> void:
+func _add_powerup_bar(name: String, name_color: Color, bar_color: Color, fill_w: int, value_text: String, reward_type: String = "") -> PowerBar:
 	var is_boss_bonus := not reward_type.is_empty()
-	var row := HBoxContainer.new()
+	var row := PowerBar.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 6)
 	if is_boss_bonus:
@@ -1028,14 +1011,14 @@ func _add_powerup_bar(name: String, name_color: Color, bar_color: Color, fill_w:
 		name_lbl.set_meta("boss_bonus_label", true)
 	row.add_child(name_lbl)
 
-	var bg := ColorRect.new()
+	var bg := row.background
 	bg.custom_minimum_size = Vector2(POWERUP_BAR_WIDTH, POWERUP_BAR_HEIGHT)
 	bg.size = Vector2(POWERUP_BAR_WIDTH, POWERUP_BAR_HEIGHT)
 	bg.color = Color("#182741d6")
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(bg)
 
-	var fill := ColorRect.new()
+	var fill := row.fill
 	fill.size = Vector2(clampi(fill_w, 0, POWERUP_BAR_WIDTH), POWERUP_BAR_HEIGHT)
 	fill.color = bar_color
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1043,7 +1026,7 @@ func _add_powerup_bar(name: String, name_color: Color, bar_color: Color, fill_w:
 		fill.set_meta("boss_bonus_fill", true)
 	bg.add_child(fill)
 
-	var val_lbl := Label.new()
+	var val_lbl := row.value
 	val_lbl.size = Vector2(POWERUP_BAR_WIDTH, POWERUP_BAR_HEIGHT)
 	val_lbl.text = value_text
 	val_lbl.add_theme_color_override("font_color", Color(1, 1, 1, 0.95))
@@ -1056,9 +1039,7 @@ func _add_powerup_bar(name: String, name_color: Color, bar_color: Color, fill_w:
 	if is_boss_bonus:
 		val_lbl.set_meta("boss_bonus_label", true)
 	bg.add_child(val_lbl)
-
-	if animate:
-		_animate_powerup_row(row, bg, fill, val_lbl, prev_fill_w, fill_w, POWERUP_BAR_HEIGHT, bar_color)
+	return row
 
 func _animate_powerup_row(row: Control, bg: ColorRect, fill: ColorRect, val_lbl: Label, prev_fill_w: int, fill_w: int, bar_h: int, bar_color: Color) -> void:
 	row.scale = Vector2(0.98, 0.98)
@@ -1206,7 +1187,7 @@ func _on_first_boss_reward_laser_used(slot: int) -> void:
 
 func clear_first_boss_reward_flash() -> void:
 	if first_boss_bonus_presentation:
-		_update_powerup_display()
+		_update_powerup_display(true)
 	if _first_boss_laser_tween:
 		_first_boss_laser_tween.kill()
 		_first_boss_laser_tween = null
