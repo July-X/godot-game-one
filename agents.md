@@ -77,6 +77,8 @@
 
 ## 6. 测试与验证门槛
 
+改队友尾迹时，用 `tests/run_probe.sh 22513 wake-host` 和 `tests/run_probe.sh 22514 wake-client` 比较本机与远端，再带截图目录核对密集交火、合体、解体、救援。不要把亮度写入战斗协议。[队友尾迹](docs/art_audio_pipeline.md#队友尾迹)
+
 改开场复盘时，先跑 `python3 tests/run_opening_trial_probe.py "$(mktemp -d)"`。首组按发射者实例计弹，至少核对纵列、聚团、侧翼和绕行两种画幅下的战果。保留仅报总数的对照版与原重试位置。[复跑](docs/opening_trial.md#复跑)
 
 改动出击加载、密集弹幕或机身绘制时，按[战斗性能复跑](docs/performance.md)交替运行改前和改后版本。先核对出弹、命中、敌机耐久和返航清理，再看帧耗时。单独注明有无图形窗口和真机。

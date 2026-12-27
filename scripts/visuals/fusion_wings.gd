@@ -25,6 +25,7 @@ func _ready() -> void:
 
 func mount(driver: Node2D, gunner: Node2D) -> void:
 	_driver = driver
+	_driver.get_node("FlightWake").set_shared_hull(true)
 	var sprite := gunner.get_node("Sprite2D") as Sprite2D
 	_arrival = to_local(gunner.global_position)
 	_wing_angle = gunner.rotation
@@ -35,6 +36,8 @@ func mount(driver: Node2D, gunner: Node2D) -> void:
 	set_process(true)
 
 func unmount() -> void:
+	if is_instance_valid(_driver):
+		_driver.get_node("FlightWake").set_shared_hull(false)
 	_driver = null
 	_wing_texture = null
 	_boost = 0.0

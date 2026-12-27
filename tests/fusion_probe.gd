@@ -9,6 +9,13 @@ func _run() -> void:
 	host = _role == "host"
 	var args := OS.get_cmdline_user_args()
 	_evidence = args[3] if args.size() > 3 else ""
+	if args.size() > 2 and args[2].begins_with("wake-"):
+		var logical := Vector2i(1600, 720) if args[2] == "wake-" + _role else Vector2i(1280, 960)
+		if DisplayServer.get_name() == "headless":
+			get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
+			get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_IGNORE
+			get_window().content_scale_size = logical
+		_check("wake_view", Vector2i(get_viewport().get_visible_rect().size) == logical, str(logical))
 	var err := NetworkManager.create_host(_port) if host else NetworkManager.join_host("127.0.0.1", _port)
 	if not _require("connected", err == OK and await _wait_until(func(): return NetworkManager.is_online() and not NetworkManager.connected_peers.is_empty(), 8)):
 		return
@@ -31,6 +38,10 @@ func _run() -> void:
 	_check("no_invite_in_cruise", not link.panel.visible, "")
 	if args.size() > 2 and args[2] == "fusion-live":
 		await _live_battle()
+		return
+	if args.size() > 2 and args[2] in ["wake-host", "wake-client"]:
+		await preload("res://tests/partner_wake_probe.gd").new().run(self)
+		get_tree().quit(_summarize())
 		return
 	await _encounter("first")
 	await _capture("offer")

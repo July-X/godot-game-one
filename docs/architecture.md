@@ -1,5 +1,9 @@
 # Space Bullet Hell — 架构设计文档
 
+## 队友尾迹
+
+`scripts/visuals/flight_wake.gd` 以本机的战斗槽位识别队友，透明度只作用于尾迹自身。`scripts/visuals/fusion_wings.gd` 在合体和分离时切换驾驶员尾迹的显示。双端回放 `tests/partner_wake_probe.gd` 沿用合体测试的配对、邀请和同步步骤。
+
 ## 试飞复盘
 
 `scripts/battle/trials/opening_trial.gd` 在首组入场时创建 `opening_volley.gd`，在退场时封存结果。只有这三架发射机的实弹和蓄力中断参与复盘。对照场景 `scenes/opening_trial_classic.tscn` 继承同一场景，只关闭复盘行。

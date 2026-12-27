@@ -5,16 +5,25 @@ const NOZZLE_X := 7.25
 const NOZZLE_Y := 26.0
 const ICE := Color("#50ccff")
 const IRIS := Color("#b599ff")
+const PARTNER_ALPHA := 0.5
 
 @onready var _pilot: CharacterBody2D = get_parent()
 @onready var _hull: Sprite2D = _pilot.get_node("Sprite2D")
 var _poses: Array[Transform2D] = []
 var _boost := 0.0
 var _ink := ICE
+var _partner := false
 
 func _ready() -> void:
 	z_index = -3
 	_ink = ICE if _pilot.peer_id == 1 else IRIS
+	# 使用跨重连保持不变的槽位。只给航迹本身混色，机身与喷口仍由各自节点绘制。
+	_partner = NetworkManager.is_online() and _pilot.peer_id != NetworkManager.local_player_id() \
+		and "--full-partner-wake" not in OS.get_cmdline_user_args()
+	set_shared_hull(false)
+
+func set_shared_hull(shared: bool) -> void:
+	self_modulate.a = PARTNER_ALPHA if _partner and not shared else 1.0
 
 func ignite() -> void:
 	# 先留下起飞点。下一物理帧才有真实的位移和朝向。
