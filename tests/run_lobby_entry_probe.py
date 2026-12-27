@@ -40,7 +40,10 @@ def ordered_entry_timings(name, swap, host, guest, codes):
     round_id, slot = bound.get("round"), bound.get("slot")
 
     def packets(log, event):
-        return [row for row in traces(log, event, "ENTRY_SHOT") if row["round"] == round_id]
+        # A stationary shot after reconnect can have the exact opening coordinates.
+        # The first connection ID equals the assigned slot. Older baselines omit it.
+        return [row for row in traces(log, event, "ENTRY_SHOT")
+                if row["round"] == round_id and row.get("wire", slot) == slot]
 
     fire = next(iter(packets(guest, "auto_fire")), {})
     queued = next(iter(packets(guest, "queued")), {})

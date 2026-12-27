@@ -159,6 +159,12 @@ layout_mode = 2
 custom_minimum_size = Vector2(0, 54)
 text = "重新搜索"
 
+[node name="RadioSettings" type="Button" parent="VBox"]
+visible = false
+layout_mode = 2
+custom_minimum_size = Vector2(0, 54)
+text = "蓝牙设置"
+
 [node name="BtnBack" type="Button" parent="VBox"]
 layout_mode = 2
 custom_minimum_size = Vector2(156, 54)

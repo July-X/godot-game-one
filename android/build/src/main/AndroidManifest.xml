@@ -5,10 +5,9 @@
     android:versionName="1.0"
     android:installLocation="auto" >
 
-    <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
     <supports-screens
         android:smallScreens="true"
@@ -37,6 +36,9 @@
         <meta-data
             android:name="org.godotengine.plugin.v2.HarmonyNearbyGame"
             android:value="com.godot.game.harmony.HarmonyNearbyGamePlugin" />
+        <meta-data
+            android:name="org.godotengine.plugin.v2.FlightRadio"
+            android:value="com.godot.game.harmony.FlightRadioPlugin" />
 
         <activity
             android:name=".GodotApp"

@@ -2,7 +2,11 @@ extends Button
 
 enum Emblem { NONE, SOLO, DUO, ORBIT }
 
-@export var detail := ""
+@export var detail := "":
+	set(value):
+		detail = value
+		if is_node_ready():
+			_note.text = detail
 @export var emblem := Emblem.NONE
 var _note := Label.new()
 

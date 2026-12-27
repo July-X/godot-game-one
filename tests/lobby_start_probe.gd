@@ -15,6 +15,7 @@ var _guest_followup_ms: Array[int] = []
 var _guest_move_at := 0
 var _guest_position := Vector2.INF
 var _local_visual_seen := false
+var _host_sampled_entry := false
 
 func _ready() -> void:
 	Engine.max_fps = 60
@@ -287,6 +288,10 @@ func _trace(event: String, data: Dictionary) -> void:
 	data["wall_ms"] = int(Time.get_unix_time_from_system() * 1000)
 	print("[ENTRY] ", event, " ", JSON.stringify(data))
 
+@rpc("authority", "reliable", "call_remote")
+func _entry_sample_ready() -> void:
+	_host_sampled_entry = true
+
 func _verify_lan_recovery_and_retry(host: bool, expected: String, remix: bool, original_rift: bool) -> void:
 	var battle := get_tree().current_scene
 	var battle_id := battle.get_instance_id()
@@ -298,6 +303,9 @@ func _verify_lan_recovery_and_retry(host: bool, expected: String, remix: bool, o
 	var original_wire: int = NetworkManager.recovery.guest_wire
 	var slot: int = NetworkManager.recovery.guest_slot
 	var old_pilot: Node = battle._players.get(slot)
+	if host and original_rift:
+		# 加入端可能先载入。等房主记下三次齐射和旧连接，再做换线，避免测到下一条连接。
+		_entry_sample_ready.rpc_id(original_wire)
 	if host and not remix and not original_rift:
 		var link: ENetPacketPeer = (multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(original_wire)
 		_check("host_observes_temporary_acceleration", _throttle_profile(link).y == ENetPacketPeer.PACKET_THROTTLE_SCALE)
@@ -307,6 +315,8 @@ func _verify_lan_recovery_and_retry(host: bool, expected: String, remix: bool, o
 		_check("host_entry_transport_defaults_restore_before_rewire", restored_profile)
 	elif not host:
 		if original_rift:
+			var sampled := await _wait_until(func(): return _host_sampled_entry, 1.3)
+			_check("host_recorded_entry_before_rewire", sampled)
 			await get_tree().create_timer(maxf(.02, 1.0 - (Time.get_ticks_msec() - _battle_at) / 1000.0)).timeout
 			_check("rewire_starts_while_entry_profile_active", battle._remix_entry_peer != null
 				and _entry_profile().y == ENetPacketPeer.PACKET_THROTTLE_SCALE)

@@ -2943,6 +2943,7 @@ func _rpc_set_boss_bg(active: bool) -> void:
 		BGM.play_bgm()
 
 ## 技能冷却走可靠确认，已确认的激光弹体用同样的传输保证。
+		"wire": NetworkManager.recovery.guest_wire if multiplayer.is_server() else multiplayer.get_unique_id(),
 @rpc("any_peer", "reliable", "call_remote")
 func _rpc_request_laser_spawns(data: Array) -> void:
 	if not multiplayer.is_server():

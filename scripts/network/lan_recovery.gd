@@ -179,10 +179,15 @@ func notify_exit() -> bool:
 	if is_reserved() and _linked():
 		var method := "_rpc_host_exit" if _network.is_host else "_rpc_guest_exit"
 		var sent := rpc_id(_wire(), method, round_id)
-		var peer := multiplayer.multiplayer_peer as ENetMultiplayerPeer
-		peer.host.flush()
+		_flush_enet()
 		return sent == OK
 	return false
+
+func _flush_enet() -> void:
+	# 蓝牙后台线程自行发送。只有 ENet 需要在切后台、退出前显式提交。
+	var peer := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if peer:
+		peer.host.flush()
 
 
 func _service() -> void:
@@ -193,7 +198,7 @@ func _service() -> void:
 		if not local_background:
 			_network.finish_lan_wait("联机恢复超时，切换为单人模式")
 		return
-	var peer := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	var peer := multiplayer.multiplayer_peer
 	if is_instance_valid(peer) and peer.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED:
 		_network.drop_lan_transport()
 	if _linked():
@@ -228,8 +233,7 @@ func _send_presence() -> void:
 			_rpc_host_presence.rpc_id(_wire(), round_id, local_background, deadline > 0)
 		else:
 			_rpc_guest_presence.rpc_id(1, round_id, local_background, deadline > 0)
-		var peer := multiplayer.multiplayer_peer as ENetMultiplayerPeer
-		peer.host.flush()
+		_flush_enet()
 
 
 func _offer_if_ready() -> void:

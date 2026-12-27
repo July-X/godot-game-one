@@ -1,12 +1,8 @@
 ## NetworkManager — Autoload 单例
-## 负责管理 ENet 多人连接的完整生命周期。
-## 设计意图：服务器/客户端均通过本模块建立连接，上层场景只监听信号，
-## 不直接操作 multiplayer.multiplayer_peer，保持解耦。
-##
-## 连接拓扑：Wi-Fi 热点 LAN（Host 开热点，Client 连热点后输入 IP）
-## 无需互联网，局域网内延迟 < 10ms，适合移动端面对面对战。
+## Android 双机用安全蓝牙串口，桌面保留 ENet。战斗只面对同一组玩家槽位。
 extends Node
 const LanRecovery = preload("res://scripts/network/lan_recovery.gd")
+const BluetoothPeer := preload("res://scripts/network/bluetooth_peer.gd")
 
 ## 默认端口，可在项目设置中覆盖
 const DEFAULT_PORT: int = 7777
@@ -17,6 +13,7 @@ const MAX_CLIENTS: int = 1
 const LAN_BATTLE_SIZE := Vector2i(1280, 720)
 const TRANSPORT_ENET := "enet"
 const TRANSPORT_HARMONY := "harmony"
+const TRANSPORT_BLUETOOTH := "bluetooth"
 const REMIX_PILOT_SCRIPTS := [
 	"res://scripts/player/combat_controller.gd",
 	"res://scripts/player/feedback_controller.gd",
@@ -41,8 +38,9 @@ signal status_changed(message: String)
 var is_host: bool = false
 ## 已连接的 peer_id 列表（服务器端维护）
 var connected_peers: Array[int] = []
-## 当前传输模式（本阶段两种模式都使用 ENet 建立战斗链路，仅发现方式不同）
+## 每场战斗只使用建立大厅时选定的传输，断线时不得切换到局域网。
 var transport_mode: String = TRANSPORT_ENET
+var radio: Object
 ## 当前是否处于联机会话（create_host/join_host 后置 true，disconnect 后置 false）
 var _session_active: bool = false
 var recovery: Node
@@ -56,6 +54,8 @@ var _remix_pilot_scripts: Array[Resource] = []
 
 
 func _ready() -> void:
+	if Engine.has_singleton("FlightRadio"):
+		radio = Engine.get_singleton("FlightRadio")
 	recovery = LanRecovery.new()
 	recovery.name = "LanRecovery"
 	add_child(recovery)
@@ -80,9 +80,35 @@ func _leave_app_after_notification() -> void:
 
 ## ── 公开 API ──────────────────────────────────────────────
 
-## 作为 Host（服务器）启动，绑定本机所有网卡的 port 端口
+func uses_bluetooth() -> bool:
+	return OS.has_feature("android") or radio != null
+
+func start_bluetooth(host: bool, address := "") -> Error:
+	var peer := BluetoothPeer.new()
+	var err := peer.open(radio, host, address)
+	if err != OK:
+		return err
+	is_host = host
+	transport_mode = TRANSPORT_BLUETOOTH
+	_session_active = true
+	_address = address
+	connected_peers.clear()
+	multiplayer.multiplayer_peer = peer
+	return OK
+
+func partner_name() -> String:
+	var peer := multiplayer.multiplayer_peer as BluetoothPeer
+	return radio_label(peer.partner_label) if peer else ""
+
+func radio_label(raw: String) -> String:
+	var clean := raw.replace("\n", " ").replace("\r", " ").strip_edges()
+	return clean if clean.length() <= 32 else clean.left(31) + "…"
+
+## 桌面联调。手机端不在蓝牙失败时偷偷打开网络端口。
 ## 返回 OK 表示成功，否则返回错误码
 func create_host(port: int = DEFAULT_PORT, mode: String = TRANSPORT_ENET) -> Error:
+	if uses_bluetooth():
+		return start_bluetooth(true)
 	transport_mode = mode
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_server(port, MAX_CLIENTS)
@@ -104,6 +130,8 @@ func create_host(port: int = DEFAULT_PORT, mode: String = TRANSPORT_ENET) -> Err
 ## address 为对方局域网 IP（如 192.168.43.1）
 ## 返回 OK 表示 ENet 握手已发起（结果通过信号返回）
 func join_host(address: String, port: int = DEFAULT_PORT, mode: String = TRANSPORT_ENET) -> Error:
+	if uses_bluetooth():
+		return start_bluetooth(false, address)
 	transport_mode = mode
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_client(address, port)
@@ -123,7 +151,7 @@ func join_host(address: String, port: int = DEFAULT_PORT, mode: String = TRANSPO
 
 ## 断开网络并清理状态（Host/Client 均可调用）
 func disconnect_network() -> void:
-	var departing := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	var departing := multiplayer.multiplayer_peer
 	var graceful: bool = recovery.notify_exit()
 	recovery.clear()
 	if _owns_quit_settings:
@@ -147,6 +175,9 @@ func disconnect_network() -> void:
 
 
 func bind_battle(node: Node) -> void:
+	var direct := multiplayer.multiplayer_peer as BluetoothPeer
+	if direct and is_host:
+		direct.lock_partner = true
 	recovery.bind_battle(node, GameState.get_sync_round() if is_host else 0)
 	if not _owns_quit_settings:
 		_owns_quit_settings = true
@@ -209,6 +240,12 @@ func _drop_lan_transport_if_current(failed_peer: MultiplayerPeer) -> void:
 		drop_lan_transport()
 
 func retry_lan_transport() -> void:
+	if transport_mode == TRANSPORT_BLUETOOTH:
+		var existing := multiplayer.multiplayer_peer
+		if existing != null and existing.get_connection_status() != MultiplayerPeer.CONNECTION_DISCONNECTED:
+			return
+		start_bluetooth(is_host, _address)
+		return
 	if is_host and multiplayer.multiplayer_peer != null:
 		return  # 监听仍有效，等待已知加入者重新握手。
 	if multiplayer.multiplayer_peer != null:
@@ -260,6 +297,9 @@ func join_host_with_mode(mode: String, address: String, port: int = DEFAULT_PORT
 ## ── 私有信号处理 ──────────────────────────────────────────
 
 func _on_peer_connected(peer_id: int) -> void:
+	var direct := multiplayer.multiplayer_peer as BluetoothPeer
+	if direct and is_host:
+		_address = direct._partner
 	print("[NetworkManager] Peer 已连接: ", peer_id)
 	if not connected_peers.has(peer_id):
 		connected_peers.append(peer_id)
@@ -284,7 +324,7 @@ func _on_peer_disconnected(peer_id: int) -> void:
 
 
 func _on_connected_to_server() -> void:
-	print("[NetworkManager] 成功连接到服务器，我的 peer_id = ", multiplayer.get_unique_id())
+	print("[NetworkManager] 已连接房主，传输方式=", transport_mode, " peer_id=", multiplayer.get_unique_id())
 	status_changed.emit("已连接，等待开始…")
 	connection_succeeded.emit()
 
@@ -293,8 +333,7 @@ func _on_connection_failed() -> void:
 	if recovery.is_reserved():
 		_drop_lan_transport_if_current.call_deferred(multiplayer.multiplayer_peer)
 		return
-	push_warning("[NetworkManager] 连接服务器失败")
-	status_changed.emit("连接失败，请检查 IP 地址")
+	status_changed.emit("蓝牙连接失败" if transport_mode == TRANSPORT_BLUETOOTH else "连接失败，请检查 IP 地址")
 	multiplayer.multiplayer_peer = null
 	_session_active = false
 	connection_failed.emit()
@@ -304,7 +343,6 @@ func _on_server_disconnected() -> void:
 	if recovery.is_reserved():
 		_drop_lan_transport_if_current.call_deferred(multiplayer.multiplayer_peer)
 		return
-	push_warning("[NetworkManager] 服务器已断开")
 	status_changed.emit("连接已断开")
 	multiplayer.multiplayer_peer = null
 	is_host = false

@@ -23,13 +23,14 @@ bash tests/run_probe.sh 7794 draft
 bash tests/run_probe.sh 7795 rescue
 bash tests/run_probe.sh 7796 boss
 bash tests/run_probe.sh 7797 pickup-tablet-host
+PROBE_KEEP_LOGS=1 bash tests/run_probe.sh 7798 resume-quiet "$(mktemp -d)"
 ```
 
 使用真实 ENet 传输，桌面手动投递系统后台和前台通知。`resume-host` 和 `resume-guest` 分别检查保留连接与关闭旧套接字后重新握手，故意移去加入端的 Boss 副本，检查权威数据补齐之后才放行。打开 `RESUME_WIRE_WHILE_BACKGROUND` 时，探针在房主仍处后台时先放通套接字，确认认证成功也继续冻结。
 
 第三进程用于验证无关加入请求。在前台探针刚启用 `RESUME_WITH_OUTSIDER=1` 时用同一端口和标记目录运行 `godot --headless --path . res://tests/lan_resume_probe.tscn -- intruder 7789 resume-guest "$markers"`。探针等候原连接释放后抵达认证阶段，房主须保留原槽位。`resume-quiet` 用独立的桌面进程停止信号测试没有系统通知的静默。测试器写出 `host-pid`，控制脚本核对进程归属后挂起 3.7 秒再恢复，并在同一目录创建 `host-continued`。
 
-Android 真机切应用、锁屏、系统对 Wi-Fi 的暂停策略和移动路由延迟仍待验。桌面回环恢复耗时不作为设备承诺。
+脚本会核对标记文件与本次启动的房主进程号，然后自行发出暂停和继续信号。只在支持这两种信号的桌面环境使用 `resume-quiet`。Android 真机切应用、锁屏、系统对蓝牙的暂停策略和无线延迟仍待验。桌面回环恢复耗时不作为设备承诺。
 
 ## 本机结果
 

@@ -148,7 +148,7 @@ godot --headless --fixed-fps 60 --path . res://tests/first_card_timing.tscn -- i
 ## Android 调试导出
 
 1. 使用 Godot 4.6.2 及匹配的导出模板。Android SDK（软件开发工具包）路径指向本机 SDK 根目录，Java SDK 路径指向 JDK 17。本机分别使用 `~/Library/Android/sdk` 和 `~/.sdkman/candidates/java/17.0.4-oracle`，构建工具是 SDK 35、Build Tools 35.0.1 和模板自带的 Gradle 8.11.1。[Godot 4.6 Android 环境](https://docs.godotengine.org/en/4.6/tutorials/export/exporting_for_android.html)
-2. 在项目导出窗口选择已有的 `Android` 预设，使用 Gradle Build、`arm64-v8a` 和 APK 格式。新工作目录若缺少 `android/build/gradlew`，先安装对应版本的 Android 构建模板。保留仓库定制的 `AndroidManifest.xml` 与 `HarmonyNearbyGamePlugin.kt`，装完模板后核对两份文件。[Gradle 构建模板](https://docs.godotengine.org/en/4.6/tutorials/export/android_gradle_build.html)
+2. 在项目导出窗口选择已有的 `Android` 预设，使用 Gradle Build、`arm64-v8a` 和 APK 格式。新工作目录若缺少 `android/build/gradlew`，先安装对应版本的 [Gradle 构建模板](https://docs.godotengine.org/en/4.6/tutorials/export/android_gradle_build.html)。安装前保留定制的 `AndroidManifest.xml`、`HarmonyNearbyGamePlugin.kt`、`FlightRadioPlugin.java` 和 `FlightChannel.java`。装完核对四份文件。重新安装模板可能覆盖蓝牙插件注册。
 3. 导出时选择 Debug，并写到新路径。已配好环境后，也可在项目根目录执行下面的命令。
 
 ```sh

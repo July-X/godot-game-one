@@ -73,7 +73,16 @@ HOST_LOG="$LOG_DIR/host.log"
 CLIENT_LOG="$LOG_DIR/client.log"
 # 只有通过时才清日志；失败要留下现场，否则那句"日志保留"是假的
 KEEP_LOGS="${PROBE_KEEP_LOGS:-0}"
-cleanup() { [ "$KEEP_LOGS" = "0" ] && rm -rf "$LOG_DIR"; }
+HOST_PAUSED=0
+cleanup() {
+	if [[ "$HOST_PAUSED" = 1 ]]; then
+		kill -CONT "$HOST_PID" 2>/dev/null || true
+	fi
+	if [[ "$KEEP_LOGS" = 0 ]]; then
+		rm -f "$HOST_LOG" "$CLIENT_LOG"
+		rmdir "$LOG_DIR"
+	fi
+}
 trap cleanup EXIT
 
 GODOT="${GODOT:-godot}"
@@ -99,6 +108,25 @@ CLIENT_PID=$!
 
 wait "$HOST_PID"; HOST_RC=$?
 wait "$CLIENT_PID"; CLIENT_RC=$?
+# 模拟系统静默挂起，只对刚刚启动、且已写出自身 PID 的房主进程发信号。
+if [[ "$CASE" == resume-quiet ]]; then
+	markers="${HOST_ARGS[1]}"
+	until_at=$((SECONDS + 30))
+	while [[ ! -s "$markers/host-pid" && $SECONDS -lt $until_at ]] && kill -0 "$HOST_PID" 2>/dev/null; do
+		sleep .05
+	done
+	if [[ -s "$markers/host-pid" && "$(< "$markers/host-pid")" == "$HOST_PID" ]]; then
+		HOST_PAUSED=1
+		if kill -STOP "$HOST_PID"; then
+			sleep 3.7
+			kill -CONT "$HOST_PID" && touch "$markers/host-continued"
+		fi
+		HOST_PAUSED=0
+	else
+		printf '%s\n' '[probe] 未收到当前房主的进程标记，跳过暂停' >&2
+	fi
+fi
+
 
 echo "--- VERDICT ---"
 grep -h "VERDICT" "$HOST_LOG" "$CLIENT_LOG"
