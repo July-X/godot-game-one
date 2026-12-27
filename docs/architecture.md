@@ -1,5 +1,9 @@
 # Space Bullet Hell — 架构设计文档
 
+## 激光单练
+
+`scenes/laser_trial.tscn` 与 `scripts/battle/trials/laser_trial.gd` 沿用开场试飞的重开、返回与清场。母舰照常生成，跳过入场后立即开始激光。练习跟随母舰的攻击阶段结束，屏蔽碎片与击毁奖励。`tests/laser_trial_probe.gd` 在练习和普通战场输入相同的摇杆动作。
+
 ## 选卡组合
 
 `GameState` 用同一组 `EVOLUTIONS` 和持卡条件判断已激活与即将激活的组合。面板按本机持卡与批次号刷新。`scripts/ui/card_evolution.gd` 只负责把新组合写在原按钮内。客户端仍以房主确认的卡层为准，不预测发奖。

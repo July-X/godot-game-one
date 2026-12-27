@@ -156,6 +156,12 @@ text = "开场试飞"
 script = ExtResource("5")
 detail = "90 秒试飞与两种近身练习"
 
+[node name="BtnLaserTrial" type="Button" parent="TrialHub"]
+layout_mode = 2
+text = "母舰激光"
+script = ExtResource("5")
+detail = "15 秒单练 · 锁定后横移"
+
 [node name="BtnRiftRoute" type="Button" parent="TrialHub"]
 layout_mode = 2
 text = "裂隙航道"

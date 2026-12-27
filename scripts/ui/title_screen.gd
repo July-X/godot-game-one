@@ -46,6 +46,7 @@ func _ready() -> void:
 	$TrialHub/BtnFirstCard.pressed.connect(_show_menu.bind(_trial_choices))
 	$TrialHub/BtnOffenseWindow.pressed.connect(_start_game.bind("res://scenes/offense_window_trial.tscn"))
 	$TrialHub/BtnOpeningTrial.pressed.connect(_show_menu.bind(_opening_choices))
+	$TrialHub/BtnLaserTrial.pressed.connect(_start_game.bind("res://scenes/laser_trial.tscn"))
 	$TrialHub/BtnRiftRoute.pressed.connect(_show_menu.bind(_rift_choices))
 	$RiftChoices/Original.text = RouteRules.ORIGINAL
 	$RiftChoices/Remix.text = RouteRules.REMIX

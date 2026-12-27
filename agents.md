@@ -77,6 +77,8 @@
 
 ## 6. 测试与验证门槛
 
+改激光练习时按[母舰激光](docs/flight_trials.md#母舰激光)跑标准和宽屏对照。检查真光束与伤害、重试时清理、离开不记分。
+
 改组合预告时，先跑 `godot --headless --fixed-fps 60 --path . res://tests/evolution_preview_probe.tscn` 与 `bash tests/run_probe.sh 19618 evolution`，检查同卡连升、触屏、两端持卡不同和换线恢复。补测原选卡、满级和两种宽屏触控。[复跑方法](docs/lan_upgrade_draft.md#选卡时预告组合)
 
 改队友尾迹时，用 `tests/run_probe.sh 22513 wake-host` 和 `tests/run_probe.sh 22514 wake-client` 比较本机与远端，再带截图目录核对密集交火、合体、解体、救援。不要把亮度写入战斗协议。[队友尾迹](docs/art_audio_pipeline.md#队友尾迹)
