@@ -715,7 +715,13 @@ func _fallback_to_single_player(message: String = "") -> void:
 	# 切换提示仍在战场上。此时按系统返回也要能回到标题，不能直接退出应用。
 	_hud.menu.take_system_back()
 	_center_camera_on_viewport()
-	call_deferred("_reload_as_single_player_clean", reload_delay)
+	if reload_delay > 0:
+		# 提示期间可以按系统返回。把等待绑定到战场，提前离开就取消换场。
+		var transition := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		transition.tween_interval(reload_delay)
+		transition.tween_callback(_reload_as_single_player_clean)
+	else:
+		_reload_as_single_player_clean.call_deferred()
 
 func _clear_network_runtime_state() -> void:
 	if _fusion:
@@ -737,9 +743,7 @@ func _clear_network_runtime_state() -> void:
 	if Pool and Pool.has_method("reset_all"):
 		Pool.reset_all()
 
-func _reload_as_single_player_clean(delay_seconds: float = 0.0) -> void:
-	if delay_seconds > 0.0:
-		await get_tree().create_timer(delay_seconds).timeout
+func _reload_as_single_player_clean() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if is_inside_tree() and not _hud.menu.departing:

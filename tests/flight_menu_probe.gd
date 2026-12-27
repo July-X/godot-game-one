@@ -28,6 +28,8 @@ func _run() -> void:
 		await _finish()
 	if _failed == 0:
 		await _trial()
+	if _failed == 0:
+		await _leave_during_switch()
 	if FileAccess.file_exists(_file):
 		_check("remove_private_fixture", DirAccess.remove_absolute(_file) == OK)
 	print("[FLIGHT_MENU] SUMMARY pass=%d failed=%d" % [_passed, _failed])
@@ -57,7 +59,15 @@ func _check_storage() -> void:
 
 func _abandon() -> void:
 	var before := Leaderboard.get_entries()
-	await _tap(get_tree().current_scene.get_node("Menu/BtnSingle"))
+	var title := get_tree().current_scene
+	await _tap(title.get_node("Menu/BtnSingle"))
+	var accepted: bool = not is_instance_valid(title) or title._departing
+	_check("first_touch_starts_departure", accepted)
+	# 固定帧回放会比后台预载跑得快。只在首击已受理且资源仍在读取时等真实时间。
+	if accepted and GameState.launch.waiting_for(MAIN):
+		var deadline := Time.get_ticks_msec() + 10_000
+		while GameState.launch.waiting_for(MAIN) and Time.get_ticks_msec() < deadline:
+			await get_tree().process_frame
 	if not await _scene(MAIN):
 		return
 	var world = get_tree().current_scene
@@ -208,6 +218,37 @@ func _trial() -> void:
 	_check("trial_does_not_rank", records == Leaderboard.get_entries())
 	_system_back()
 	await _scene(TITLE)
+
+func _leave_during_switch() -> void:
+	var records := Leaderboard.get_entries()
+	get_tree().change_scene_to_file(MAIN)
+	if not await _scene(MAIN):
+		return
+	var previous := get_tree().current_scene
+	previous._fallback_to_single_player("队友已退出")
+	await _frames(3)
+	_system_back()
+	if not await _scene(TITLE):
+		return
+	var rift := "res://scenes/rift_route_trial.tscn"
+	get_tree().change_scene_to_file(rift)
+	if not await _scene(rift):
+		return
+	var next := get_tree().current_scene
+	# 跨过上一局的切换时刻，且新航道必须仍是同一个实例。
+	await get_tree().create_timer(next.MODE_SWITCH_PROMPT_HOLD_SECONDS + .2).timeout
+	var uninterrupted := not is_instance_valid(previous) and is_instance_valid(next) \
+		and get_tree().current_scene == next and GameState.game_running
+	_check("last_departure_does_not_replace_new_round", uninterrupted)
+	if not uninterrupted:
+		return
+	# 裂隙航道也走相同等待，但到时回标题，不能意外切成普通单人战场。
+	next._fallback_to_single_player("联机已断开")
+	await get_tree().create_timer(next.MODE_SWITCH_PROMPT_HOLD_SECONDS - .3).timeout
+	_check("rift_holds_switch_notice", is_instance_valid(next) and get_tree().current_scene == next)
+	await get_tree().create_timer(.4).timeout
+	if await _scene(TITLE):
+		_check("rift_fallback_keeps_history", records == Leaderboard.get_entries())
 
 func _mobile(world: Node) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

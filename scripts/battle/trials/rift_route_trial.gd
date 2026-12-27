@@ -576,9 +576,7 @@ func _on_level_up(_new_level: int) -> void:
 	# Authored mode has exactly one explicit draft, even if a future wave count changes.
 	pass
 
-func _reload_as_single_player_clean(delay_seconds: float = 0.0) -> void:
-	if delay_seconds > 0.0:
-		await get_tree().create_timer(delay_seconds).timeout
+func _reload_as_single_player_clean() -> void:
 	if is_inside_tree():
 		_return_to_title()
 
