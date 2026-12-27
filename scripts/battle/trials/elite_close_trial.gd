@@ -39,8 +39,8 @@ func _ready() -> void:
 func _return_to_title() -> void:
 	if playtest_variant == TrialVariant.COMMAND_LINE:
 		super._return_to_title()
-	elif is_inside_tree():
-		get_tree().change_scene_to_file("res://scenes/ui/opening_trial_choices.tscn")
+	else:
+		_hud.menu.return_home("res://scenes/ui/opening_trial_choices.tscn")
 
 func _spawn_elite() -> void:
 	# 护航的击毁也会消耗随机数，在精英入场时重新固定两版的初始状态。

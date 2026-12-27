@@ -4,6 +4,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/pilot_status.tscn" id="2"]
 [ext_resource type="Texture2D" path="res://assets/background/eclipse.png" id="3"]
 [ext_resource type="Theme" path="res://scenes/ui/entry_theme.tres" id="4"]
+[ext_resource type="Script" path="res://scripts/ui/score_table.gd" id="5"]
 
 [sub_resource type="StyleBoxFlat" id="3"]
 bg_color = Color(0.027, 0.056, 0.116, 0.98)
@@ -154,36 +155,32 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -270.0
-offset_top = -270.0
-offset_right = 270.0
-offset_bottom = 270.0
+offset_left = -408.0
+offset_top = -210.0
+offset_right = 408.0
+offset_bottom = 210.0
 theme_override_styles/panel = SubResource("3")
 
 [node name="Sunrise" type="TextureRect" parent="GameOverPanel"]
 offset_left = 1.0
 offset_top = 1.0
-offset_right = 539.0
-offset_bottom = 85.0
+offset_right = 815.0
+offset_bottom = 76.0
 mouse_filter = 2
 texture = SubResource("Sunrise")
 modulate = Color(1, 1, 1, 0.58)
 
 [node name="VBox" type="VBoxContainer" parent="GameOverPanel"]
 layout_mode = 0
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -238.0
-offset_top = -250.0
-offset_right = 238.0
-offset_bottom = 250.0
-theme_override_constants/separation = 8
+offset_left = 24.0
+offset_top = 12.0
+offset_right = 792.0
+offset_bottom = 12.0
+theme_override_constants/separation = 6
 
 [node name="TitleLabel" type="Label" parent="GameOverPanel/VBox"]
 layout_mode = 2
-custom_minimum_size = Vector2(0, 70)
+custom_minimum_size = Vector2(0, 58)
 theme_override_colors/font_color = Color(1, 0.96, 0.85, 1)
 theme_override_colors/font_outline_color = Color(0.03, 0.05, 0.1, 0.86)
 theme_override_constants/outline_size = 5
@@ -234,6 +231,14 @@ theme_override_colors/font_color = Color(0.66, 0.94, 1, 1)
 theme_override_font_sizes/font_size = 24
 text = "返回哨所"
 
+[node name="Home" type="Button" parent="GameOverPanel/VBox/Actions"]
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 64)
+theme = ExtResource("4")
+theme_override_font_sizes/font_size = 24
+text = "返回主界面"
+
 [node name="LeaderboardDivider" type="HSeparator" parent="GameOverPanel/VBox"]
 layout_mode = 2
 
@@ -241,9 +246,10 @@ layout_mode = 2
 layout_mode = 2
 theme_override_colors/font_color = Color(0.58, 0.85, 0.96, 1)
 theme_override_font_sizes/font_size = 20
-text = "最高分记录"
+text = "历史总分  ·  前 10 名"
 horizontal_alignment = 1
 
 [node name="LeaderboardEntries" type="VBoxContainer" parent="GameOverPanel/VBox"]
 layout_mode = 2
 theme_override_constants/separation = 1
+script = ExtResource("5")

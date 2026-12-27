@@ -88,15 +88,16 @@ def run_back(folder):
     try:
         jobs.append(start(folder, "title-back", "wide", False))
         results["back-title-exit"] = expected_system_exit(jobs[-1], "[ENTRY_UI] TITLE_BACK", 10)
-        jobs.append(start(folder, "battle-host", "tablet", False))
-        results["back-battle"] = False
-        if ready(jobs[-1], "[ENTRY_UI] BATTLE_HOST_READY"):
-            jobs.append(start(folder, "battle-join", "wide", False))
-            exited = expected_system_exit(jobs[-2], "[ENTRY_UI] BATTLE_BACK", 20)
-            results["back-battle"] = passed(jobs[-1], 15) and exited
+        for stage in ("battle", "result"):
+            jobs.append(start(folder, f"{stage}-host", "tablet", False))
+            results[f"back-{stage}"] = False
+            if ready(jobs[-1], "[ENTRY_UI] BATTLE_HOST_READY"):
+                jobs.append(start(folder, f"{stage}-join", "wide", False))
+                results[f"back-{stage}"] = all([passed(jobs[-2], 20), passed(jobs[-1], 15)])
     except subprocess.TimeoutExpired:
         results.setdefault("back-title-exit", False)
         results.setdefault("back-battle", False)
+        results.setdefault("back-result", False)
     finally:
         cleanup(jobs)
     return results

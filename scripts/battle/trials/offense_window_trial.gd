@@ -60,7 +60,7 @@ func _ready() -> void:
 	sound.data += SFX._generate_tone(620.0, .068, .19).data
 	_break_voice.stream = sound
 	_retry_button.pressed.connect(_restart, CONNECT_DEFERRED)
-	$TrialUI/Options/Buttons/Back.pressed.connect(_return_to_title, CONNECT_DEFERRED)
+	$TrialUI/Options/Buttons/Back.pressed.connect(_hud.menu.return_home)
 	if not _player._motion.mobile_mode:
 		_retry_button.text = "重试 · R"
 	_options.minimum_size_changed.connect(_layout_options)
@@ -272,7 +272,3 @@ func _layout_options() -> void:
 	var y := safe.get_center().y + 100.0 if _finished else safe.end.y - _options.size.y
 	_options.position = Vector2(safe.get_center().x - _options.size.x * 0.5,
 		minf(y, safe.end.y - _options.size.y)).round()
-
-func _return_to_title() -> void:
-	if is_inside_tree():
-		get_tree().change_scene_to_file("res://scenes/ui/title_screen.tscn")

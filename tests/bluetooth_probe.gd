@@ -163,6 +163,12 @@ func _exercise_battle() -> void:
 		radio.endRadio(first)
 	var held := await _wait_until(func(): return NetworkManager.recovery.deadline > 0, 3.0)
 	_check("holds_world_on_drop", held and get_tree().paused, "")
+	if held:
+		var waiting = _main._hud.menu
+		waiting.trigger.pressed.emit()
+		_check("can_open_menu_during_recovery", waiting.shade.visible and waiting.heading.text == "正在等待重连", "")
+		waiting.resume.pressed.emit()
+		_check("cancel_cannot_unpause_recovery", not waiting.shade.visible and get_tree().paused, "")
 	var resumed := await _wait_until(func():
 		return (radio.session > first and NetworkManager.recovery.deadline == 0
 			and NetworkManager.is_online() and NetworkManager.recovery.is_reserved()), 10.0)
@@ -185,7 +191,22 @@ func _exercise_battle() -> void:
 		await _late_joiner_cards()
 	await _wait_seconds(.6)
 	if _role == "client":
-		NetworkManager.disconnect_network()
+		var menu = _main._hud.menu
+		var before := Leaderboard.get_entries()
+		menu.trigger.pressed.emit()
+		await _wait_seconds(.12)
+		_check("client_can_leave_without_pausing_host", menu.shade.visible and not get_tree().paused
+			and NetworkManager.is_online(), "")
+		menu.home.pressed.emit()
+		_check("guest_confirms_before_disconnect", menu.resume.has_focus() and not menu.departing
+			and NetworkManager.is_online(), "")
+		menu.home.pressed.emit()
+		var left := await _wait_until(func():
+			var scene := get_tree().current_scene
+			return scene != null and scene.scene_file_path == "res://scenes/ui/title_screen.tscn", 3.0)
+		_check("guest_exits_without_score", left and not NetworkManager.is_online() and not GameState.game_running
+			and not get_tree().paused and Leaderboard.get_entries() == before, "")
+		await _wait_seconds(NetworkManager.DEPARTURE_FLUSH_SECONDS + .1)
 	else:
 		var solo := await _wait_until(func(): return not NetworkManager.is_online() and not get_tree().paused, 4)
 		_check("explicit_exit_single", solo and GameState.game_running, "")

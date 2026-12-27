@@ -85,6 +85,19 @@ func _run() -> void:
 	await _frames()
 	_check("preview_does_not_change_new_game", not UpgradeDraft.has_draft(1)
 		and GameState.get_card_stacks(1).is_empty() and GameState.score == 0 and GameState.level == 1)
+	live._start(live.Mode.AUTO)
+	await _frames()
+	live._battle._hud.menu.return_home()
+	await get_tree().scene_changed
+	await _frames()
+	var title := get_tree().current_scene
+	_check("leaving_demo_keeps_title_open", title.scene_file_path == "res://scenes/ui/title_screen.tscn"
+		and not GameState.game_running and not is_instance_valid(live._pilot))
+	title.get_node("Menu/BtnSingle").pressed.emit()
+	await get_tree().scene_changed
+	await _frames()
+	_check("manual_start_after_demo_uses_fresh_input", live._mode == live.Mode.DESKTOP
+		and live._battle == get_tree().current_scene and GameState.game_running and live._pilot.is_processing_unhandled_input())
 	print("[LIVE_TEST] SUMMARY pass=%d failed=%d" % [_passed, _failed])
 	await preload("res://tests/audio_drain.gd").finish(get_tree())
 	get_tree().quit(int(_failed > 0))

@@ -45,8 +45,8 @@ func _run() -> void:
 			await _back_walkthrough()
 		"title-back":
 			await _title_back()
-		"battle-host", "battle-join":
-			await _battle_back(role == "battle-host")
+		"battle-host", "battle-join", "result-host", "result-join":
+			await _battle_back(role.ends_with("-host"), role.begins_with("result-"))
 		_:
 			await _walkthrough()
 	HarmonyBridge.stop_all()
@@ -69,7 +69,7 @@ func _open_lobby() -> Node:
 
 func _walkthrough() -> void:
 	var title := await _open_title()
-	_check("probe_never_opens_pilot_file", FlightPaint._file.is_empty())
+	_check("probe_never_opens_pilot_file", FlightPaint._file.is_empty() and Leaderboard._file.is_empty())
 	var safe := _simulate_insets(title)
 	var menu: Control = title.get_node("Menu")
 	# 桌面窗口首帧可能晚于场景获得焦点，仿真平板边距应一直保留。
@@ -78,10 +78,21 @@ func _walkthrough() -> void:
 	await _frames()
 	_check("desktop_focus_preserves_safe_layout", menu.get_global_rect().is_equal_approx(expected_menu))
 	var start_buttons := menu.get_children().filter(func(button: Control): return button.visible)
-	_check("title_four_touch_controls", start_buttons.size() == 4 and _fits(safe, start_buttons)
+	_check("title_five_touch_controls", start_buttons.size() == 5 and _fits(safe, start_buttons)
 		and not menu.get_node("BtnPaint").visible)
 	_check("title_stacks_when_narrow", _format != "stacked" or title.get_node("Hero").get_global_rect().end.y < menu.position.y)
 	await _capture("title")
+	await _tap(menu.get_node("BtnScores"))
+	var scores: Control = title.get_node("Scores")
+	safe = _simulate_insets(title)
+	await _frames()
+	_check("empty_history_accessible", scores.visible and safe.grow(1).encloses(scores.get_global_rect())
+		and scores.get_node("Back").get_global_rect().size.y >= 54.0
+		and scores.get_node("Panel/Content/Table").get_child_count() == 1 and not get_tree().quit_on_go_back)
+	await _capture("empty-history")
+	_system_back()
+	await _frames()
+	_check("back_from_records_goes_to_menu", menu.visible and get_tree().quit_on_go_back and menu.get_node("BtnScores").has_focus())
 	var sky = title.get_node("Space")
 	title.get_node("Menu/BtnMultiplayer").grab_focus()
 	_check("duo_focus_invites_wingman", sky.formation)
@@ -187,7 +198,7 @@ func _walkthrough() -> void:
 		safe = _simulate_insets(back)
 		await _frames()
 		var paint: Button = back.get_node("Menu/BtnPaint")
-		_check("unlocked_five_touch_controls", back.get_node("Menu").get_child_count() == 5
+		_check("unlocked_six_touch_controls", back.get_node("Menu").get_child_count() == 6
 			and _fits(safe, back.get_node("Menu").get_children()))
 		await _tap(paint)
 		_check("tap_paint_on_title", FlightPaint.selected == 1 and "日冕" in paint.text)
@@ -280,7 +291,7 @@ func _title_back() -> void:
 	await _frames()
 	_check("title_exit_did_not_run", false)
 
-func _battle_back(host: bool) -> void:
+func _battle_back(host: bool, after_result: bool) -> void:
 	var lobby := await _open_lobby()
 	if not is_instance_valid(lobby):
 		return
@@ -309,15 +320,72 @@ func _battle_back(host: bool) -> void:
 		_check("battle_guest_acknowledges_both_pilots", synced)
 		if not synced:
 			return
+	if after_result:
+		await _leave_results(host)
+		return
+	if host:
 		print("[ENTRY_UI] BATTLE_BACK")
 		_system_back()
-		await get_tree().create_timer(1.0).timeout
-		_check("battle_exit_did_not_run", false)
+		await _frames()
+		var menu = get_tree().current_scene._hud.menu
+		_check("online_back_opens_menu_without_pause", menu.shade.visible and NetworkManager.is_online() and not get_tree().paused)
+		var right := InputEventKey.new()
+		right.keycode = KEY_RIGHT
+		right.pressed = true
+		get_viewport().push_input(right)
+		_check("arrow_moves_focus_not_pilot", menu.home.has_focus()
+			and get_tree().current_scene._player._motion.arrow_direction().is_zero_approx())
+		right.pressed = false
+		get_viewport().push_input(right)
+		_system_back()
+		await _frames()
+		_check("cancel_keeps_same_session", not menu.shade.visible and NetworkManager.recovery.is_reserved())
+		_system_back()
+		await _tap(menu.home)
+		_check("confirm_preserves_session", menu.resume.has_focus() and menu.resume.text == "取消"
+			and not menu.departing and NetworkManager.recovery.is_reserved() and not get_tree().paused)
+		await _tap(menu.home)
+		var left := await _wait_for(func():
+			return get_tree().current_scene != null and get_tree().current_scene.scene_file_path == TITLE, 3.0)
+		_check("host_returns_to_title", left and not NetworkManager.is_online() and get_tree().quit_on_go_back
+			and Leaderboard.get_entries().is_empty() and not GameState.game_running)
+		await get_tree().create_timer(NetworkManager.DEPARTURE_FLUSH_SECONDS + .1).timeout
 	else:
 		var battle := get_tree().current_scene
 		_check("battle_departure_reaches_guest", await _wait_for(func():
 			return is_instance_valid(battle) and battle._fallback_in_progress, 4.0)
-			and not NetworkManager.is_online() and get_tree().quit_on_go_back)
+			and not NetworkManager.is_online() and not get_tree().quit_on_go_back)
+		_system_back()
+		_check("back_during_mode_switch_keeps_app_open", await _wait_for(func():
+			return get_tree().current_scene != null and get_tree().current_scene.scene_file_path == TITLE, 3.0)
+			and get_tree().quit_on_go_back and Leaderboard.get_entries().is_empty() and not GameState.game_running)
+
+func _leave_results(host: bool) -> void:
+	var battle = get_tree().current_scene
+	var hud = battle._hud
+	if host:
+		GameState.add_score(371, 1)
+		for pilot in battle._players.values():
+			pilot.force_kill()
+	var settled := await _wait_for(func(): return hud._game_over_panel.visible, 4.0)
+	_check("normal_result_saved", settled and Leaderboard.get_entries().size() == 1)
+	if not settled:
+		return
+	if host:
+		await _tap(hud._home_button)
+	else:
+		var gone := await _wait_for(func(): return not NetworkManager.is_online(), 4.0)
+		var kept: bool = gone and is_instance_valid(battle) and not battle._fallback_in_progress
+		_check("partner_can_read_results", kept and hud._game_over_panel.visible
+			and not hud._restart_button.disabled and not get_tree().quit_on_go_back)
+		if not kept:
+			return
+		_system_back()
+	_check("result_back_keeps_record", await _wait_for(func():
+		return get_tree().current_scene != null and get_tree().current_scene.scene_file_path == TITLE, 3.0)
+		and get_tree().quit_on_go_back and Leaderboard.get_entries().size() == 1 and not NetworkManager.is_online())
+	if host:
+		await get_tree().create_timer(NetworkManager.DEPARTURE_FLUSH_SECONDS + .1).timeout
 
 func _live_host() -> void:
 	var lobby := await _open_lobby()

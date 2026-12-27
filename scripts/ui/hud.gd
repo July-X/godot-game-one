@@ -27,8 +27,10 @@ const SkillButton = preload("res://scripts/ui/skill_button.gd")
 @onready var _final_level_label: Label = $GameOverPanel/VBox/FinalLevelLabel
 @onready var _restart_button: Button = $GameOverPanel/VBox/Actions/Restart
 @onready var _outpost_button: Button = $GameOverPanel/VBox/Actions/Outpost
-@onready var _perm_leaderboard_entries: VBoxContainer = $GameOverPanel/VBox/LeaderboardEntries
+@onready var _home_button: Button = $GameOverPanel/VBox/Actions/Home
+@onready var _perm_leaderboard_entries = $GameOverPanel/VBox/LeaderboardEntries
 @onready var _skill_bar: Control = $SkillBar
+var menu := preload("res://scripts/ui/battle_menu.gd").new()
 
 var _damage_flash: ColorRect
 
@@ -106,12 +108,15 @@ func _ready() -> void:
 	for detail in [_graze_label, _evolution_label]:
 		detail.visibility_changed.connect(_layout_powerups)
 	_powerup_display.resized.connect(_layout_powerups)
-	# The HUD ignores pointers by default. Both result actions must opt back into input.
-	for action in [_restart_button, _outpost_button]:
+	add_child(menu)
+	# 结算按钮需要重新接收触摸，其余信息仍允许穿透。
+	for action in [_restart_button, _outpost_button, _home_button]:
 		action.mouse_filter = Control.MOUSE_FILTER_STOP
 	_restart_button.pressed.connect(Callable(get_parent(), "_restart"), CONNECT_DEFERRED)
 	_restart_button.gui_input.connect(_on_restart_touch)
 	_outpost_button.pressed.connect(_return_to_outpost)
+	_home_button.pressed.connect(menu.return_home)
+	$GameOverPanel/VBox.minimum_size_changed.connect(_layout_result)
 	_setup_damage_flash()
 	_update_platform_hints()
 	_draft_time_bar.max_value = UpgradeDraft.DRAFT_TIMEOUT_SECONDS
@@ -403,6 +408,7 @@ func _layout_in_safe_area(safe: Rect2) -> void:
 	var left := safe.position.x + EDGE_MARGIN
 	var right := safe.end.x - EDGE_MARGIN - _side_width
 	var top := safe.position.y + 12.0
+	menu.layout(safe, left + _side_width + 8.0)
 	var local_left := _local_peer_id() == 1
 	var local_x := left if local_left else right
 	var other_x := right if local_left else left
@@ -415,12 +421,21 @@ func _layout_in_safe_area(safe: Rect2) -> void:
 	_controls_label.position = Vector2(left, safe.end.y - 38)
 	_controls_label.size = Vector2(310, 26)
 	_layout_skill_bar()
-	_game_over_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_game_over_panel.scale = Vector2.ONE * minf(1.0, (minf(safe.size.x, safe.size.y) - 24.0) / 540.0)
-	_game_over_panel.position = safe.get_center() - _game_over_panel.size * _game_over_panel.scale * 0.5
+	_layout_result()
 	if not _draft_cards.is_empty():
 		_layout_draft_cards()
 	_layout_top_rows()
+
+func _layout_result() -> void:
+	if not _game_over_panel.visible or not _safe_rect.has_area():
+		return
+	var content: VBoxContainer = $GameOverPanel/VBox
+	content.size = Vector2(768, 0)
+	_game_over_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_game_over_panel.size = content.size + Vector2(48, 36)
+	var room := (_safe_rect.size - Vector2(32, 32)) / _game_over_panel.size
+	_game_over_panel.scale = Vector2.ONE * minf(1.0, minf(room.x, room.y))
+	_game_over_panel.position = (_safe_rect.get_center() - _game_over_panel.size * _game_over_panel.scale * .5).round()
 
 func _layout_powerups() -> void:
 	# 只在发生遮挡时暂收次要读数，选卡结束自动恢复。
@@ -449,6 +464,11 @@ func _layout_score_rows() -> void:
 	var y := _safe_rect.position.y + 12.0
 	if NetworkManager.is_online():
 		y = _wingman.get_rect().end.y + 6.0
+	elif _safe_rect.size.y < 420.0:
+		# 矮屏的警报和血条可以临时占用积分区上半行。
+		for banner: Control in [_boss_status_root, _alert_label]:
+			if is_instance_valid(banner) and banner.visible and banner.get_global_rect().end.x > _safe_rect.end.x - EDGE_MARGIN - _side_width:
+				y = maxf(y, banner.get_global_rect().end.y + 2.0)
 	var edge := _safe_rect.end.x - EDGE_MARGIN if on_right else _safe_rect.position.x + EDGE_MARGIN
 	if touch:
 		# 有切口时与矩形安全区取交集，圆角余量不会重复叠加。
@@ -476,22 +496,33 @@ func _layout_score_rows() -> void:
 
 func _layout_top_rows() -> void:
 	var center := _safe_rect.get_center().x
-	var top := _safe_rect.position.y + 12.0
 	var rescue_width := minf(460.0, _safe_rect.size.x - EDGE_MARGIN * 2.0)
-	_downed_label.position = Vector2(center - rescue_width * 0.5, top + BOSS_BAR_SIZE.y + 4)
+	_downed_label.position = Vector2(center - rescue_width * 0.5, menu.trigger.get_rect().end.y + 2)
 	_downed_label.size = Vector2(rescue_width, 30)
 	if is_instance_valid(_boss_status_root):
-		var room := _safe_rect.size.x - 2.0 * (_side_width + EDGE_MARGIN + 8.0)
-		var stacked := room < BOSS_BAR_SIZE.x * 0.8
-		if stacked:
-			room = _safe_rect.size.x - 2.0 * EDGE_MARGIN
-		var ratio := minf(1.0, room / BOSS_BAR_SIZE.x)
-		_boss_status_root.scale = Vector2.ONE * ratio
-		_boss_status_root.position = Vector2(center - BOSS_BAR_SIZE.x * ratio * 0.5,
-			_local_pilot.get_rect().end.y + 6.0 if stacked else top)
+		layout_banner(_boss_status_root, BOSS_BAR_SIZE.x)
 	if is_instance_valid(_alert_label):
-		_alert_label.position = Vector2(center - _alert_label.size.x * 0.5, top)
+		layout_banner(_alert_label, _alert_label.size.x)
 	_position_draft_panel()
+
+## 优先居中。遇到平板或刘海时先挪开菜单，再按可用宽度压缩。
+func layout_banner(banner: Control, width: float) -> void:
+	var left := menu.trigger.get_rect().end.x + 8.0
+	var right := _safe_rect.end.x - EDGE_MARGIN - _side_width - 8.0
+	var top := _safe_rect.position.y + 12.0
+	if _safe_rect.size.y < 420.0 and not NetworkManager.is_online():
+		# 矮屏不能再向下堆一行，否则选卡会压住右手的激光键。
+		right = _safe_rect.end.x - EDGE_MARGIN
+		if banner == _alert_label:
+			width = maxf(1.0, banner.get_combined_minimum_size().x)
+			banner.size.x = width
+	elif right - left < width * .8:
+		left = _safe_rect.position.x + EDGE_MARGIN
+		right = _safe_rect.end.x - EDGE_MARGIN
+		top = _local_pilot.get_rect().end.y + 6.0
+	var span := minf(right - left, width)
+	banner.scale = Vector2.ONE * (span / width)
+	banner.position = Vector2(clampf(_safe_rect.get_center().x - span * .5, left, right - span), top).round()
 
 func _layout_draft_cards() -> void:
 	var compact := not _draft_prompt.is_empty()
@@ -556,7 +587,7 @@ func _position_draft_panel() -> void:
 	if boss_visible:
 		top = _boss_status_root.get_global_rect().end.y + 6.0
 	elif alert_visible:
-		top += BOSS_BAR_SIZE.y + 6.0
+		top = _alert_label.get_global_rect().end.y + 6.0
 	if _downed_label.visible:
 		top = maxf(top, _downed_label.position.y + _downed_label.size.y + 6.0)
 	var y := maxf(top, _safe_rect.get_center().y - _draft_panel.size.y * 0.5)
@@ -713,8 +744,11 @@ func _on_player_scores_changed(scores: Dictionary, total_score: int) -> void:
 	_update_player_scores(scores, total_score)
 
 func _on_game_over(final_score: int, final_level: int) -> void:
-	if _game_over_panel.visible:
+	if _game_over_panel.visible or menu.departing or get_parent()._fallback_in_progress:
 		return
+	menu.close()
+	menu.trigger.hide()
+	_skill_bar.hide()
 	_game_over_panel.visible = true
 	hide_boss_status()
 	if is_instance_valid(_alert_label):
@@ -729,14 +763,29 @@ func _on_game_over(final_score: int, final_level: int) -> void:
 	if jobs and (jobs.clears or jobs.completed):
 		_final_level_label.text += "  ·  过关 %d  ·  委托 %d" % [jobs.clears, jobs.completed]
 		_final_level_label.text += "\n" + jobs.cargo_summary()
-	Leaderboard.add_entry(final_score, final_level, GameState.get_all_player_scores())
-	_refresh_leaderboard()
+	var ranked := GameState.normal_growth_enabled
+	$GameOverPanel/VBox/LeaderboardDivider.visible = ranked
+	$GameOverPanel/VBox/LeaderboardTitle.visible = ranked
+	_perm_leaderboard_entries.visible = ranked
+	if ranked:
+		var rank := Leaderboard.add_entry(final_score, final_level, GameState.get_all_player_scores())
+		var result := "本局第 %d 名" % rank if rank > 0 else "本局未进入前 10 名"
+		$GameOverPanel/VBox/LeaderboardTitle.text = "历史总分前 10 名    ·    " + result
+		_perm_leaderboard_entries.refresh(rank)
+	_layout_result()
+
+func keep_local_results() -> void:
+	menu.take_system_back()
+	_update_platform_hints()
+	_outpost_button.visible = get_parent().has_node("StarJobs")
+	_layout_result()
 
 func _return_to_outpost() -> void:
-	if _outpost_button.disabled or not _outpost_button.is_visible_in_tree() or NetworkManager.is_online():
+	if menu.departing or _outpost_button.disabled or not _outpost_button.is_visible_in_tree() or NetworkManager.is_online():
 		return
 	_restart_button.disabled = true
 	_outpost_button.disabled = true
+	_home_button.disabled = true
 	await get_tree().process_frame
 	if not is_inside_tree():
 		return
@@ -744,6 +793,7 @@ func _return_to_outpost() -> void:
 	if error != OK:
 		_restart_button.disabled = false
 		_outpost_button.disabled = false
+		_home_button.disabled = false
 		push_error("无法返回哨所 %s" % error_string(error))
 
 func _on_powerup_collected(type: String) -> void:
@@ -1093,63 +1143,6 @@ func _set_control_ignore_input(root: Control) -> void:
 	for child in root.get_children():
 		_set_control_ignore_input(child)
 
-func _refresh_leaderboard() -> void:
-	for child in _perm_leaderboard_entries.get_children():
-		child.queue_free()
-	var score_rows: Array[Dictionary] = []
-	var live_scores: Dictionary = GameState.get_all_player_scores()
-	var live_keys: Array = live_scores.keys()
-	live_keys.sort()
-	for key in live_keys:
-		var key_str := str(key)
-		if not key_str.is_valid_int():
-			continue
-		var pid: int = int(key_str)
-		score_rows.append({
-			"peer_id": pid,
-			"score": int(live_scores[key]),
-		})
-	score_rows.sort_custom(func(a, b): return int(a.score) > int(b.score))
-	if score_rows.is_empty():
-		score_rows.append({"peer_id": 1, "score": 0})
-		score_rows.append({"peer_id": 2, "score": 0})
-	for i in range(score_rows.size()):
-		var row: Dictionary = score_rows[i]
-		var label := Label.new()
-		label.add_theme_font_size_override("font_size", 18)
-		label.add_theme_color_override("font_color", Color(0.72, 0.84, 1.0, 0.9))
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		label.text = "#%d  %s : %d" % [i + 1, _peer_label(int(row.peer_id)), int(row.score)]
-		_perm_leaderboard_entries.add_child(label)
-
-	var entries := Leaderboard.get_entries()
-	for entry in entries:
-		var history := Label.new()
-		history.add_theme_font_size_override("font_size", 15)
-		history.add_theme_color_override("font_color", Color("#a8bfd8"))
-		history.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		history.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		var players_text := _format_leaderboard_players(entry)
-		history.text = "历史 %s  总分:%d  %s  Lv.%d" % [str(entry.time), int(entry.score), players_text, int(entry.level)]
-		_perm_leaderboard_entries.add_child(history)
-
-func _format_leaderboard_players(entry: Dictionary) -> String:
-	var players: Dictionary = entry.get("players", {})
-	if players.is_empty():
-		return "P1:0 P2:0"
-	var keys: Array = players.keys()
-	keys.sort()
-	var parts: Array[String] = []
-	for key in keys:
-		var key_str := str(key)
-		if not key_str.is_valid_int():
-			continue
-		parts.append("%s:%d" % [_peer_label(int(key_str)), int(players[key])])
-	if parts.is_empty():
-		return "P1:0 P2:0"
-	return " ".join(parts)
-
 func _update_platform_hints() -> void:
 	var can_restart := not NetworkManager.is_online() or multiplayer.is_server()
 	_restart_button.disabled = not can_restart
@@ -1163,7 +1156,7 @@ func _update_platform_hints() -> void:
 
 func update_mouse_hint() -> void:
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	_controls_label.text = "方向键移动    Esc " + ("释放鼠标" if captured else "启用鼠标")
+	_controls_label.text = "方向键移动    P 菜单    Esc " + ("释放鼠标" if captured else "启用鼠标")
 
 func _on_restart_touch(event: InputEvent) -> void:
 	if _accept_touch_press(event, _restart_button) and not _restart_button.disabled:

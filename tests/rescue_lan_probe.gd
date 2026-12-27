@@ -73,10 +73,14 @@ func _host_rounds() -> void:
 		return
 	if not await _round_setup("separate_for_double"):
 		return
+	# 分数还没等到下一次常规同步，两端就已结算。
+	GameState.add_score(2910, 1)
+	GameState.add_score(1730, _guest)
 	_main._players[1].force_kill()
 	_main._players[_guest].force_kill()
 	_check("two_unable_ends_round", not GameState.game_running and _main._players.is_empty()
 		and GameState.rescues_left == 3 and GameState.rescue_peer_id == 0 and NetworkManager.is_online(), "")
+	_check_team_history()
 	if not await _ask("double_result"):
 		return
 	if not await _restart_round("new_after_double"):
@@ -94,6 +98,12 @@ func _host_rounds() -> void:
 		return is_instance_valid(scene) and scene.get_instance_id() != before, 8.0)
 	_check("fallback_solo_clean", solo and GameState.rescue_peer_id == 0 and GameState.rescues_left == 3
 		and GameState.is_player_alive(1) and not NetworkManager.is_online(), "")
+	_check_team_history()
+
+func _check_team_history() -> void:
+	var history := Leaderboard.get_entries()
+	_check("single_team_result_with_last_scores", history.size() == 1 and history[0].score == 4640
+		and history[0].players == {"1": 2910, "2": 1730}, str(history))
 
 func _first_rescue() -> bool:
 	if not await _round_setup("outside"):
@@ -237,9 +247,11 @@ func _client_rounds() -> void:
 			"double_result":
 				_check("guest_sees_normal_game_over", not GameState.game_running and _main._hud._game_over_panel.visible
 					and _main._players.is_empty() and GameState.rescues_left == 3, "")
+				_check_team_history()
 			"disconnect":
 				_check("disconnect_has_pending_downed", GameState.rescue_peer_id == 1 and GameState.rescues_left == 3, "")
 				NetworkManager.disconnect_network()
+				_check_team_history()
 				return
 			_:
 				await _adopt_new_round()

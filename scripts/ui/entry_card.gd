@@ -1,6 +1,6 @@
 extends Button
 
-enum Emblem { NONE, SOLO, DUO, ORBIT, PAINT, OUTPOST }
+enum Emblem { NONE, SOLO, DUO, ORBIT, PAINT, OUTPOST, RECORDS }
 
 @export var detail := "":
 	set(value):
@@ -76,6 +76,14 @@ func _draw() -> void:
 				draw_line(at, at + Vector2(side * 14, 0), ink, 2)
 			for y in [-10, -5, 6]:
 				draw_rect(Rect2(at.x-6, at.y+y, 12, 3), ink)
+		Emblem.RECORDS:
+			var gold := ink if has_focus(true) else Color("#ffd075")
+			draw_rect(Rect2(at + Vector2(-11, -14), Vector2(22, 14)), gold)
+			draw_rect(Rect2(at + Vector2(-7, 0), Vector2(14, 5)), gold)
+			draw_rect(Rect2(at + Vector2(-3, 5), Vector2(6, 7)), gold)
+			draw_rect(Rect2(at + Vector2(-10, 12), Vector2(20, 4)), gold)
+			for side in [-1, 1]:
+				draw_rect(Rect2(at + Vector2(side * 14 - 4, -10), Vector2(8, 10)), gold, false, 3)
 	draw_line(Vector2(64, 15), Vector2(64, size.y - 15), Color(ink, 0.3), 1)
 	var arrow := Vector2(size.x - 26, at.y)
 	draw_polyline([arrow - Vector2(5, 7), arrow + Vector2(2, 0), arrow + Vector2(-5, 7)], ink, 2, true)

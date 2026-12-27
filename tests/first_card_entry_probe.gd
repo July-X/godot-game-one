@@ -90,6 +90,8 @@ func _run() -> void:
 		if title == null:
 			return
 		_check(variant + "_return_clears_chooser", not title.get_node("TrialChoices").visible and title.get_node("Menu/BtnTrials").is_visible_in_tree())
+		_check(variant + "_return_ends_trial", not GameState.game_running and not UpgradeDraft.has_draft(1)
+			and Leaderboard.get_entries().is_empty())
 	title.get_node("Menu/BtnTrials").grab_focus()
 	await _key(KEY_ENTER)
 	await _key(KEY_ENTER)
@@ -103,7 +105,8 @@ func _run() -> void:
 	title = await _wait_for_scene(TITLE)
 	if title == null:
 		return
-	_check("mouse_can_return_to_title", title.get_node("Menu/BtnTrials").is_visible_in_tree())
+	_check("mouse_can_return_to_title", title.get_node("Menu/BtnTrials").is_visible_in_tree()
+		and not GameState.game_running and not UpgradeDraft.has_draft(1))
 	await _tap(title.get_node("Menu/BtnSingle"))
 	var solo := await _wait_for_scene(SOLO)
 	if solo == null:

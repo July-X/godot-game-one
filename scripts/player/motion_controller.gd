@@ -29,7 +29,7 @@ var _key_gain := 0.0
 
 
 func _ready() -> void:
-	get_window().focus_exited.connect(_clear_steering)
+	get_window().focus_exited.connect(clear_steering)
 	if OS.has_feature("android") or OS.has_feature("ios"):
 		mobile_mode = true
 
@@ -67,7 +67,7 @@ func arrow_direction() -> Vector2:
 	return _tap if _held.is_empty() else key_axis
 
 
-func _clear_steering() -> void:
+func clear_steering() -> void:
 	_held.clear()
 	_tap = Vector2.ZERO
 	key_axis = Vector2.ZERO
@@ -151,7 +151,7 @@ func stop_for_downed() -> void:
 	_dash_left = 0.0
 	_dash_recover = 0.0
 	_player.velocity = Vector2.ZERO
-	_clear_steering()
+	clear_steering()
 
 
 func _tick_dash(delta: float) -> void:

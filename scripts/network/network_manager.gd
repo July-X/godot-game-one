@@ -68,7 +68,8 @@ func _ready() -> void:
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
 
 func _notification(what: int) -> void:
-	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_WM_GO_BACK_REQUEST] and is_instance_valid(recovery):
+	# 系统返回由当前场景处理。只有关闭应用窗口才走进程退出流程。
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_instance_valid(recovery):
 		if recovery.is_reserved() and not _quitting_after_lan:
 			_quitting_after_lan = true
 			_leave_app_after_notification.call_deferred()

@@ -7,12 +7,15 @@ const RouteRules := preload("res://scripts/battle/trials/rift_route_rules.gd")
 
 @onready var _menu: VBoxContainer = $Menu
 @onready var _hero: VBoxContainer = $Hero
+@onready var _scores: VBoxContainer = $Scores
 @onready var _trial_hub: VBoxContainer = $TrialHub
 @onready var _trial_choices: VBoxContainer = $TrialChoices
 @onready var _opening_choices: VBoxContainer = $OpeningChoices
 @onready var _rift_choices: VBoxContainer = $RiftChoices
 var _active_menu: VBoxContainer
 var _departing := false
+var _quit_before_scores := true
+var _closing_scores := false
 
 func _ready() -> void:
 	BGM.play_title()
@@ -21,6 +24,12 @@ func _ready() -> void:
 	var station := FlightPaint.station
 	$Menu/BtnOutpost.detail = "等级 %d · 机组 %d/6 · 电池 %d" % [station.rank(), station.posts.size(), station.cells]
 	$Menu/BtnOutpost.pressed.connect(_start_game.bind("res://scenes/ui/outpost.tscn"))
+	$Menu/BtnScores.pressed.connect(_show_scores)
+	$Scores/Back.pressed.connect(_back)
+	_scores.minimum_size_changed.connect(_layout_title)
+	var records := Leaderboard.get_entries()
+	if not records.is_empty():
+		$Menu/BtnScores.detail = "最高总分  %d  ·  查看前 10 名" % records[0].score
 	if FlightPaint.paint_count() > 0:
 		$Menu/BtnPaint.show()
 		$Menu/BtnPaint.pressed.connect(_change_paint)
@@ -87,10 +96,24 @@ func _preview_route(button: Button) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_RESUMED and is_node_ready():
 		_layout_title.call_deferred()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready() and _active_menu == _scores:
+		_back()
+
+func _exit_tree() -> void:
+	if _active_menu == _scores:
+		get_tree().quit_on_go_back = _quit_before_scores
+
+func _show_scores() -> void:
+	if _departing or _active_menu != _menu:
+		return
+	_quit_before_scores = get_tree().quit_on_go_back
+	get_tree().quit_on_go_back = false
+	$Scores/Panel/Content/Table.refresh()
+	_show_menu(_scores, $Scores/Back)
 
 func _show_menu(active: VBoxContainer, focus: Button = null) -> void:
 	_active_menu = active
-	for menu: VBoxContainer in [_menu, _trial_hub, _trial_choices, _opening_choices, _rift_choices]:
+	for menu: VBoxContainer in [_menu, _scores, _trial_hub, _trial_choices, _opening_choices, _rift_choices]:
 		menu.visible = menu == active
 	_layout_title()
 	if focus == null:
@@ -102,7 +125,18 @@ func _show_menu(active: VBoxContainer, focus: Button = null) -> void:
 		focus.grab_focus()
 
 func _back() -> void:
-	if _active_menu == _trial_hub:
+	if _active_menu == _scores:
+		if _closing_scores:
+			return
+		_closing_scores = true
+		# 系统在通知之后还会发根窗口信号，下一帧再恢复首页的退出设置。
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+		get_tree().quit_on_go_back = _quit_before_scores
+		_closing_scores = false
+		_show_menu(_menu, $Menu/BtnScores)
+	elif _active_menu == _trial_hub:
 		_show_menu(_menu, $Menu/BtnTrials)
 	elif _active_menu == _trial_choices:
 		_show_menu(_trial_hub, $TrialHub/BtnFirstCard)
@@ -120,6 +154,12 @@ func _layout_in_safe_area(safe: Rect2) -> void:
 	var content := safe.grow(-SafeArea.MENU_MARGIN)
 	var poster := content.size.x >= 790.0 and _active_menu in [_menu, _trial_hub]
 	$Space.show_flyby(poster and _active_menu == _menu)
+	if _active_menu == _scores:
+		_hero.hide()
+		_scores.size = Vector2(minf(806.0, content.size.x), 0)
+		_scores.scale = Vector2.ONE * minf(1.0, minf(content.size.x / _scores.size.x, content.size.y / _scores.size.y))
+		_scores.position = (content.get_center() - _scores.size * _scores.scale * .5).round()
+		return
 	var width := minf(416.0, content.size.x * 0.43) if poster else minf(430.0, content.size.x)
 	_active_menu.size = Vector2(width, 0)
 	var center := content.get_center()

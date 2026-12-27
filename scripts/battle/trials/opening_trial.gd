@@ -49,7 +49,7 @@ func _ready() -> void:
 	_cues.draw.connect(_draw_cues)
 	var retry: Button = $TrialUI/Options/Buttons/Retry
 	retry.pressed.connect(_restart, CONNECT_DEFERRED)
-	$TrialUI/Options/Buttons/Back.pressed.connect(_return_to_title, CONNECT_DEFERRED)
+	$TrialUI/Options/Buttons/Back.pressed.connect(_return_to_title)
 	if is_instance_valid(_player) and not _player._motion.mobile_mode:
 		retry.text = "重试 · R"
 	_hud._level_label.hide()
@@ -241,5 +241,4 @@ func _layout_options() -> void:
 		minf(y, safe.end.y - _options.size.y)).round()
 
 func _return_to_title() -> void:
-	if is_inside_tree():
-		get_tree().change_scene_to_file("res://scenes/ui/title_screen.tscn")
+	_hud.menu.return_home()

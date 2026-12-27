@@ -60,9 +60,7 @@ func _ready() -> void:
 	$TrialUI/Options/Retry.pressed.connect(func():
 		if is_inside_tree():
 			_restart(), CONNECT_DEFERRED)
-	$TrialUI/Options/Back.pressed.connect(func():
-		if is_inside_tree():
-			get_tree().change_scene_to_file("res://scenes/ui/title_screen.tscn"), CONNECT_DEFERRED)
+	$TrialUI/Options/Back.pressed.connect(_hud.menu.return_home)
 	$TrialUI/Options.minimum_size_changed.connect(_layout_trial_options)
 	get_viewport().size_changed.connect(_layout_trial_options)
 	get_window().focus_entered.connect(_layout_trial_options)

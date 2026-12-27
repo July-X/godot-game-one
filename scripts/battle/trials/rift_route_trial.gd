@@ -579,11 +579,6 @@ func _reload_as_single_player_clean(delay_seconds: float = 0.0) -> void:
 	if is_inside_tree():
 		_return_to_title()
 
-func _return_to_title() -> void:
-	if NetworkManager.is_online():
-		NetworkManager.disconnect_network()
-	super._return_to_title()
-
 func _log(event: String, details: Dictionary) -> void:
 	if "--rift-log" in OS.get_cmdline_user_args():
 		print("[RIFT] ", JSON.stringify({"event": event, "tick": trial_tick, "details": details}))

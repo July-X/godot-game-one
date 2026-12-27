@@ -77,7 +77,19 @@ func _start(mode: Mode = _mode) -> void:
 func _follow_restart() -> void:
 	# 结算页通过引擎重载 main.tscn，重新挂上桌面模拟的触屏。
 	var current := get_tree().current_scene
-	if not is_instance_valid(current) or current == _battle or current.scene_file_path != MAIN.resource_path:
+	if not is_instance_valid(current):
+		return
+	if current.scene_file_path == "res://scenes/ui/title_screen.tscn":
+		# 从标题主动开局应由本人接手，演示用的摇杆随旧战场一同销毁。
+		_battle = null
+		_pilot = null
+		_stick = null
+		_demo_target = null
+		if _mode == Mode.AUTO:
+			_mode = Mode.DESKTOP
+			_update_title()
+		return
+	if current == _battle or current.scene_file_path != MAIN.resource_path:
 		return
 	_battle = current
 	_pilot = _battle._player
@@ -100,7 +112,7 @@ func _update_title() -> void:
 		"自动演示" if _mode == Mode.TOUCH else "模拟触屏", "开启声音" if _muted else "静音"]
 
 func _input(event: InputEvent) -> void:
-	if _mode == Mode.TOUCH and event is InputEventMouse:
+	if _mode == Mode.TOUCH and event is InputEventMouse and is_instance_valid(_battle) and get_tree().current_scene == _battle:
 		_forward_finger(event)
 		return
 	if not event is InputEventKey or not event.pressed or event.echo:
@@ -154,7 +166,7 @@ func _forward_finger(event: InputEventMouse) -> void:
 	get_viewport().push_input.call_deferred(finger, true)
 
 func _physics_process(_delta: float) -> void:
-	if _mode != Mode.AUTO or not is_instance_valid(_battle):
+	if _mode != Mode.AUTO or not is_instance_valid(_battle) or get_tree().current_scene != _battle:
 		return
 	_tick += 1
 	if _tick >= LOOP_TICKS or not GameState.game_running:

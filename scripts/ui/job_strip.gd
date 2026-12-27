@@ -37,14 +37,7 @@ func update_job(job: Node, hud: CanvasLayer) -> void:
 		and not (is_instance_valid(hud._boss_status_root) and hud._boss_status_root.visible))
 	if not visible:
 		return
-	var safe: Rect2 = hud._safe_rect
-	var room: float = safe.size.x - 2.0 * (hud._side_width + hud.EDGE_MARGIN + 8)
-	var low := room < WIDTH * .76
-	if low:
-		room = safe.size.x - 2.0 * hud.EDGE_MARGIN
-	scale = Vector2.ONE * minf(1.0, room / WIDTH)
-	position = Vector2(safe.get_center().x - WIDTH * scale.x * .5,
-		hud._local_pilot.get_rect().end.y + 8 if low else safe.position.y + 14).round()
+	hud.layout_banner(self, WIDTH)
 	_title.text = job.message()
 	_manifest.text = job.cargo_notice()
 	_manifest.visible = not _manifest.text.is_empty()

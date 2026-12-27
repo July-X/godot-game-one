@@ -303,6 +303,8 @@ func _debug_log_variant_assets() -> void:
 	print("[variants] boss=", boss_count, " player=", player_count)
 
 func _exit_tree() -> void:
+	if _hitstop_left > 0.0:
+		Engine.time_scale = _hitstop_target
 	_restore_remix_entry_throttle()
 	SFX.stop_all()
 	BGM.stop_bgm()
@@ -388,6 +390,7 @@ func _on_multiplayer_server_disconnected() -> void:
 
 
 func set_lan_hold(held: bool) -> void:
+	_hud.menu.close()
 	if held:
 		if _fusion:
 			_fusion.suspend()
@@ -680,7 +683,13 @@ func _clear_rescue() -> void:
 
 
 func _fallback_to_single_player(message: String = "") -> void:
-	if _fallback_in_progress:
+	if _fallback_in_progress or _hud.menu.departing:
+		return
+	_hud.menu.close()
+	if _hud._game_over_panel.visible:
+		# 结算已经完成。搭档先走不应强制玩家开下一局。
+		NetworkManager.disconnect_network()
+		_hud.keep_local_results()
 		return
 	_fallback_in_progress = true
 	var reload_delay := 0.0
@@ -689,6 +698,8 @@ func _fallback_to_single_player(message: String = "") -> void:
 		_show_death_marquee_text(message, MODE_SWITCH_PROMPT_HOLD_SECONDS)
 	_clear_network_runtime_state()
 	NetworkManager.disconnect_network()
+	# 切换提示仍在战场上。此时按系统返回也要能回到标题，不能直接退出应用。
+	_hud.menu.take_system_back()
 	_center_camera_on_viewport()
 	call_deferred("_reload_as_single_player_clean", reload_delay)
 
@@ -717,7 +728,8 @@ func _reload_as_single_player_clean(delay_seconds: float = 0.0) -> void:
 		await get_tree().create_timer(delay_seconds).timeout
 	await get_tree().process_frame
 	await get_tree().process_frame
-	get_tree().change_scene_to_file("res://scenes/main.tscn")
+	if is_inside_tree() and not _hud.menu.departing:
+		get_tree().change_scene_to_file("res://scenes/main.tscn")
 
 @rpc("authority", "reliable", "call_remote")
 func _rpc_despawn_player(p_peer_id: int) -> void:
@@ -1726,6 +1738,8 @@ func _finish_multiplayer_game_over(final_score: int, final_level: int) -> void:
 	GameState.stop_game()
 	_pending_boss_level = 0
 	if multiplayer.has_multiplayer_peer() and multiplayer.is_server():
+		# 最后一击和阵亡可能在同一帧。先送达两人的最终分项，再让对方写入总分榜。
+		GameState.force_sync_to_peer(0)
 		_rpc_force_game_over.rpc(final_score, final_level)
 	_clear_runtime_entities_on_game_over()
 	_show_death_marquee()
@@ -1864,6 +1878,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 
 func _restart() -> void:
+	if _hud.menu.departing:
+		return
 	if NetworkManager.is_online():
 		if multiplayer.is_server():
 			_rpc_restart_game.rpc(GameState.next_sync_round())
@@ -1872,6 +1888,8 @@ func _restart() -> void:
 
 @rpc("authority", "reliable", "call_local")
 func _rpc_restart_game(round_id: int) -> void:
+	if _hud.menu.departing:
+		return
 	if not multiplayer.is_server():
 		GameState.expect_sync_round(round_id)
 	get_tree().reload_current_scene()
