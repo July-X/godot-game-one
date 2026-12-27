@@ -1,5 +1,9 @@
 # Space Bullet Hell — 架构设计文档
 
+## 选卡组合
+
+`GameState` 用同一组 `EVOLUTIONS` 和持卡条件判断已激活与即将激活的组合。面板按本机持卡与批次号刷新。`scripts/ui/card_evolution.gd` 只负责把新组合写在原按钮内。客户端仍以房主确认的卡层为准，不预测发奖。
+
 ## 队友尾迹
 
 `scripts/visuals/flight_wake.gd` 以本机的战斗槽位识别队友，透明度只作用于尾迹自身。`scripts/visuals/fusion_wings.gd` 在合体和分离时切换驾驶员尾迹的显示。双端回放 `tests/partner_wake_probe.gd` 沿用合体测试的配对、邀请和同步步骤。

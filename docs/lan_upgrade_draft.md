@@ -1,5 +1,20 @@
 # 联机三选一批次
 
+## 选卡时预告组合
+
+金色提示只算本机。已持贯穿时，溅射可触发连锁爆破，追踪可触发追踪贯穿弹。已有溅射和追踪再拿贯穿，两项都亮。擦弹专注配过载扳机会触发弹幕共振，按每层擦弹给子弹加速。属性已满换分、同一组合再叠层、补位支援都不显示新组合。
+
+倒计时和整张卡的点击范围保持不变。即使连升抽到完全相同的三张卡，也按新批次重算。房主和加入端分别拿到不同的持卡快照，重连后仍以原槽位的实际卡层为准。
+
+```bash
+godot --headless --fixed-fps 60 --path . res://tests/evolution_preview_probe.tscn
+bash tests/run_probe.sh 19618 evolution
+bash tests/run_probe.sh 19619 draft-touch-wide-host
+bash tests/run_probe.sh 19620 draft-touch-wide-client
+```
+
+日常可用 `python3 scripts/dev.py check --focus rewards` 一起检查。图形模式用 `godot --windowed --resolution 1280x720 --fixed-fps 60 --path . res://tests/evolution_preview_probe.tscn -- solo 0 capture /已有目录`，联机命令的 `evolution` 后追加目录可保存两端画面。单机检查五种相关卡的 32 种持有情况，逐一试选每张卡，核对 160 次实际新增组合。双端检查房主持贯穿、加入端持擦弹专注，重连后分别选溅射和过载。
+
 普通升级与星章加选只要弹出选卡面板，就要给出三个不同、可点的选项。卡池只剩一两种成长方向时，保留全部有效卡位，空位另补，超时仍优先选第一张成长卡。手机和平板看同一批次的房主快照，加入端不自行补卡。短试飞按各自的固定规则出牌。
 
 | 剩余可成长种类 | 实际选项 |

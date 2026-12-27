@@ -1028,39 +1028,57 @@ const EVOLUTION_GRAZE_FIRERATE: String = "graze_firerate"
 const EVOLUTIONS: Array[Dictionary] = [
 	{
 		"id": EVOLUTION_PIERCE_HOMING, "name": "追踪贯穿弹",
+		"effect": "额外贯穿 +1",
 		"requires": ["pierce", "homing"],
 		"desc": "贯穿 +1，子弹边追踪边贯穿",
 	},
 	{
 		"id": EVOLUTION_SPLASH_PIERCE, "name": "连锁爆破",
+		"effect": "溅射更远",
 		"requires": ["splash", "pierce"],
 		"desc": "溅射范围 78 → 112px",
 	},
 	{
 		"id": EVOLUTION_GRAZE_FIRERATE, "name": "弹幕共振",
+		"effect": "擦弹后子弹更快",
 		"requires": ["graze_focus", "firerate"],
 		"desc": "每层擦弹额外 +18 弹速",
 	},
 ]
 
 
+func _meets_requirements(evo: Dictionary, owned: Dictionary, adding := "") -> bool:
+	for req: String in evo.requires:
+		if req != adding and int(owned.get(req, 0)) <= 0:
+			return false
+	return true
+
+
 func _has_evolution(evo_id: String, peer_id: int = -1) -> bool:
 	for evo: Dictionary in EVOLUTIONS:
-		if str(evo.id) != evo_id:
-			continue
-		var owned: Dictionary = get_card_stacks(peer_id)
-		for req: String in evo.requires:
-			if int(owned.get(req, 0)) <= 0:
-				return false
-		return true
+		if evo.id == evo_id:
+			return _meets_requirements(evo, get_card_stacks(peer_id))
 	return false
+
+
+## 试算当前缺的这一张，不调用 apply_card，避免在预览里发奖、消耗随机数或同步。
+func preview_evolutions(card_id: String, peer_id: int = -1) -> Array[Dictionary]:
+	var newly_active: Array[Dictionary] = []
+	var owned := get_card_stacks(peer_id)
+	if int(owned.get(card_id, 0)) > 0 or card_gain(peer_id, card_id) <= 0:
+		return newly_active
+	for evo: Dictionary in EVOLUTIONS:
+		if card_id in evo.requires and _meets_requirements(evo, owned, card_id):
+			newly_active.append(evo)
+	return newly_active
 
 
 ## 当前已激活的进化（供 HUD 显示）
 func get_active_evolutions(peer_id: int = -1) -> Array:
 	var out: Array = []
+	var owned := get_card_stacks(peer_id)
 	for evo: Dictionary in EVOLUTIONS:
-		if _has_evolution(str(evo.id), peer_id):
+		if _meets_requirements(evo, owned):
 			out.append(evo)
 	return out
 

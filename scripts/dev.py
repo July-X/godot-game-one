@@ -22,7 +22,7 @@ WATCHED = tuple(IMPORTS | SOURCES)
 FOCUS = {
     "controls": ("mobile_check", "steering_probe", "live_flight_probe", "flight_menu_probe"),
     "rewards": ("star_jobs_probe", "flight_paint_probe", "asteroid_probe",
-                "late_draft_probe", "outpost_profile_probe", "outpost_probe"),
+                "late_draft_probe", "evolution_preview_probe", "outpost_profile_probe", "outpost_probe"),
     "audio": ("battle_music_probe", "combat_feedback_probe"),
 }
 EXPORTS = {

@@ -67,6 +67,8 @@ var _alert_label: Label
 var _alert_tween: Tween
 var _safe_rect := Rect2()
 var _draft_cards: Array = []
+var _draft_batch := -1
+var _draft_owned: Dictionary = {}
 var _draft_prompt := ""
 var _recommends_first := false
 var _job_bonus := false
@@ -192,13 +194,19 @@ func _update_draft_panel() -> void:
 	var my_pid := _local_peer_id()
 	if not GameState.game_running or not UpgradeDraft.has_draft(my_pid):
 		_draft_panel.visible = false
+		_draft_batch = -1
 		return
 	var draft := UpgradeDraft.get_draft(my_pid)
 	var cards: Array = draft.cards
 	_draft_panel.visible = true
 	var recommends_first := bool(draft.get("recommends_first", false))
 	var job_bonus := bool(draft.get("from_job", false))
-	if cards != _draft_cards or _recommends_first != recommends_first or job_bonus != _job_bonus:
+	# 同样的三张卡也可能属于下一批，重连还可能先刷新卡层。倒计时变化不重排按钮。
+	var owned := GameState.get_card_stacks(my_pid)
+	if draft.id != _draft_batch or owned != _draft_owned or cards != _draft_cards \
+			or _recommends_first != recommends_first or job_bonus != _job_bonus:
+		_draft_batch = draft.id
+		_draft_owned = owned.duplicate()
 		_job_bonus = job_bonus
 		_draft_cards = cards.duplicate()
 		_recommends_first = recommends_first
@@ -224,6 +232,7 @@ func _populate_draft(cards: Array) -> void:
 		button.add_child(icon)
 		button.add_child(card_name)
 		button.add_child(description)
+		button.add_child(preload("res://scripts/ui/card_evolution.gd").new())
 		var index := _draft_card_buttons.size()
 		button.pressed.connect(_on_draft_card_pressed.bind(index))
 		button.gui_input.connect(_on_draft_card_touch.bind(button, index))
@@ -243,9 +252,8 @@ func _populate_draft(cards: Array) -> void:
 		var description := UpgradeDraft.description(card, _local_peer_id())
 		if i == 0 and _recommends_first and GameState.card_gain(_local_peer_id(), card.id) > 0:
 			description = "推荐 · 缩短主炮开火间隔"
-		button.get_node("Description").text = description
 		button.get_node("Icon").setup(card.icon, tint)
-		button.tooltip_text = description
+		button.get_node("Evolution").refresh(card.id, _local_peer_id(), description)
 	_update_draft_title()
 
 func set_draft_prompt(text: String) -> void:
@@ -568,16 +576,18 @@ func _layout_draft_cards() -> void:
 		icon.size = Vector2(37, 38) if compact else Vector2.ONE * (28 if short_view else 40)
 		icon.visible = not narrow
 		var title_x := 12.0 if narrow else 50.0 if compact else 60.0
-		title.position = Vector2(title_x, 5 if compact or short_view else 14)
-		title.add_theme_font_size_override("font_size", 17 if compact or width < 128.0 else 21 if narrow or short_view else 26)
-		title.size = Vector2(width - title_x - 10.0, 24 if compact else 34)
-		var desc_x := title_x if compact else 14.0
-		var description_top := 31.0 if compact else 35.0 if short_view else 58.0
+		title.position = Vector2(title_x, 5 if compact else 2 if short_view else 14)
+		title.add_theme_font_size_override("font_size", 17 if compact or width < 128.0 else 19 if short_view else 21 if narrow else 26)
+		title.size = Vector2(width - title_x - 10.0, 24 if compact else 28 if short_view else 34)
+		var desc_x := title_x if compact else 8.0 if short_view else 14.0
+		var description_top := 31.0 if compact else 32.0 if short_view else 58.0
 		desc.position = Vector2(desc_x, description_top)
 		desc.autowrap_mode = TextServer.AUTOWRAP_OFF if compact else TextServer.AUTOWRAP_WORD_SMART
 		desc.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if compact else TextServer.OVERRUN_NO_TRIMMING
 		desc.add_theme_font_size_override("font_size", 15 if compact or short_view else 17 if narrow else 20)
-		desc.size = Vector2(width - desc_x - 12.0, 24 if compact else height - description_top - 7.0)
+		desc.add_theme_constant_override("line_spacing", 0 if short_view else 3)
+		desc.size = Vector2(width - desc_x - 12.0, 24 if compact else height - description_top - (2 if short_view else 7))
+		button.get_node("Evolution").arrange(desc, width, height, compact, short_view)
 	_draft_panel.size = Vector2(width * columns + gap * (columns - 1), 0)
 	_position_draft_panel()
 
@@ -906,6 +916,7 @@ func _update_powerup_display(reset_bonus := false) -> void:
 	# 选卡期间也可以拾取掉落。保留触控按钮，只更新实际能拿到的增量。
 	if _draft_panel.visible and not _draft_cards.is_empty():
 		_populate_draft(_draft_cards)
+		_layout_draft_cards()
 	var prev_spread_level := _cached_spread_level
 	var prev_speed_level := _cached_speed_level
 	var prev_power_level := _cached_power_level
