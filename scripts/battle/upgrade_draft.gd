@@ -90,18 +90,23 @@ func _ready() -> void:
 
 
 ## 为某个 peer 抽 3 张卡。已经满层的卡不再进池，避免"抽到没用的卡"。
-func open_draft(peer_id: int, recommended := "") -> Array:
-	if NetworkManager.is_online() and has_draft(peer_id):
+func open_draft(peer_id: int, recommended := "", from_job := false) -> Array:
+	if has_draft(peer_id):
 		_queued_upgrades[peer_id] = int(_queued_upgrades.get(peer_id, 0)) + 1
 		return []
 	var owned: Dictionary = GameState.get_card_stacks(peer_id)
 	var pool: Array = []
 	for card: Dictionary in CARDS:
 		var cid: String = str(card.id)
-		if int(owned.get(cid, 0)) >= int(card.max_stacks):
+		if int(owned.get(cid, 0)) >= int(card.max_stacks) or GameState.card_gain(peer_id, cid) == 0:
 			continue
 		pool.append(cid)
 	if pool.is_empty():
+		if GameState.game_running and (not NetworkManager.is_online() or multiplayer.is_server()):
+			# After the last useful choice, no future tap will advance the remaining queue.
+			var times := 1 + int(_queued_upgrades.get(peer_id, 0))
+			_queued_upgrades.erase(peer_id)
+			GameState.add_score(GameState.MAXED_UPGRADE_SCORE * times, peer_id)
 		return []
 	## Fisher-Yates 部分洗牌：从下标 0 向后洗，只洗前 N 个位置。
 	##
@@ -123,15 +128,17 @@ func open_draft(peer_id: int, recommended := "") -> Array:
 	if has_recommendation:
 		pool.erase(recommended)
 		pool.push_front(recommended)
-	return offer_cards(peer_id, pool.slice(0, mini(DRAFT_POOL_SIZE, pool.size())), has_recommendation)
+	return offer_cards(peer_id, pool.slice(0, mini(DRAFT_POOL_SIZE, pool.size())), has_recommendation, from_job)
 
 
 ## 试飞指定候选，实际选择、超时和加成都走普通升级流程。
-func offer_cards(peer_id: int, picks: Array, recommends_first := false) -> Array:
+func offer_cards(peer_id: int, picks: Array, recommends_first := false, from_job := false) -> Array:
 	_last_draft_id += 1
 	_drafts[peer_id] = {"id": _last_draft_id, "cards": picks, "left": DRAFT_TIMEOUT_SECONDS, "chosen": false}
 	if recommends_first:
 		_drafts[peer_id]["recommends_first"] = true
+	if from_job:
+		_drafts[peer_id]["from_job"] = true
 	draft_opened.emit(peer_id, picks)
 	return picks
 
@@ -246,6 +253,20 @@ static func card_by_id(card_id: String) -> Dictionary:
 			return card
 	return {}
 
+
+func description(card: Dictionary, peer_id: int) -> String:
+	if card.kind == "style":
+		return card.desc
+	var gain := GameState.card_gain(peer_id, card.id)
+	if gain == 0:
+		return "已满 · +%d 分" % GameState.MAXED_UPGRADE_SCORE
+	match card.id:
+		"power": return "威力 +%d" % gain
+		"firerate": return "射速 +%d" % gain
+		"spread": return "扩散 +%d" % gain
+		"vitality": return "生命 +%d" % gain
+		"shield": return "充能时间减 %d 秒" % gain
+	return card.desc
 
 ## 供 UI 读取
 static func card_texts() -> Array:

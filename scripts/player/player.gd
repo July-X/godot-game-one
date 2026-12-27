@@ -347,7 +347,8 @@ func _compute_shield_max_hp() -> int:
 func _update_shield_recharge(delta: float) -> void:
 	## 充能间隔可被「护盾电容」卡缩短，所以每帧从 GameState 读而不是缓存常量
 	var interval: float = GameState.get_shield_interval(peer_id)
-	if GameState.get_shield_layers(peer_id) > 0:
+	# 奖励补的几格盾可立即用，但不能让破盾后的充能重新等一轮。
+	if not GameState.shield_is_charging(peer_id):
 		_shield_recharge_timer = interval
 		return
 	_shield_recharge_timer -= delta

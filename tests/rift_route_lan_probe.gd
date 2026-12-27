@@ -218,7 +218,9 @@ func _verify_route_reviews(trial: Trial) -> void:
 		if sample.outcome == "被击落":
 			_check(label + "_defeat_is_authoritative", await _wait_until(func():
 				return not GameState.is_player_alive(1) and not GameState.is_player_alive(_guest), .8), "")
-		var expected := "%s · 截断 %d 次\n%s\n%s" % [sample.outcome, sample.cuts, sample.facts, sample.tip]
+		var reward := " · 解锁日冕涂装" if sample.outcome == "通关" else ""
+		var expected := "%s · 截断 %d 次%s\n%s\n%s" % [sample.outcome, sample.cuts, reward, sample.facts, sample.tip]
+		_check(label + "_only_win_earns_paint", FlightPaint.unlocked == int(sample.outcome == "通关"), str(FlightPaint.unlocked))
 		_check(label + "_same_review_and_actual_intercepts", settled and trial.leg == sample.leg
 			and trial.interruptions == sample.cuts and trial._result.text == expected,
 			"leg=%d %s" % [trial.leg, trial._result.text.replace("\n", " | ")])
@@ -311,6 +313,7 @@ func _review_recovery(trial: Trial, expected: String) -> void:
 		return (NetworkManager.recovery.guest_wire > 1 and NetworkManager.recovery.guest_wire != wire
 			and NetworkManager.recovery.deadline == 0 and trial.finished), 13.0)
 	_check("real_recovery_restores_same_terminal_review", restored and trial._result.text == expected, trial._result.text)
+	_check("restoring_review_cannot_duplicate_paint", FlightPaint.unlocked == int("通关" in expected), str(FlightPaint.unlocked))
 	await _barrier("review_result_restored")
 
 func _hint_fits(trial: Trial) -> bool:

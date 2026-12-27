@@ -2,6 +2,7 @@
 # 双进程 headless 联机回归门禁。
 #
 #   tests/run_probe.sh [端口] [探针] [已有截图目录]
+#   bluetooth 走手机大厅与蓝牙封包，测试进程间用本机字节流代替无线电。
 #
 # 做三件人工流程做不到的事：
 #   1. 自动收口两个进程的退出码（探针断言失败 → 非零退出）
@@ -18,6 +19,7 @@ PORT="${1:-7788}"
 CASE="${2:-}"
 case "$CASE" in
   "") SCENE=res://tests/lan_probe.tscn ;;
+  bluetooth) SCENE=res://tests/bluetooth_probe.tscn ;;
   wide-host|wide-client|wide-tablet-host|wide-tablet-client) SCENE=res://tests/mixed_viewport_probe.tscn ;;
   pickup-tablet-host|pickup-tablet-client) SCENE=res://tests/pickup_lan_probe.tscn ;;
   resume-guest|resume-host|resume-timeout|resume-exit|resume-quiet) SCENE=res://tests/lan_resume_probe.tscn ;;
@@ -34,7 +36,7 @@ case "$CASE" in
   rift-induce-host|rift-induce-client|rift-flank-host|rift-flank-client|rift-duo-host|rift-duo-client|rift-outer-burn|rift-outer-burn-mirror) SCENE=res://tests/rift_inducement_probe.tscn ;;
   hunter-wide-host|hunter-wide-client) SCENE=res://tests/rift_hunter_probe.tscn ;;
   boss-dodge) SCENE=res://tests/boss_dodge_probe.tscn ;;
-  *) echo "用法: $0 [端口] [draft|draft-touch-wide-{host,client}|score-safe-wide-{host,client}|rescue|feedback|fusion|fusion-live|boss|boss-kill|boss-coop|boss-coop-wide-{host,client}|boss-aggro|boss-aggro-mirror|rift-wide-{host,client}|rift-timeout-{host,client}|rift-review|rift-induce-{host,client}|rift-flank-{host,client}|rift-duo-{host,client}|rift-outer-burn[-mirror]|hunter-wide-{host,client}|boss-dodge|wide-{host,client}|wide-tablet-{host,client}|pickup-tablet-{host,client}|resume-{guest,host,timeout,exit,quiet}]" >&2; exit 2 ;;
+  *) echo "用法: $0 [端口] [bluetooth|draft|draft-touch-wide-{host,client}|score-safe-wide-{host,client}|rescue|feedback|fusion|fusion-live|boss|boss-kill|boss-coop|boss-coop-wide-{host,client}|boss-aggro|boss-aggro-mirror|rift-wide-{host,client}|rift-timeout-{host,client}|rift-review|rift-induce-{host,client}|rift-flank-{host,client}|rift-duo-{host,client}|rift-outer-burn[-mirror]|hunter-wide-{host,client}|boss-dodge|wide-{host,client}|wide-tablet-{host,client}|pickup-tablet-{host,client}|resume-{guest,host,timeout,exit,quiet}]" >&2; exit 2 ;;
 esac
 HOST_DISPLAY=(--headless)
 CLIENT_DISPLAY=(--headless)
@@ -106,8 +108,6 @@ sleep 1
 	> "$CLIENT_LOG" 2>&1 &
 CLIENT_PID=$!
 
-wait "$HOST_PID"; HOST_RC=$?
-wait "$CLIENT_PID"; CLIENT_RC=$?
 # 模拟系统静默挂起，只对刚刚启动、且已写出自身 PID 的房主进程发信号。
 if [[ "$CASE" == resume-quiet ]]; then
 	markers="${HOST_ARGS[1]}"
@@ -127,6 +127,8 @@ if [[ "$CASE" == resume-quiet ]]; then
 	fi
 fi
 
+wait "$HOST_PID"; HOST_RC=$?
+wait "$CLIENT_PID"; CLIENT_RC=$?
 
 echo "--- VERDICT ---"
 grep -h "VERDICT" "$HOST_LOG" "$CLIENT_LOG"

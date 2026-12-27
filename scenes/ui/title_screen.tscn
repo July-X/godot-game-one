@@ -59,6 +59,14 @@ script = ExtResource("5")
 detail = "选择短程练习与裂隙航道"
 emblem = 3
 
+[node name="BtnPaint" type="Button" parent="Menu"]
+visible = false
+layout_mode = 2
+text = "涂装 · 原装"
+script = ExtResource("5")
+detail = "点击切换机翼与尾焰"
+emblem = 4
+
 [node name="TrialHub" type="VBoxContainer" parent="."]
 visible = false
 theme = ExtResource("4")

@@ -1,0 +1,198 @@
+extends "res://tests/lan_probe.gd"
+const Stream := preload("res://tests/radio_stream.gd")
+var radio := Stream.new()
+var _shots := 0
+const ROCK_AT := Vector2(84, 188)
+
+func _run() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	await get_tree().process_frame
+	radio.port = _port
+	NetworkManager.radio = radio
+	get_tree().current_scene = null
+	get_tree().change_scene_to_file("res://scenes/ui/lobby.tscn")
+	await get_tree().scene_changed
+	var lobby := get_tree().current_scene
+	_check("paired_device_entry", lobby._btn_be_host.text == "蓝牙开房" and lobby._settings.visible, "")
+	radio.access = "denied"
+	lobby._btn_be_client.pressed.emit()
+	_check("denied_no_fallback", lobby._settings.visible and lobby._app_settings and radio.opens == 0, "")
+	radio.access = "disabled"
+	lobby._retry_search.pressed.emit()
+	await _wait_seconds(.08)
+	_check("disabled_no_search", "打开" in lobby._lbl_join_status.text and radio.opens == 0, "")
+	radio.access = "ready"
+	var devices := radio.devices
+	radio.devices = "[]"
+	lobby._retry_search.pressed.emit()
+	await _wait_seconds(.08)
+	_check("pairing_help", "配对" in lobby._lbl_join_status.text and radio.opens == 0, "")
+	radio.devices = devices
+	lobby._btn_back.pressed.emit()
+	await _wait_seconds(.08)
+	if _role == "host":
+		lobby._btn_be_host.pressed.emit()
+		_check("local_name_shown", "远航号 一队" in lobby._host_detail.text, lobby._host_detail.text)
+		lobby._btn_back.pressed.emit()
+		await _wait_seconds(.08)
+		_check("cancel_listener", radio.session == 0 and not radio.listener.is_listening(), "")
+		lobby._btn_be_host.pressed.emit()
+		var joined := await _wait_until(func(): return not lobby._btn_start.disabled, 12.0)
+		_check("verified_partner", joined and lobby._host_detail.visible and "流星号" in lobby._host_detail.text,
+			lobby._lbl_host_status.text)
+		if joined:
+			await _wait_seconds(.25)
+			var center := (lobby._btn_start as Button).get_global_rect().get_center()
+			for pressed: bool in [true, false]:
+				var finger := InputEventScreenTouch.new()
+				finger.position = get_viewport().get_final_transform() * center
+				finger.pressed = pressed
+				Input.parse_input_event(finger)
+				Input.flush_buffered_events()
+				if pressed:
+					await get_tree().process_frame
+			_check("touch_dispatch_before_scene_change", lobby.is_inside_tree() and lobby._launching, "")
+	else:
+		lobby._btn_be_client.pressed.emit()
+		_check("paired_device_list", lobby._host_buttons.size() == 1 and not lobby._scan_active, "")
+		var device: Button = lobby._host_list.get_child(0)
+		device.pressed.emit()
+		device.pressed.emit()
+		_check("one_dial", radio.opens == 1 and lobby._joining, "")
+	var ready := await _wait_until(func():
+		var current := get_tree().current_scene
+		if not is_instance_valid(current) or current.scene_file_path != MAIN_SCENE:
+			return false
+		_main = current
+		return _cond_both_players() and NetworkManager.recovery.is_reserved(), 9)
+	_check("battle_over_direct_peer", ready and multiplayer.multiplayer_peer is NetworkManager.BluetoothPeer
+		and NetworkManager.recovery.guest_slot == 2 and not NetworkDiscovery._is_listening and not NetworkDiscovery._is_hosting, "")
+	if ready:
+		await _exercise_battle()
+	NetworkManager.disconnect_network()
+	await _wait_seconds(.35)
+	_check("closes_stream", radio.session == 0, "")
+	get_tree().quit(_summarize())
+
+func _exercise_battle() -> void:
+	if _role == "host":
+		_main._wave_director._cooldown = 1000
+		_main._asteroid_timer = 1000
+		var rock = _main._spawn_asteroid()
+		rock.position = ROCK_AT
+		rock._speed = 0
+		_shoot_rock(rock.get_network_health() - 5)
+		_main._jobs.left = .15
+		_main.guest_bullet_batch_spawned.connect(func(_slot, count, _reliable): _shots += count)
+	await _wait_seconds(2.0)
+	var original := _damaged_rock()
+	var diameter: int = original._size if original else 0
+	_check("authority_rock_cracks", diameter >= 20 and original._cracks() == 3, str(diameter))
+	var jobs: Node2D = _main._jobs
+	_check("paired_salvage_view", jobs.kind == jobs.Job.CARGO and jobs._strip.visible and jobs.completed == 0,
+		"job=%d visible=%s completed=%d" % [jobs.kind, jobs._strip.visible, jobs.completed])
+	if _role == "host":
+		_check("real_guest_shots", _shots > 0, str(_shots))
+		GameState.add_score(123, 2)
+	var got_score := await _wait_until(func(): return GameState.get_peer_score(2) >= 123, 3.0)
+	_check("sync_score", got_score, str(GameState.get_peer_score(2)))
+	var link := multiplayer.multiplayer_peer as NetworkManager.BluetoothPeer
+	if _role == "host":
+		_check("pins_partner_for_recovery", link.lock_partner, "")
+	_check("stream_traffic", link != null and link.sent_bytes > 300, str(link.sent_bytes if link else 0))
+	var first := radio.session
+	if _role == "client":
+		_main._players[2].position.x = jobs.point(1).x
+	var paid := await _wait_until(func():
+		return jobs.completed == 1 and GameState.overdrive_left > 0 and GameState.score >= 203, 4.0)
+	_check("guest_opens_orange_for_both", paid and GameState.score == 203, str(GameState.score))
+	if _role == "client":
+		await _wait_seconds(.35)
+		radio.endRadio(first)
+	var held := await _wait_until(func(): return NetworkManager.recovery.deadline > 0, 3.0)
+	_check("holds_world_on_drop", held and get_tree().paused, "")
+	var resumed := await _wait_until(func():
+		return (radio.session > first and NetworkManager.recovery.deadline == 0
+			and NetworkManager.is_online() and NetworkManager.recovery.is_reserved()), 10.0)
+	_check("reauthenticated_bound_slot", resumed and not get_tree().paused
+		and GameState.get_peer_score(2) >= 123 and NetworkManager.recovery.guest_slot == 2, str(radio.opens))
+	_check("reward_resumes_once", _main._jobs.completed == 1 and GameState.overdrive_left > 0, "")
+	if resumed:
+		var restored := _damaged_rock()
+		var rock_id: int = restored.entity_id if restored else -1
+		_check("damaged_rock_restored", restored != null and restored._size == diameter and restored._cracks() == 3, str(diameter))
+		if _role == "host":
+			await _wait_seconds(.24)
+			_shoot_rock(10)
+			_shoot_rock(10)
+		var broken := await _wait_until(func():
+			return (_main._despawned_entity_ids.has(rock_id) and not _main._entities.has(rock_id)
+				and GameState.score == 253), 2.0)
+		_check("one_rock_award", broken and GameState.total_kills == 0, str(GameState.score))
+		await _finish_jobs(jobs)
+	await _wait_seconds(.6)
+	if _role == "client":
+		NetworkManager.disconnect_network()
+	else:
+		var solo := await _wait_until(func(): return not NetworkManager.is_online() and not get_tree().paused, 4)
+		_check("explicit_exit_single", solo and GameState.game_running, "")
+
+func _damaged_rock() -> Area2D:
+	for rock in get_tree().get_nodes_in_group("asteroids"):
+		if rock.position.distance_to(ROCK_AT) < 2 and rock.get_network_health() == 5 and not rock.is_queued_for_deletion():
+			return rock
+	return null
+
+func _shoot_rock(amount: int) -> void:
+	var shot := preload("res://scenes/entities/bullet.tscn").instantiate()
+	_main.add_child(shot)
+	shot.setup(ROCK_AT + Vector2.DOWN * 68, -PI / 2, amount, true, 1, 660, 1)
+
+func _finish_jobs(jobs: Node2D) -> void:
+	var local := NetworkManager.local_player_id()
+	var pilot: Node2D = _main._players[local]
+	await _wait_seconds(.2)
+	if _role == "host":
+		jobs.left = .05
+	var relay := await _wait_until(func(): return jobs.kind == jobs.Job.RELAY, 3)
+	_check("relay_after_reconnect", relay, "")
+	if not relay:
+		return
+	for step in 3:
+		if local == (2 if step == 1 else 1):
+			pilot.position = jobs.point(step)
+		var reached := await _wait_until(func(): return jobs.step > step, 2)
+		_check("alternating_ring_%d" % step, reached, "step=%d" % jobs.step)
+		if not reached:
+			return
+	if _role == "host":
+		jobs.left = .25
+	var pod := await _wait_until(func(): return jobs.kind == jobs.Job.POD, 3)
+	_check("pod_after_team_refill", pod and GameState.score == 373, str(GameState.score))
+	if not pod:
+		return
+	var opened := await _wait_until(func():
+		if jobs.hp == Vector2i.ZERO:
+			return true
+		pilot.position = Vector2(jobs.point(local - 1).x, 485)
+		return false, 4)
+	_check("one_lock_per_pilot", opened and jobs.completed == 2, str(jobs.hp))
+	if _role == "client" and opened:
+		pilot.position = jobs.point(2)
+	var chosen := await _wait_until(func(): return UpgradeDraft.has_draft(local), 5)
+	_check("guest_rescues_and_both_draft", chosen and jobs.completed == 3 and GameState.score == 533
+		and UpgradeDraft.get_draft(local).get("from_job", false), str(GameState.score))
+	if not chosen:
+		return
+	var picked: String = UpgradeDraft.get_draft(local).cards[local - 1]
+	UpgradeDraft.choose_card(local, local - 1, "tap")
+	var accepted := await _wait_until(func():
+		return not GameState.get_card_stacks(1).is_empty() and not GameState.get_card_stacks(2).is_empty(), 3)
+	_check("independent_bonus_choices", accepted and GameState.level == 1
+		and GameState.get_card_stacks(local).get(picked) == 1, picked)
+	if _role == "host":
+		_main._spawn_boss(5)
+		await _wait_seconds(.45)
+		_main._boss.die()
+	var cleared := await _wait_until(func(): return jobs.clears == 1, 3)
+	_check("same_clear_per_pilot", cleared and FlightPaint.unlocked == 1 and jobs.completed == 3, str(FlightPaint.unlocked))

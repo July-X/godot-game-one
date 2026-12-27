@@ -16,6 +16,14 @@ var _departing := false
 
 func _ready() -> void:
 	BGM.play_title()
+	if NetworkManager.uses_bluetooth():
+		$Menu/BtnMultiplayer.detail = "蓝牙直连 · 无需 Wi-Fi"
+	if FlightPaint.unlocked > 0:
+		$Menu/BtnPaint.show()
+		$Menu/BtnPaint.pressed.connect(_change_paint)
+		_update_paint()
+	else:
+		$Menu/BtnSingle.detail = "击败首艘母舰解锁日冕涂装"
 	GameState.rift_remix = false
 	GameState.rift_dual_intercept = false
 	if not (OS.has_feature("android") or OS.has_feature("ios")):
@@ -52,6 +60,18 @@ func _ready() -> void:
 	# or lobby must not reload the splash texture or cover the menu.
 	if Engine.get_process_frames() == 0 and get_tree().current_scene == self:
 		add_child(preload("res://scripts/ui/launch_veil.gd").new())
+
+func _change_paint() -> void:
+	FlightPaint.next()
+	_update_paint()
+	SFX.play_ui_confirm()
+
+func _update_paint() -> void:
+	$Menu/BtnPaint.text = "涂装 · %s" % FlightPaint.NAMES[FlightPaint.selected]
+	$Menu/BtnPaint.detail = "切换机翼与尾焰 · %s" % ("本次有效" if FlightPaint.save_error
+		else "已解锁 %d / %d" % [FlightPaint.unlocked, FlightPaint.NAMES.size() - 1])
+	$Menu/BtnPaint.queue_redraw()
+	$Space.update_paint()
 
 func _track_pointer(event: InputEvent, button: Button) -> void:
 	if event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION and not button.has_focus():

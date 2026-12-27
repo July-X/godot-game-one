@@ -111,9 +111,9 @@ func _collect_label_texts(node: Node) -> Array:
 
 func _check_touch_card_select(hud: Node) -> void:
 	GameState.reset_game()
+	# The real level-up signal already opens one draft. A second request would queue a second reward.
 	GameState.level_up()
 	var pid: int = 1
-	UpgradeDraft.open_draft(pid)
 	for i in range(4):
 		await get_tree().process_frame
 	var row: Node = hud.get_node_or_null("DraftPanel/CardRow")

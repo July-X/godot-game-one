@@ -34,8 +34,10 @@ var capture_mouse_on_entry := true
 var _player: Node2D = null
 var _hud: Node = null
 var _fusion: Node
+var _jobs: Node2D
 var _elite: Node2D = null
 var _boss: Node2D = null
+var _music_sample_in := 0.0
 var _boss_laser_visual: Node2D = null
 var _boss_laser_stamp := -1
 ## 统一震屏入口（trauma 累加模型，见 camera_shake.gd）。
@@ -277,6 +279,10 @@ func _ready() -> void:
 	else:
 		## 单机模式：原有逻辑
 		_spawn_player()
+	if GameState.normal_growth_enabled and not GameState.rift_remix:
+		_jobs = preload("res://scripts/battle/star_jobs.gd").new()
+		_jobs.name = "StarJobs"
+		add_child(_jobs)
 	_trace_entry_load("battle_ready_done", {})
 
 func _debug_log_variant_assets() -> void:
@@ -472,6 +478,7 @@ func send_lan_resume_snapshot(wire: int) -> Dictionary:
 		entities[id] = [item.global_position, item.rotation, stats]
 	return {"round": GameState.get_sync_round(), "sequence": GameState.next_sync_sequence() - 1,
 		"fusion": _fusion.checkpoint() if _fusion else {},
+		"jobs": _jobs.checkpoint() if _jobs else {},
 		"players": players, "entities": entities, "bullets": _resume_bullets(), "result": not GameState.game_running}
 
 func apply_lan_resume_snapshot(state: Dictionary) -> bool:
@@ -519,6 +526,8 @@ func apply_lan_resume_snapshot(state: Dictionary) -> bool:
 	_restore_resume_bullets(state.bullets)
 	if _fusion:
 		_fusion.restore(state.fusion)
+	if _jobs:
+		_jobs.restore(state.get("jobs", {}))
 	UpgradeDraft.release_unconfirmed_choice(NetworkManager.local_player_id())
 	if state.result and not _hud._game_over_panel.visible:
 		_rpc_force_game_over(GameState.score, GameState.level)
@@ -764,6 +773,10 @@ func _process(delta: float) -> void:
 		_tick_player_entry()
 	if not GameState.game_running:
 		return
+	_music_sample_in -= delta
+	if _music_sample_in <= 0:
+		_music_sample_in = .2
+		BGM.set_pressure(_combat_pressure())
 	_update_boss_hud()
 
 	## 多人：Host 定期同步实体位置 + flush 子弹
@@ -1236,7 +1249,7 @@ func _rpc_request_powerup_magnet(round_id: int, entity_id: int) -> void:
 	if item.global_position.distance_to(at) <= pickup.radius + drop.radius:
 		item.start_magnet(pilot)
 
-func _spawn_asteroid() -> void:
+func _spawn_asteroid() -> Area2D:
 	var asteroid = _asteroid_scene.instantiate()
 	var side := randi() % 4
 	var screen := NetworkManager.battle_size(self)
@@ -1251,20 +1264,15 @@ func _spawn_asteroid() -> void:
 		asteroid.name = str(eid)
 		asteroid.entity_id = eid
 		_entities[eid] = asteroid
-		_rpc_spawn_asteroid.rpc(eid, asteroid.position.x, asteroid.position.y)
 	add_child(asteroid)
+	# 直径和自转在 _ready 中确定，必须在挂载后再发。
+	if asteroid.entity_id > 0:
+		_send_asteroid(0, asteroid)
+	return asteroid
 
-func _on_network_asteroid_destroyed(entity_id: int) -> void:
-	if not multiplayer.is_server():
-		return
-	_despawned_entity_ids[entity_id] = true
-	_entity_target_positions.erase(entity_id)
-	if _entities.has(entity_id):
-		var node: Node = _entities[entity_id]
-		if is_instance_valid(node):
-			node.queue_free()
-		_entities.erase(entity_id)
-	_rpc_despawn_entity.rpc(entity_id)
+func _send_asteroid(peer: int, rock: Area2D) -> void:
+	_rpc_spawn_asteroid.rpc_id(peer, rock.entity_id, rock.global_position, rock._size,
+		rock._rotation_speed, rock.rotation, rock.get_network_health())
 
 func _on_elite_spawn_requested() -> void:
 	if NetworkManager.is_online() and not multiplayer.is_server():
@@ -1500,6 +1508,8 @@ func _on_boss_died() -> void:
 		_fusion.finish()
 	_clear_boss_laser_visual()
 	if _boss != null:
+		if _jobs:
+			_jobs.clear_stage()
 		if _boss.uses_first_boss_cues() and (not NetworkManager.is_online() or multiplayer.is_server()):
 			_first_boss_aftermath_left = FIRST_BOSS_AFTERMATH_SECONDS
 			if _transport_offer == TransportOffer.BEFORE_FIRST_BOSS:
@@ -1526,6 +1536,21 @@ func _on_boss_phase_changed(phase_name: String) -> void:
 		if _boss.has_method("get_sprite_variant_id"):
 			vid = _boss.get_sprite_variant_id()
 		_rpc_sync_boss_phase.rpc(phase_name, vid)
+
+## 本机采样，不改变敌机、随机序列或两端的同步频率。
+func _combat_pressure() -> float:
+	if UpgradeDraft.has_draft(NetworkManager.local_player_id()):
+		return 0.0
+	var shots := get_tree().get_node_count_in_group("enemy_bullets")
+	var pressure := clampf((shots - 3.0) / 19.0, 0, 1)
+	if GameState.overdrive_left > 0.0:
+		return 1.0
+	if _has_active_boss():
+		var health := float(_boss.get_network_health()) / maxf(1, _boss.get_network_max_health())
+		pressure = maxf(pressure, 1.0 - .7 * health)
+	elif is_instance_valid(_elite):
+		pressure = maxf(.68, pressure)
+	return pressure
 
 func _update_boss_hud() -> void:
 	if _hud == null:
@@ -2051,9 +2076,7 @@ func _send_entity_spawn_to_peer(peer_id: int, eid: int, node: Node, recovering :
 			_rpc_spawn_powerup.rpc_id(peer_id, GameState.get_sync_round(), eid, node.get_powerup_type(), powerup_node.global_position, assigned_peer_id)
 		return
 	if node.is_in_group("asteroids"):
-		var asteroid_node := node as Node2D
-		if asteroid_node:
-			_rpc_spawn_asteroid.rpc_id(peer_id, eid, asteroid_node.global_position.x, asteroid_node.global_position.y)
+		_send_asteroid(peer_id, node)
 		return
 	if node.is_in_group("enemies"):
 		var enemy_node := node as Node2D
@@ -2365,7 +2388,7 @@ func _rpc_show_elite_shield_break_banner() -> void:
 	_show_elite_shield_break_banner()
 
 @rpc("authority", "reliable", "call_remote")
-func _rpc_spawn_asteroid(eid: int, pos_x: float, pos_y: float) -> void:
+func _rpc_spawn_asteroid(eid: int, at: Vector2, size_px: int, spin: float, angle: float, hp: int) -> void:
 	if not NetworkManager.is_online():
 		return
 	if _despawned_entity_ids.has(eid):
@@ -2377,8 +2400,9 @@ func _rpc_spawn_asteroid(eid: int, pos_x: float, pos_y: float) -> void:
 	var asteroid = _asteroid_scene.instantiate()
 	asteroid.name = str(eid)
 	asteroid.entity_id = eid
-	asteroid._is_network_ghost = true
-	asteroid.position = Vector2(pos_x, pos_y)
+	asteroid.setup_ghost(size_px, spin, hp)
+	asteroid.position = at
+	asteroid.rotation = angle
 	_entities[eid] = asteroid
 	add_child(asteroid)
 
@@ -2519,6 +2543,9 @@ func _batch_sync_entity_health() -> void:
 	for eid: int in _entities:
 		var node = _entities[eid]
 		if is_instance_valid(node) and node.has_method("get_network_health"):
+			# 完整的小行星只需发送出生消息。击碎沿用可靠的实体销毁消息。
+			if node.is_in_group("asteroids") and node.get_network_health() == node.get_network_max_health():
+				continue
 			health_data.append(eid as float)
 			health_data.append(float(node.get_network_health()))
 			if node.has_method("get_network_max_health"):
@@ -2916,6 +2943,7 @@ func _trace_entry_shot(stage: String, slot: int, count: int, status := OK, extra
 		return
 	_entry_shot_trace_counts[stage] = seen + 1
 	var row := {"round": GameState.get_sync_round(), "slot": slot,
+		"wire": NetworkManager.recovery.guest_wire if multiplayer.is_server() else multiplayer.get_unique_id(),
 		"count": count, "status": status, "ready": _player_entry_ready, "held": _lan_frozen_frame >= 0,
 		"wall_ms": int(Time.get_unix_time_from_system() * 1000)}
 	row.merge(extra)
@@ -2943,7 +2971,6 @@ func _rpc_set_boss_bg(active: bool) -> void:
 		BGM.play_bgm()
 
 ## 技能冷却走可靠确认，已确认的激光弹体用同样的传输保证。
-		"wire": NetworkManager.recovery.guest_wire if multiplayer.is_server() else multiplayer.get_unique_id(),
 @rpc("any_peer", "reliable", "call_remote")
 func _rpc_request_laser_spawns(data: Array) -> void:
 	if not multiplayer.is_server():

@@ -18,6 +18,11 @@ signal rescue_synced(previous_peer_id: int, revived: bool)
 
 const START_HEALTH: int = 50
 const HEALTH_CAP: int = 2000
+const SPREAD_CAP := 10
+const POWER_CAP := 50
+# 0.27 - 11 × 0.018 已经低于基础间隔下限。继续加等级不会让主炮更快。
+const RATE_CAP := 11
+const MAXED_UPGRADE_SCORE := 100
 const RESCUE_LIMIT := 3
 const RESCUE_SECONDS := 15
 const RESCUE_WARNING_SECONDS := 5
@@ -37,6 +42,8 @@ var level: int = 1
 var kills: int = 0
 var total_kills: int = 0
 var normal_growth_enabled := false
+## 橙舱的短时增益由星港委托按战斗时间维护，不参与精英耐久估算。
+var overdrive_left := 0.0
 var main_cannon_calibrated := false
 var last_elite_threshold: int = 0
 var elite_encounter_count: int = 0
@@ -61,7 +68,7 @@ var boss_encounter_count: int = 0
 var last_boss_level: int = 0
 var first_boss_warning_active := false
 
-## Boss 奖励属性（击败后永久增加）
+## 母舰强化保留至本局结束。跨局仅保存机翼和尾焰配色。
 var laser_cd_bonus: float = 0.0        # 激光冷却减少总和
 var extra_bullet_count: int = 0        # 额外子弹数量
 var extra_damage_bonus: int = 0        # 额外子弹伤害
@@ -459,6 +466,7 @@ func reset_game(normal_growth := false) -> void:
 	kills = 0
 	total_kills = 0
 	normal_growth_enabled = normal_growth
+	overdrive_left = 0.0
 	main_cannon_calibrated = false
 	death_message = ""
 	game_running = true
@@ -577,6 +585,8 @@ func level_up() -> void:
 		## 原来的固定收益是"Roguelike 但没有 Roguelike 味"的根因之一——
 		## 玩家没有决策，也就没有 build。数值兜底在 upgrade_draft 抽不到卡时生效。
 		s.current_health = min(int(s.current_health) + 1, int(s.max_health))
+		if normal_growth_enabled:
+			_restore_shield(s, int(key), 3)
 		_player_states[key] = s
 	_sync_local_view()
 	health_changed.emit(current_health, max_health)
@@ -585,6 +595,31 @@ func level_up() -> void:
 	if level > 0 and level % 5 == 0 and level != last_boss_level:
 		last_boss_level = level
 		boss_spawn_requested.emit(level)
+	_mark_dirty()
+
+func _restore_shield(state: Dictionary, pid: int, amount: int) -> void:
+	var before := int(state.shield_layers)
+	# 不能把其他奖励临时提供的超额护盾裁回上限。
+	state.shield_layers = maxi(before, mini(before + amount, get_shield_max_hp(pid)))
+	if state.shield_layers != before:
+		if before == 0:
+			state["charging_under_bonus"] = true
+		if state.shield_layers >= get_shield_max_hp(pid):
+			state.erase("charging_under_bonus")
+		_emit_shield_changed_for_peer(pid)
+
+## 由普通战场在命中或抵达判定完成后结算。修复不复活、不叠加最大生命。
+func supply_team(hull: int, shields: int, seconds: float) -> void:
+	if not game_running or not normal_growth_enabled or (NetworkManager.is_online() and not multiplayer.is_server()):
+		return
+	for pid in _alive_peer_ids():
+		var state := _state(pid)
+		state.current_health = mini(int(state.max_health), int(state.current_health) + hull)
+		_restore_shield(state, pid, shields)
+		state.skill_cooldown = maxf(0.0, float(state.skill_cooldown) - seconds)
+		state.laser_cooldown = maxf(0.0, float(state.laser_cooldown) - seconds)
+	_sync_local_view()
+	health_changed.emit(current_health, max_health)
 	_mark_dirty()
 
 func take_damage(amount: int = 1, peer_id: int = -1) -> bool:
@@ -667,13 +702,13 @@ func collect_powerup(type: String, peer_id: int = -1) -> String:
 		SFX.play_ui_confirm()
 	match type:
 		"spread":
-			if int(s.shoot_level) < 10:
-				s.shoot_level = min(int(s.shoot_level) + 1, 10)
+			if int(s.shoot_level) < SPREAD_CAP:
+				s.shoot_level = int(s.shoot_level) + 1
 			else:
 				reward = ""
 		"speed":
-			if int(s.shoot_speed_level) < 15:
-				s.shoot_speed_level = min(int(s.shoot_speed_level) + 1, 15)
+			if int(s.shoot_speed_level) < RATE_CAP:
+				s.shoot_speed_level = int(s.shoot_speed_level) + 1
 			else:
 				reward = ""
 		"power":
@@ -681,7 +716,7 @@ func collect_powerup(type: String, peer_id: int = -1) -> String:
 				heal(1, pid, not online)
 				changed_in_place = true
 			else:
-				s.bullet_power_level = min(int(s.bullet_power_level) + 1, 50)
+				s.bullet_power_level = min(int(s.bullet_power_level) + 1, POWER_CAP)
 		"heal":
 			heal(1, pid, not online)
 			changed_in_place = true
@@ -788,7 +823,8 @@ func get_bullet_count(peer_id: int = -1) -> int:
 func get_shoot_cooldown(peer_id: int = -1) -> float:
 	## 擦弹奖励直接乘在射击间隔上：CD 越短射速越高，
 	## 这是唯一能让"主动贴近弹幕"转化为收益的通路（见 Design_Decisions）
-	return get_base_shoot_cooldown(peer_id) * (1.0 - get_graze_fire_rate_bonus())
+	var interval := get_base_shoot_cooldown(peer_id) * (1.0 - get_graze_fire_rate_bonus())
+	return interval * 0.8 if overdrive_left > 0.0 else interval
 
 func get_base_shoot_cooldown(peer_id: int) -> float:
 	return maxf(0.27 - int(_state(peer_id).shoot_speed_level) * 0.018, 0.08)
@@ -883,27 +919,42 @@ func get_card_count(card_id: String, peer_id: int = -1) -> int:
 	return int(get_card_stacks(peer_id).get(card_id, 0))
 
 
+## 掉落和卡片共享上限。抽卡、面板和结算都使用同一份剩余增量。
+func card_gain(peer_id: int, card_id: String) -> int:
+	match card_id:
+		"firerate": return clampi(RATE_CAP - get_shoot_speed_level(peer_id), 0, 2)
+		"power": return clampi(POWER_CAP - get_bullet_power_level(peer_id), 0, 3)
+		"spread": return clampi(SPREAD_CAP - get_shoot_level(peer_id), 0, 2)
+		"vitality": return clampi(HEALTH_CAP - get_max_health(peer_id), 0, 20)
+		"shield": return clampi(int(get_shield_interval(peer_id)) - 3, 0, 2)
+	return 1
+
 ## 应用一张卡。数值卡改属性，风格卡改行为开关——
 ## 行为开关由 get_bullet_style_* 系列读取，combat_controller 与 bullet 用它们。
 func apply_card(peer_id: int, card_id: String) -> void:
 	var pid: int = peer_id if peer_id > 0 else _local_peer_id()
 	var s := _state(pid)
+	var gain := card_gain(pid, card_id)
+	if gain == 0:
+		# 卡片展示的十秒里仍能拾取道具。若在选中前已满，不扣掉这次收益。
+		add_score(MAXED_UPGRADE_SCORE, pid)
+		return
 	var stacks: Dictionary = get_card_stacks_for(pid)
 	stacks[card_id] = int(stacks.get(card_id, 0)) + 1
 	s.card_stacks = stacks
 	match card_id:
 		"power":
-			s.bullet_power_level = mini(int(s.bullet_power_level) + 3, 50)
+			s.bullet_power_level = int(s.bullet_power_level) + gain
 		"firerate":
-			s.shoot_speed_level = mini(int(s.shoot_speed_level) + 2, 15)
+			s.shoot_speed_level = int(s.shoot_speed_level) + gain
 		"spread":
-			s.shoot_level = mini(int(s.shoot_level) + 2, 10)
+			s.shoot_level = int(s.shoot_level) + gain
 		"vitality":
-			s.max_health = mini(int(s.max_health) + 20, HEALTH_CAP)
+			s.max_health = int(s.max_health) + gain
 			if not NetworkManager.is_online() or bool(s.is_alive):
 				s.current_health = mini(int(s.current_health) + 20, int(s.max_health))
 		"shield":
-			s.shield_interval = maxf(float(s.get("shield_interval", 8.0)) - 2.0, 3.0)
+			s.shield_interval = get_shield_interval(pid) - gain
 	_player_states[_peer_key(pid)] = s
 	if _is_local_peer(pid):
 		_sync_local_view()
@@ -1040,10 +1091,16 @@ func get_shield_bonus(peer_id: int = -1) -> int:
 
 func set_shield_layers(peer_id: int, layers: int) -> void:
 	var s := _state(peer_id)
+	s.erase("charging_under_bonus")
 	s.shield_layers = clampi(layers, 0, 999)
 	_player_states[_peer_key(peer_id)] = s
 	_sync_local_view()
 	_emit_shield_changed_for_peer(peer_id)
+	_mark_dirty()
+
+func shield_is_charging(peer_id: int) -> bool:
+	var state := _state(peer_id)
+	return state.shield_layers == 0 or state.get("charging_under_bonus", false)
 
 func get_shield_max_hp(peer_id: int = -1) -> int:
 	var bp := get_bullet_power_level(peer_id)

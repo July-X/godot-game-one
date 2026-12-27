@@ -31,6 +31,7 @@ var _build_hint_pending := false
 var _draft_wait := false
 var _pending_slots: Dictionary[int, bool] = {}
 var _route_outcome := ""
+var _unlocked_paint := ""
 var _hunter_defeated := false
 var _hunter_reward_spent := false
 var _flank_hits := 0
@@ -390,6 +391,9 @@ func _rpc_route_result(round_id: int, outcome: String, cuts: int, reached_leg: i
 			_route_review = {"cut_side": side}
 	elif review.get("hunter") is bool and review.get("reward_used") is bool and review.get("flank_hits") is int:
 		_route_review = review
+	# 重连会重新呈现结算画面。只有第一次收到本局的正式通关才写入本地档案。
+	if _route_outcome.is_empty() and outcome == "通关" and not dual_intercept and leg == Leg.BOSS:
+		_unlocked_paint = FlightPaint.earn()
 	_route_outcome = outcome
 	_finish(outcome)
 
@@ -509,6 +513,8 @@ func _finish(outcome: String) -> void:
 		_result.text = _dual_result_text(outcome)
 		_layout_options()
 		return
+	if not _unlocked_paint.is_empty():
+		_result.text += " · 解锁%s涂装" % _unlocked_paint
 	if not _route_review.is_empty():
 		var hunter := "猎手未击破"
 		if _route_review.hunter:
@@ -516,6 +522,20 @@ func _finish(outcome: String) -> void:
 		_result.text += "\n%s · 盾沿命中 %d 次" % [hunter, _route_review.flank_hits]
 	_result.text += "\n" + _next_attempt_tip(outcome)
 	_layout_options()
+
+func _layout_options() -> void:
+	super._layout_options()
+	if not finished:
+		return
+	# 平板的结算文字可能伸到右侧弧形按钮区。只避开横向确有交叠的按钮。
+	var bounds := _options.get_global_rect()
+	var ceiling := SafeArea.for_viewport(get_viewport()).position.y + SafeArea.MENU_MARGIN
+	var y := bounds.position.y
+	for slot: Dictionary in _hud._skill_slots:
+		var rect: Rect2 = slot.button.get_global_rect()
+		if rect.position.x < bounds.end.x and rect.end.x > bounds.position.x:
+			y = minf(y, rect.position.y - bounds.size.y - 12)
+	_options.global_position.y = maxf(ceiling, floorf(y))
 
 func _dual_result_text(outcome: String) -> String:
 	match interruptions:

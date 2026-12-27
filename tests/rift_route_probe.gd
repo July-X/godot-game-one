@@ -68,6 +68,7 @@ func _run() -> void:
 	await _frames(4)
 	if "--capture" not in OS.get_cmdline_user_args():
 		_check("fatal_boss_hull_settles_trial_win", _world.finished and _world._result.text.begins_with("通关"))
+		_check("win_earns_one_local_paint", FlightPaint.unlocked == 1 and "解锁日冕涂装" in _world._result.text)
 		_check("solo_win_review_suggests_card_or_route", _world._result.text.ends_with("下局试试另一张首卡或另一条拦截路线"))
 	_check("no_leaderboard_entry_for_win", Leaderboard.get_entries() == baseline)
 	_world._restart.call_deferred()

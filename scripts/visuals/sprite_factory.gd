@@ -432,19 +432,21 @@ func apply_asteroid_texture(sprite: Sprite2D, size: int) -> void:
 	sprite.texture = _asteroid_cache[size]
 	sprite.z_index = -1
 
-## 保留旧版的三次矿色采样、随机顶点和坑位顺序。热面朝左上，背光面压成铁蓝。
+## 缓存是否命中不应改变刷怪序列。两台设备给相同直径生成相同的矿色和坑位。
 func _asteroid_rock(size: int) -> ImageTexture:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 0xA57E + size
 	var side := size + 10
 	var center := Vector2i(side / 2, side / 2)
 	var image := Image.create(side, side, false, Image.FORMAT_RGBA8)
-	var copper := Color(randf_range(0.55, 0.85), randf_range(0.35, 0.55), randf_range(0.15, 0.35))
+	var copper := Color(rng.randf_range(0.55, 0.85), rng.randf_range(0.35, 0.55), rng.randf_range(0.15, 0.35))
 	var iron := Color("#232134").lerp(copper, 0.16)
 	var radius := size * 0.5
-	var count := randi_range(7, 12)
+	var count := rng.randi_range(7, 12)
 	var vertices := PackedVector2Array()
 	for i in count:
 		var angle := float(i) / count * TAU
-		vertices.append(Vector2.from_angle(angle) * radius * randf_range(0.6, 1.0))
+		vertices.append(Vector2.from_angle(angle) * radius * rng.randf_range(0.6, 1.0))
 	var light := Vector2(-0.65, -0.76)
 	for y in side:
 		for x in side:
@@ -467,8 +469,8 @@ func _asteroid_rock(size: int) -> ImageTexture:
 				ink = copper.lerp(Color("#ffd590"), sun * 0.55) if sun > 0 else Color("#36334b")
 			image.set_pixel(x, y, ink)
 	for i in int(size * 0.25):
-		var at := Vector2i(randi_range(radius * 0.2, radius * 1.4), randi_range(radius * 0.2, radius * 1.4))
-		var pit := randi_range(2, int(size * 0.1667))
+		var at := Vector2i(rng.randi_range(radius * 0.2, radius * 1.4), rng.randi_range(radius * 0.2, radius * 1.4))
+		var pit := rng.randi_range(2, int(size * 0.1667))
 		_carve_pit(image, at, pit, iron)
 	return ImageTexture.create_from_image(image)
 

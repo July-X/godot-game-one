@@ -3,6 +3,7 @@ extends Control
 const SKY := preload("res://assets/background/eclipse.png")
 const SWIFT := preload("res://assets/sprites/ui/swift_flyby.png")
 const PLUME := preload("res://assets/sprites/ui/ion_trail.png")
+const LIVERY := preload("res://scripts/ui/flyby_paint.gdshader")
 const NOZZLES := [Vector2(129, 112), Vector2(152, 147)]
 const GLINTS := [Vector2(503, 83), Vector2(387, 154), Vector2(718, 92), Vector2(334, 355)]
 
@@ -10,16 +11,48 @@ var _elapsed := 0.0
 var _flyby := false
 var formation := false
 var _escort := 0.0
+var _wingman := Sprite2D.new()
+var _lead := Sprite2D.new()
 
 func show_flyby(enabled: bool) -> void:
 	_flyby = enabled
+	_lead.visible = enabled
+	_wingman.visible = enabled and _escort > 0
 	if not enabled:
 		_escort = 0.0
 	set_process(enabled)
 	queue_redraw()
 
 func _ready() -> void:
+	for ship: Sprite2D in [_wingman, _lead]:
+		ship.centered = false
+		ship.texture = SWIFT
+		add_child(ship)
+		for nozzle: Vector2 in NOZZLES:
+			var plume := Sprite2D.new()
+			plume.centered = false
+			plume.texture = PLUME
+			plume.offset.y = -24
+			plume.position = nozzle
+			plume.rotation = PI - 0.46
+			plume.show_behind_parent = true
+			ship.add_child(plume)
 	show_flyby(false)
+
+func update_paint() -> void:
+	_lead.material = _finish(false)
+	var glow := _finish(true)
+	for plume: Sprite2D in _lead.get_children():
+		plume.material = glow
+
+func _finish(exhaust: bool) -> ShaderMaterial:
+	if FlightPaint.selected == 0:
+		return null
+	var finish := ShaderMaterial.new()
+	finish.shader = LIVERY
+	finish.set_shader_parameter("lacquer", FlightPaint.color())
+	finish.set_shader_parameter("exhaust", exhaust)
+	return finish
 
 func _process(delta: float) -> void:
 	_elapsed += delta
@@ -49,18 +82,17 @@ func _draw() -> void:
 		var tail := Vector2(-2, 1) * (1 + i % 5)
 		draw_line(pos, pos + tail, Color(0.65, 0.86, 1.0, 0.46 * sin(t * PI)), 1)
 	var drift := Vector2(2.0 * cos(_elapsed * 0.84), 3.5 * sin(_elapsed * 1.18))
-	if _escort > 0.0:
+	_wingman.visible = _escort > 0.0
+	if _wingman.visible:
 		var progress := 1.0 - pow(1.0 - _escort, 3.0)
 		var flank := Vector2(395, 102) + Vector2(-122, 61) * (1.0 - progress)
-		_draw_swift(origin, flank - drift, zoom, 0.36, Color(0.86, 0.68, 1.0, _escort))
-	_draw_swift(origin, Vector2(382, 138) + drift, zoom, 1.0, Color.WHITE)
+		_wingman.modulate = Color(0.86, 0.68, 1.0, _escort)
+		_place_swift(_wingman, origin, flank - drift, zoom, 0.36)
+	_place_swift(_lead, origin, Vector2(382, 138) + drift, zoom, 1.0)
 
-func _draw_swift(origin: Vector2, pos: Vector2, zoom: float, factor: float, ink: Color) -> void:
-	var ship := origin + pos.round() * zoom
-	var unit := factor * zoom
+func _place_swift(ship: Sprite2D, origin: Vector2, pos: Vector2, zoom: float, factor: float) -> void:
+	ship.position = origin + pos.round() * zoom
+	ship.scale = Vector2.ONE * factor * zoom
 	for i in NOZZLES.size():
 		var length := 0.93 + sin(15.0 * _elapsed + i) * 0.037 + i * 0.14
-		draw_set_transform(ship + NOZZLES[i] * unit, PI - 0.46, Vector2(length, 1) * unit)
-		draw_texture(PLUME, Vector2(0, -24), ink)
-	draw_set_transform(ship, 0, Vector2.ONE * unit)
-	draw_texture(SWIFT, Vector2.ZERO, ink)
+		ship.get_child(i).scale.x = length

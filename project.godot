@@ -25,6 +25,7 @@ run/max_fps=120
 
 [autoload]
 
+FlightPaint="*res://scripts/persistence/flight_paint.gd"
 GameState="*res://scripts/battle/game_state.gd"
 SFX="*res://scripts/audio/sfx_manager.gd"
 BGM="*res://scripts/audio/bgm_manager.gd"

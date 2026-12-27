@@ -69,6 +69,7 @@ func _open_lobby() -> Node:
 
 func _walkthrough() -> void:
 	var title := await _open_title()
+	_check("probe_never_opens_pilot_file", FlightPaint._file.is_empty())
 	var safe := _simulate_insets(title)
 	var menu: Control = title.get_node("Menu")
 	# 桌面窗口首帧可能晚于场景获得焦点，仿真平板边距应一直保留。
@@ -76,7 +77,9 @@ func _walkthrough() -> void:
 	get_window().focus_entered.emit()
 	await _frames()
 	_check("desktop_focus_preserves_safe_layout", menu.get_global_rect().is_equal_approx(expected_menu))
-	_check("title_three_touch_controls", menu.get_child_count() == 3 and _fits(safe, menu.get_children()))
+	var start_buttons := menu.get_children().filter(func(button: Control): return button.visible)
+	_check("title_three_touch_controls", start_buttons.size() == 3 and _fits(safe, start_buttons)
+		and not menu.get_node("BtnPaint").visible)
 	_check("title_stacks_when_narrow", _format != "stacked" or title.get_node("Hero").get_global_rect().end.y < menu.position.y)
 	await _capture("title")
 	var sky = title.get_node("Space")
@@ -174,9 +177,21 @@ func _walkthrough() -> void:
 	await _tap(lobby._retry_search)
 	_check("connect_failure_retry_restarts_same_panel", lobby._scan_active and lobby._lbl_scan_hint.text == "正在搜索附近房间")
 	await _tap(lobby._btn_back)
+	FlightPaint.earn()
+	_check("probe_unlock_stays_in_memory", FlightPaint._file.is_empty() and FlightPaint.unlocked == 1)
 	await _tap(lobby._btn_back)
 	_check("roles_back_returns_title", await _wait_for(func(): return get_tree().current_scene != null and get_tree().current_scene.scene_file_path == TITLE, 2.0))
 	_check("return_keeps_title_cursor", BGM._bgm_player.get_stream_playback() == title_music)
+	var back := get_tree().current_scene
+	if back and back.scene_file_path == TITLE:
+		safe = _simulate_insets(back)
+		await _frames()
+		var paint: Button = back.get_node("Menu/BtnPaint")
+		_check("unlocked_four_touch_controls", back.get_node("Menu").get_child_count() == 4
+			and _fits(safe, back.get_node("Menu").get_children()))
+		await _tap(paint)
+		_check("tap_paint_on_title", FlightPaint.selected == 1 and "日冕" in paint.text)
+		await _capture("paint")
 
 func _system_back() -> void:
 	# Window::_event_callback emits the notification before the SceneTree signal.

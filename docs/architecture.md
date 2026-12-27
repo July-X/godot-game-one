@@ -1,5 +1,19 @@
 # Space Bullet Hell — 架构设计文档
 
+`scripts/dev.py` 在试飞启动期间也检查文件变化。连续保存时，只允许与最新文件状态一致的窗口接手。快速检查可按触控、奖励或声音分组，配乐用实时音频时钟。标题的 `scripts/ui/flyby_paint.gdshader` 为斜侧视角的机翼和尾焰分区着色。
+
+安卓调试导出完成后，脚本检查包内清单的插件名、连接权限、联网权限，以及安卓字节码中的蓝牙插件与分帧类。此检查用于发现模板覆盖或漏打包。双机回归另验原生连接。
+
+协议 13 的小行星生成消息携带直径、旋转速度、当前角度与耐久。加入端只旋转显示，位置、受损和击碎以房主为准。受损值沿用低频血量包，重连用实体快照。普通离场与战斗击碎沿用销毁消息的击毁标志。
+
+`scripts/persistence/flight_paint.gd` 按首个正式场景判断是否读取个人档案。只有图形模式直接从项目的标题入口启动才读档。测试可指定独立路径。`scripts/player/wing_paint.gdshader` 只给已选配色的本机机翼着色，尾焰与航迹共用同一色板。
+
+协议 13 增加星港委托。普通战场的 `scripts/battle/star_jobs.gd` 负责计时、碰撞、判奖与恢复。`scripts/visuals/job_art.gd` 绘制补给舱、接力环与救生舱。`scripts/ui/job_strip.gd` 在中央空位显示倒计时和进度。房主用同一个状态描述向加入端发送变化和重连快照。选卡与积分仍由 `UpgradeDraft` 和 `GameState` 结算。
+
+Android 的 `FlightRadioPlugin.java` 负责系统权限、已配对设备和蓝牙连接，`FlightChannel.java` 在工作线程读写有边界的数据帧。`scripts/network/bluetooth_peer.gd` 接入 Godot 的 MultiplayerPeerExtension。它与桌面的 ENet 共用 `NetworkManager`、大厅版本检查、战斗和恢复握手。两条路径在连接前分开，手机不广播局域网房间。[连接与复跑](bluetooth_direct.md)
+
+`tests/bluetooth_probe.gd` 通过 `tests/radio_stream.gd` 在两个进程间复跑手机大厅、战斗和重连。`tests/FlightChannelProbe.java` 单独验证原生帧读写。`tests/star_jobs_probe.gd`、`tests/asteroid_probe.gd` 与 `tests/flight_paint_probe.gd` 分别覆盖任务与升级、小行星和涂装持久化。
+
 `tests/elite_pace_probe.tscn` 在普通战场用真实主炮检查精英出场间隔、破盾和反击。运行方式见[交战强度](elite-shield-table.md)。
 
 协议 12 沿用已有弹批。普通机在 `enemy.gd` 发射时启用起步加速，加入端在 `main.gd` 按同批局号启用相同规则。`bullet.gd` 负责位移和尾焰，回收重用时重置。普通机蓄力由 `ordinary_enemy_visual.gd` 绘制，保留首帧回执。
@@ -47,7 +61,7 @@
 普通双人战斗由 Main 挂载 `scripts/battle/duo_fusion.gd`。房主按局号和母舰实体编号确认邀请、开火和解体。炮手沿用原玩家节点，临时退出受击组。换线快照保存机会和位置代次。两端由 `scripts/visuals/fusion_wings.gd` 绘制炮架与光轨，`scripts/ui/fusion_button.gd` 显示角色和能量。`tests/fusion_probe.gd` 与同名场景复跑双进程。大厅协议升至 11，旧版在进房时拦截。
 
 ```
-├── project.godot              # 引擎配置 + 11 个 Autoload 注册
+├── project.godot              # 引擎配置 + 12 个 Autoload 注册
 ├── scenes/
 │   ├── main.tscn              # 战斗主场景 (Node2D)
 │   ├── offense_window_trial.tscn # 45 秒单人试飞，继承战斗主场景
@@ -147,17 +161,18 @@
 
 加入端子弹保持纯渲染。房主在已有实体位置包中最多附带一个已结算的子弹落点，坐标与盾面标记共 3 个浮点数。精英破盾提示由可靠护盾同步与显式破盾消息共用的状态生成。只有战斗击毁的销毁通知会在远端播放爆炸，清场继续静默。
 
-## 3. Autoload 全局系统（11 个）
+## 3. Autoload 全局系统（12 个）
 
 | Autoload | 脚本 | 职责 |
 |----------|------|------|
+| `FlightPaint` | `scripts/persistence/flight_paint.gd` | 本机涂装、解锁上限与选择存档 |
 | `GameState` | `scripts/battle/game_state.gd` | 全局状态真理源，信号广播中心 |
 | `SFX` | `scripts/audio/sfx_manager.gd` | 8 个开火声部，11 个共享声部。玩家受击、激光预警、破盾、精英击毁、母舰光束各用 1 个专用声部。主场景按激光阶段同步声音，双人定向脉冲与究极激光互斥，共用光束声部。 |
 | `BGM` | `scripts/audio/bgm_manager.gd` | 首页与大厅续播、巡航与母舰切换、预警衰减。`scripts/generate_assets/music/compose.py` 编曲并调用同目录 `synth.py` 和 `effects.py`，输出到 `assets/audio/` 与 `assets/audio/fx/` |
 | `SpriteFactory` | `scripts/visuals/sprite_factory.gd` | 程序化贴图生成与缓存 |
 | `Leaderboard` | `scripts/persistence/leaderboard.gd` | `ConfigFile` 排行榜持久化 |
 | `Pool` | `scripts/battle/pool.gd` | 子弹 / 命中特效的取用与回收入口，不做节点复用（见 §12） |
-| `NetworkManager` | `scripts/network/network_manager.gd` | ENet 连接生命周期，Host/Client 统一入口 |
+| `NetworkManager` | `scripts/network/network_manager.gd` | 安卓蓝牙与桌面 ENet 连接，房主与加入端共用战斗协议 |
 | `HotspotManager` | `scripts/network/hotspot_manager.gd` | Wi-Fi 热点（调试回退路径） |
 | `NetworkDiscovery` | `scripts/network/network_discovery.gd` | 调试发现后端 |
 | `HarmonyBridge` | `scripts/network/harmony_bridge.gd` | 鸿蒙原生插件适配层，插件缺失时内部回退 |
@@ -199,11 +214,11 @@
 | 属性 | 上限 | 来源 | 满值后行为 |
 |------|------|------|------------|
 | `shoot_level` | **10** | `spread` 掉落 | 继续吃掉落无收益 |
-| `shoot_speed_level` | **15** | `speed` 掉落 | 同上 |
-| `bullet_power_level` | **50** | `level_up()` 每次 +1、`power` 掉落 | `power` 掉落转为 `heal(1)` |
+| `shoot_speed_level` | **11** | `speed` 掉落、过载扳机 | 同上 |
+| `bullet_power_level` | **50** | 高爆弹头、`power` 掉落 | 15 级起 `power` 掉落转为 `heal(1)` |
 
 （`shoot_level` 满 10 时扩散角已到下限 10°，发数在 6 发左右封顶；
-`shoot_speed_level` 满 15 时射击间隔触底 0.08s。）
+`shoot_speed_level` 满 11 时基础射击间隔触底 0.08s。）
 
 **触发节奏**：
 
@@ -634,7 +649,7 @@ Invalid packet received. Requested node was not found.
 
 星野初始化使用自己的固定种子，滚动只改变位置。原有的 Boss 战阶段通知控制全幅贴图。用 `tests/battle_backdrop_probe.tscn` 对照背景显示与隐藏时的刷怪、抽卡和实际受击轨迹。
 
-Main 在房主和加入端的 `_rpc_set_boss_bg` 里应用同一个阶段值并切换配乐。加入端请求玩家快照时会补收当前阶段。音乐播放器只持有一个播放实例，阶段淡入淡出与预警衰减独立推进。结算、退回标题或断线退场会清理播放和待执行的淡入淡出。
+Main 在房主和加入端的 `_rpc_set_boss_bg` 里应用同一个阶段值并切换配乐。加入端请求玩家快照时会补收当前阶段。战斗用一个 `AudioStreamSynchronized` 同步主曲和四小节打击乐。Main 每 0.2 秒读取一次本机交火状态，BGM 平滑调整第二轨的增益，换段和预警仍作用于整个播放器。结算、退回标题或断线退场会清理播放和待执行的淡入淡出。
 
 ## 13. 性能优化措施
 

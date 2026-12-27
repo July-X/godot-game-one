@@ -12,6 +12,8 @@ extends Node
 const USE_SWIFT_HULL := true
 const SWIFT_EXHAUST := "res://assets/sprites/player/swift_exhaust.png"
 const DOWNED_HULL := preload("res://scripts/player/downed_hull.gdshader")
+const WING_PAINT := preload("res://scripts/player/wing_paint.gdshader")
+var _paint: ShaderMaterial
 var _wake := preload("res://scripts/visuals/flight_wake.gd").new()
 var _keel: Sprite2D
 var _last_heading := 0.0
@@ -119,7 +121,7 @@ func set_downed_visual(active: bool) -> void:
 		_downed_tween.kill()
 		_downed_tween = null
 	if not active:
-		_sprite.material = null
+		_sprite.material = _paint
 		_sprite.self_modulate.a = 1.0
 		return
 	var material := ShaderMaterial.new()
@@ -199,6 +201,14 @@ func update_appearance() -> void:
 		_sprite.texture = hull if _using_swift else SpriteFactory.create_player_sprite(visual_tier)
 		_keel.texture = _sprite.texture
 		_apply_peer_tint()
+		if FlightPaint.selected > 0 and _player.peer_id == NetworkManager.local_player_id():
+			if _paint == null:
+				_paint = ShaderMaterial.new()
+				_paint.shader = WING_PAINT
+				_paint.set_shader_parameter("lacquer", FlightPaint.color())
+				_wake._ink = FlightPaint.color()
+			if not _player.is_downed:
+				_sprite.material = _paint
 	if _engine_glow:
 		_engine_glow.visible = not _player.is_downed
 		_engine_glow.position.y = 32.0
@@ -209,6 +219,8 @@ func update_appearance() -> void:
 		if ResourceLoader.exists(SWIFT_EXHAUST):
 			_engine_glow.texture = load(SWIFT_EXHAUST)
 			_engine_glow.modulate = Color("#c8b7fa") if _player.peer_id != 1 else Color("#9ef2ff")
+		if _paint:
+			_engine_glow.modulate = FlightPaint.color()
 		## 尾焰纵向随射速等级变长：给"变强了"一个持续可见的视觉反馈，
 		## 比只在属性条上加数字更容易被玩家注意到
 		_glow_base_scale = Vector2(PLAYER_VISUAL_SCALE,

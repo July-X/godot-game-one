@@ -60,6 +60,7 @@ var _safe_rect := Rect2()
 var _draft_cards: Array = []
 var _draft_prompt := ""
 var _recommends_first := false
+var _job_bonus := false
 var _rejected_action := ""
 var _rejected_until := 0
 var first_boss_bonus_presentation := false
@@ -181,7 +182,9 @@ func _update_draft_panel() -> void:
 	var cards: Array = draft.cards
 	_draft_panel.visible = true
 	var recommends_first := bool(draft.get("recommends_first", false))
-	if cards != _draft_cards or _recommends_first != recommends_first:
+	var job_bonus := bool(draft.get("from_job", false))
+	if cards != _draft_cards or _recommends_first != recommends_first or job_bonus != _job_bonus:
+		_job_bonus = job_bonus
 		_draft_cards = cards.duplicate()
 		_recommends_first = recommends_first
 		_populate_draft(cards)
@@ -222,7 +225,9 @@ func _populate_draft(cards: Array) -> void:
 		var card_name: Label = button.get_node("CardName")
 		card_name.text = "%d  %s" % [i + 1, card.name]
 		card_name.add_theme_color_override("font_color", tint)
-		var description: String = "推荐 · 缩短主炮开火间隔" if i == 0 and _recommends_first else card.desc
+		var description := UpgradeDraft.description(card, _local_peer_id())
+		if i == 0 and _recommends_first and GameState.card_gain(_local_peer_id(), card.id) > 0:
+			description = "推荐 · 缩短主炮开火间隔"
 		button.get_node("Description").text = description
 		button.get_node("Icon").setup(card.icon, tint)
 		button.tooltip_text = description
@@ -237,9 +242,13 @@ func set_draft_prompt(text: String) -> void:
 		_layout_draft_cards()
 
 func _update_draft_title() -> void:
-	var action := "点选卡片" if _is_touch_platform() else "按 1 / 2" if _draft_cards.size() == 2 else "按 1 / 2 / 3"
+	var keys := ["按 1", "按 1 / 2", "按 1 / 2 / 3"]
+	var action: String = "点选卡片" if _is_touch_platform() else keys[clampi(_draft_cards.size(), 1, 3) - 1]
 	var fallback := "超时选推荐" if _recommends_first else "超时取第一张"
-	_draft_title.text = "本机升级 · %s · %s" % [action, fallback] if _draft_prompt.is_empty() else _draft_prompt
+	var source := "本机升级"
+	if GameState.normal_growth_enabled:
+		source = "星章加选" if _job_bonus else "升级补盾"
+	_draft_title.text = "%s · %s · %s" % [source, action, fallback] if _draft_prompt.is_empty() else _draft_prompt
 
 func _on_draft_card_pressed(index: int) -> void:
 	UpgradeDraft.choose_card(_local_peer_id(), index, "tap")
@@ -710,6 +719,9 @@ func _on_game_over(final_score: int, final_level: int) -> void:
 	_update_platform_hints()
 	_final_score_label.text = "得分  %d" % final_score
 	_final_level_label.text = "等级  %d" % final_level
+	var jobs := get_parent().get_node_or_null("StarJobs")
+	if jobs and (jobs.clears or jobs.completed):
+		_final_level_label.text += "  ·  过关 %d  ·  委托 %d" % [jobs.clears, jobs.completed]
 	Leaderboard.add_entry(final_score, final_level, GameState.get_all_player_scores())
 	_refresh_leaderboard()
 
@@ -814,6 +826,9 @@ func _update_pilot(panel: Control, peer_id: int, role: String) -> void:
 	readout.text = "机体 %d/%d  护盾 %d/%d" % [hull.value, hull.max_value, shield.value, shield.max_value]
 
 func _update_powerup_display() -> void:
+	# 选卡期间也可以拾取掉落。保留触控按钮，只更新实际能拿到的增量。
+	if _draft_panel.visible and not _draft_cards.is_empty():
+		_populate_draft(_draft_cards)
 	var prev_spread_level := _cached_spread_level
 	var prev_speed_level := _cached_speed_level
 	var prev_power_level := _cached_power_level
@@ -844,13 +859,13 @@ func _update_powerup_display() -> void:
 		match type:
 			"spread":
 				level = GameState.get_shoot_level()
-				max_level = 10
+				max_level = GameState.SPREAD_CAP
 			"speed":
 				level = GameState.get_shoot_speed_level()
-				max_level = 10
+				max_level = GameState.RATE_CAP
 			"power":
 				level = GameState.get_bullet_power_level()
-				max_level = 50
+				max_level = GameState.POWER_CAP
 		if level <= 0:
 			continue
 

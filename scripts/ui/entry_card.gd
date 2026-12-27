@@ -1,6 +1,6 @@
 extends Button
 
-enum Emblem { NONE, SOLO, DUO, ORBIT }
+enum Emblem { NONE, SOLO, DUO, ORBIT, PAINT }
 
 @export var detail := "":
 	set(value):
@@ -56,6 +56,16 @@ func _draw() -> void:
 			draw_circle(at, 4, ink)
 			draw_line(at + Vector2(-17, 10), at + Vector2(17, -10), ink, 2, true)
 			draw_circle(at + Vector2(10, -9), 3, ink)
+		Emblem.PAINT:
+			for i in range(1, FlightPaint.NAMES.size()):
+				var x := Vector2((i - 2) * 10, 0)
+				var pigment: Color = Color("#3e5369") if i > FlightPaint.unlocked else FlightPaint.COLORS[i]
+				var stripe := PackedVector2Array()
+				for corner: Vector2 in [Vector2(0,-12), Vector2(7,-12), Vector2(0,10), Vector2(-7,10)]:
+					stripe.append(at + x + corner)
+				draw_colored_polygon(stripe, pigment)
+				if FlightPaint.selected == i:
+					draw_line(at + x + Vector2(-6, 14), at + x + Vector2(0, 14), ink, 2)
 	draw_line(Vector2(64, 15), Vector2(64, size.y - 15), Color(ink, 0.3), 1)
 	var arrow := Vector2(size.x - 26, at.y)
 	draw_polyline([arrow - Vector2(5, 7), arrow + Vector2(2, 0), arrow + Vector2(-5, 7)], ink, 2, true)

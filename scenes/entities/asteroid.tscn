@@ -1,11 +1,9 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/battle/enemies/asteroid.gd" id="1"]
 
-[sub_resource type="RectangleShape2D" id="1"]
-size = Vector2(36, 36)
-
 [sub_resource type="CircleShape2D" id="2"]
+resource_local_to_scene = true
 radius = 18.0
 
 [node name="Asteroid" type="Area2D"]
