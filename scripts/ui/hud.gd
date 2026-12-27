@@ -663,6 +663,7 @@ func _update_cooldowns() -> void:
 			slot.cd_label.text = "未释放" if rejected else "确认中" if pending else "就绪" if ready else "%.1fs" % (ceilf(cd * 10.0) / 10.0)
 			slot.cd_label.add_theme_color_override("font_color", Palette.DASH_READY if ready else Color("#abb7c5"))
 
+## 点技能时仍可用方向键走位。只有玩家按 Esc 才切回鼠标驾驶。
 func _request_player_action(action: String) -> void:
 	var player := _resolve_local_player()
 	if player and player.has_method("request_action"):
@@ -671,8 +672,6 @@ func _request_player_action(action: String) -> void:
 		var router := player.get_node("ActionRouter")
 		if router and router.has_method("request_action"):
 			router.request_action(action)
-	if not _is_touch_platform():
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _resolve_local_player() -> Node:
 	var players := get_tree().get_nodes_in_group("player")
@@ -1124,7 +1123,11 @@ func _update_platform_hints() -> void:
 	else:
 		_restart_button.text = "重新开始 · R" if can_restart else "等待房主重新开始"
 		_controls_label.show()
-		_controls_label.text = "Esc 释放鼠标"
+		update_mouse_hint()
+
+func update_mouse_hint() -> void:
+	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	_controls_label.text = "方向键移动    Esc " + ("释放鼠标" if captured else "启用鼠标")
 
 func _on_restart_touch(event: InputEvent) -> void:
 	if _accept_touch_press(event, _restart_button) and not _restart_button.disabled:

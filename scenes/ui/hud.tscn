@@ -124,9 +124,10 @@ offset_top = 12.0
 offset_right = -16.0
 offset_bottom = 90.0
 theme_override_colors/font_color = Color(0.64, 0.74, 0.86, 0.9)
+theme_override_colors/font_shadow_color = Color(0.02, 0.04, 0.09, 1)
 theme_override_font_sizes/font_size = 17
-text = "Q 激光   W 散射   Shift 闪避   Esc 释放鼠标"
-horizontal_alignment = 2
+text = "方向键移动    Esc 释放鼠标"
+horizontal_alignment = 0
 vertical_alignment = 0
 
 [node name="FpsLabel" type="Label" parent="."]

@@ -43,7 +43,11 @@ func _input(event: InputEvent) -> void:
 			cancel_move_touch()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag and event.index == _move_touch_id:
-		_move_vector = ((event.position - _joystick_center) / joystick_radius).limit_length()
+		# 超出半径只平移多余的行程，反向拉杆无需先退回整段越界距离。
+		var offset: Vector2 = event.position - _joystick_center
+		_move_vector = (offset / joystick_radius).limit_length()
+		if offset.length_squared() > joystick_radius * joystick_radius:
+			_joystick_center = event.position - _move_vector * joystick_radius
 		_update_visual()
 		move_input.emit(_move_vector)
 		get_viewport().set_input_as_handled()

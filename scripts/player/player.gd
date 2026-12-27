@@ -222,8 +222,20 @@ func _connect_signals() -> void:
 		mc.move_input.connect(_motion.handle_mobile_move)
 
 
+func _input(event: InputEvent) -> void:
+	# 选卡时仍能走位，方向键抬起也不能被刚出现的按钮吞掉。
+	if event is InputEventKey and event.keycode in _motion.ARROWS and GameState.game_running \
+			and is_processing_unhandled_input() and not is_downed and not is_gunner and _is_locally_controlled_player():
+		_motion.handle_arrow(event)
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if not GameState.game_running or is_downed or is_gunner:
+	if not GameState.game_running or is_downed or is_gunner or not _is_locally_controlled_player():
+		return
+	if event is InputEventKey and event.keycode == KEY_SHIFT and event.pressed and not event.echo \
+			and not _motion.arrow_direction().is_zero_approx():
+		_action_router.request_touch_dash(_motion.arrow_direction())
 		return
 	if event is InputEventMouseMotion and not _motion.mobile_mode:
 		_motion.handle_mouse_motion(event)
@@ -234,7 +246,7 @@ func _physics_process(delta: float) -> void:
 	if not GameState.game_running:
 		return
 	if trial_draft_movement_only:
-		if _motion.mobile_mode:
+		if _motion.mobile_mode or not _motion.arrow_direction().is_zero_approx():
 			_motion.update(delta, GameState.get_move_speed_multiplier(), NetworkManager.battle_size(self))
 			_feedback.update(delta)
 		return
@@ -263,7 +275,7 @@ func _physics_process(delta: float) -> void:
 	var movement_start := Vector2.ZERO
 	if _feedback.has_first_boss_speed_reward() and not _motion.is_dashing():
 		var move_input: Vector2 = _motion.touch_move if _motion.mobile_mode else _motion.mouse_vel
-		speed_reward_input = move_input.length_squared() > 0.01
+		speed_reward_input = move_input.length_squared() > 0.01 or not _motion.arrow_direction().is_zero_approx()
 		movement_start = global_position
 	_motion.update(delta, GameState.get_move_speed_multiplier(), NetworkManager.battle_size(self))
 	if speed_reward_input and movement_start.distance_squared_to(global_position) > 0.0025:
@@ -372,7 +384,7 @@ func request_touch_dash() -> void:
 		return
 	# 按下后同一物理帧内摇杆也可能转向或松开，保留这次按下的方向。
 	var direction: Vector2 = _motion.touch_move
-	if direction.length() <= 0.1:
+	if not _motion.stick_active():
 		direction = Vector2.from_angle(rotation - PI * 0.5)
 	_action_router.request_touch_dash(direction)
 

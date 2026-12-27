@@ -28,6 +28,8 @@ var _asteroid_scene = preload("res://scenes/entities/asteroid.tscn")
 var _powerup_scene = preload("res://scenes/entities/powerup.tscn")
 var _hud_scene = preload("res://scenes/ui/hud.tscn")
 var _mobile_controls_scene = preload("res://scenes/ui/mobile_controls.tscn")
+## 桌面手动驾驶默认捕获鼠标，循环演示和触屏试驾不打断桌面指针。
+var capture_mouse_on_entry := true
 
 var _player: Node2D = null
 var _hud: Node = null
@@ -227,7 +229,7 @@ func _ready() -> void:
 	if get_viewport() and not get_viewport().size_changed.is_connected(_center_camera_on_viewport):
 		get_viewport().size_changed.connect(_center_camera_on_viewport)
 	set_process(true)
-	if not (OS.has_feature("android") or OS.has_feature("ios")):
+	if capture_mouse_on_entry and not (OS.has_feature("android") or OS.has_feature("ios")):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -1811,14 +1813,18 @@ func _input(event: InputEvent) -> void:
 					UpgradeDraft.choose_card(my_pid, 2, "key")
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.keycode == KEY_R and not GameState.game_running:
+	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	if event.keycode == KEY_R and not GameState.game_running:
 		_restart()
-	if event is InputEventKey and event.keycode == KEY_ESCAPE:
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		else:
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	if event is InputEventKey and event.keycode == KEY_F11:
+	if event.keycode == KEY_ESCAPE and capture_mouse_on_entry:
+		var capture := Input.mouse_mode != Input.MOUSE_MODE_CAPTURED
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if capture else Input.MOUSE_MODE_VISIBLE
+		if is_instance_valid(_player):
+			_player._motion.mouse_enabled = capture
+			_player._motion.mouse_vel = Vector2.ZERO
+		_hud.update_mouse_hint()
+	if event.keycode == KEY_F11:
 		if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_WINDOWED:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 		else:

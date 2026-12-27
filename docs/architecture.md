@@ -22,7 +22,7 @@
 | 渲染 | 2D（Node2D / CanvasLayer） |
 | 设计视口 | 1280×720，`canvas_items` 拉伸，`expand` 随画幅扩展 |
 | 纹理过滤 | 默认 0（最近邻，像素风） |
-| 平台 | PC（鼠标）+ Android（触屏） |
+| 平台 | 桌面方向键与鼠标、Android 触屏 |
 | **项目主场景** | `scenes/ui/title_screen.tscn` |
 | 战斗主场景 | `scenes/main.tscn` |
 
@@ -73,7 +73,7 @@
 │       ├── entry_backdrop.tscn # 标题与大厅共用日蚀全景
 │       ├── entry_theme.tres   # 标题与大厅按钮、焦点和字号
 │       ├── hud.tscn           # 抬头显示 (CanvasLayer)
-│       └── mobile_controls.tscn # 移动端摇杆 + 技能按钮
+│       └── mobile_controls.tscn # 移动端摇杆，技能按钮由 HUD 管理
 ├── scripts/
 │   ├── battle/                # 战斗主控、局内状态、波次、选卡、掉落、实体取用
 │   │   ├── enemies/           # 普通敌人、小行星、精英及裂隙猎手
@@ -105,6 +105,7 @@
 │       ├── make_supplies.py   # 六种补给图标
 │       └── make_rupture.py    # 大型爆燃图集
 ├── tests/
+│   ├── steering_probe.gd / .tscn # 逐物理帧检查推杆曲线、方向键、急转和闪避
 │   ├── lan_probe.gd           # 双进程 headless 联机回归探针
 │   ├── lan_probe.tscn
 │   ├── curve_probe.gd         # 难度曲线门禁（数值不越界）
@@ -235,7 +236,7 @@ main._process(delta)
 
 | 模块 | 职责 |
 |------|------|
-| `motion_controller.gd` | 移动、屏幕边界反弹、行走动画 |
+| `motion_controller.gd` | 方向键、鼠标、摇杆推力、闪避和战场边界 |
 | `combat_controller.gd` | 自动射击、追踪导弹、两个主动技能、子弹生成 |
 | `feedback_controller.gd` | 外观更新、受击闪烁、爆炸 |
 | `action_router.gd` | 输入分发 |
@@ -244,10 +245,11 @@ main._process(delta)
 
 | 平台 | 输入 | 映射 |
 |------|------|------|
-| PC | 鼠标相对位移 `event.relative` | `_mouse_vel += relative * 0.008 * 260`，每帧 `lerp(0, 1.5*dt)` 衰减 |
-| 移动端 | 左侧摇杆 | `velocity = touch_move * move_speed` |
+| 桌面 | 方向键 | 向量归一化，三帧达到全速。两个物理帧之间的短按只消耗一次，失焦清空 |
+| 桌面 | 鼠标相对位移 `event.relative` | `mouse_vel += relative * mouse_sensitivity * move_speed`，每帧 `lerp(0, 1.5*dt)` 衰减 |
+| 移动端 | 左侧浮动摇杆 | 5% 死区到 80% 满推，线性推力混合 38% 平滑曲线。原向量用于显示和闪避锁向 |
 
-鼠标停止后速度自然衰减到零（惯性手感）。玩家自动朝向速度方向，并限制在屏幕边界内反弹。
+触摸起点先交给界面按钮。摇杆只认领左侧空白处起手的触点，越过半径后底座随手指移动。转角在 45° 到 90° 之间时逐渐消去旧方向的速度。松开后按 45 毫秒的满速刹车时间减速。方向键优先于鼠标，清掉先前的鼠标惯性。按 Shift 或触屏闪避时保留按下瞬间的方向。联机只将输入交给本地机体。
 
 ### 5.2 子弹成长
 

@@ -1,7 +1,7 @@
 extends Node
 ## 移动控制器
 ##
-## 处理桌面端鼠标惯性移动和移动端摇杆移动，
+## 处理方向键、鼠标惯性移动和移动端摇杆移动，
 ## 包含屏幕边界限制。
 
 @onready var _player: CharacterBody2D = get_parent() as CharacterBody2D
@@ -10,26 +10,75 @@ extends Node
 @export var friction: float = 500.0
 @export var mouse_sensitivity: float = 0.008
 const EDGE_MARGIN := 24.0
+const TOUCH_DEAD_ZONE := 0.05
+const FULL_TILT := 0.80
+const TOUCH_RESPONSE := 26.0
+const BRAKE_SECONDS := 0.045
+const KEY_RAMP_SECONDS := 0.05
+const ARROWS := {KEY_LEFT: Vector2.LEFT, KEY_RIGHT: Vector2.RIGHT, KEY_UP: Vector2.UP, KEY_DOWN: Vector2.DOWN}
 
 var mouse_vel: Vector2 = Vector2.ZERO
+var mouse_enabled := true
 var mobile_vel: Vector2 = Vector2.ZERO
 var touch_move: Vector2 = Vector2.ZERO
 var mobile_mode: bool = false
+var _held: Dictionary[Key, Vector2] = {}
+var _tap := Vector2.ZERO
+var key_axis := Vector2.ZERO
+var _key_gain := 0.0
 
 
 func _ready() -> void:
+	get_window().focus_exited.connect(_clear_steering)
 	if OS.has_feature("android") or OS.has_feature("ios"):
 		mobile_mode = true
 
 
 func handle_mouse_motion(event: InputEventMouseMotion) -> void:
-	if mobile_mode:
+	if mobile_mode or not mouse_enabled or not _held.is_empty() or not _tap.is_zero_approx():
 		return
 	mouse_vel += event.relative * mouse_sensitivity * move_speed
 
 
 func handle_mobile_move(vec: Vector2) -> void:
 	touch_move = vec
+
+
+func handle_arrow(event: InputEventKey) -> void:
+	if event.echo:
+		return
+	if event.pressed:
+		_held[event.keycode] = ARROWS[event.keycode]
+	else:
+		_held.erase(event.keycode)
+	mouse_vel = Vector2.ZERO
+	key_axis = Vector2.ZERO
+	for direction: Vector2 in _held.values():
+		key_axis += direction
+	key_axis = key_axis.normalized()
+	# 合并掉的极短按键也要有反馈，最多保留到下一次物理更新。
+	if event.pressed:
+		_tap = key_axis
+	if key_axis.is_zero_approx():
+		_key_gain = 0.0
+
+
+func arrow_direction() -> Vector2:
+	return _tap if _held.is_empty() else key_axis
+
+
+func _clear_steering() -> void:
+	_held.clear()
+	_tap = Vector2.ZERO
+	key_axis = Vector2.ZERO
+	_key_gain = 0.0
+	mouse_vel = Vector2.ZERO
+	mobile_vel = Vector2.ZERO
+	touch_move = Vector2.ZERO
+
+
+func stick_active() -> bool:
+	return touch_move.length_squared() > TOUCH_DEAD_ZONE * TOUCH_DEAD_ZONE
 
 
 ## ── 闪避（Dash）────────────────────────────────────────
@@ -102,9 +151,7 @@ func stop_for_downed() -> void:
 	_dash_left = 0.0
 	_dash_recover = 0.0
 	_player.velocity = Vector2.ZERO
-	mouse_vel = Vector2.ZERO
-	mobile_vel = Vector2.ZERO
-	touch_move = Vector2.ZERO
+	_clear_steering()
 
 
 func _tick_dash(delta: float) -> void:
@@ -114,6 +161,9 @@ func _tick_dash(delta: float) -> void:
 		if _dash_recover > 0.0:
 			_dash_recover = maxf(_dash_recover - delta, 0.0)
 		return
+	# 闪避锁定方向，放手不截短冲刺，但不能在结束后重新带回摇杆的旧速度。
+	if mobile_mode and not stick_active():
+		mobile_vel = Vector2.ZERO
 	_dash_left = maxf(_dash_left - delta, 0.0)
 	if _dash_left <= 0.0:
 		## 冲刺结束的收尾减速：保留一小段惯性，手感才不会"急停"
@@ -122,12 +172,22 @@ func _tick_dash(delta: float) -> void:
 
 func update(delta: float, speed_multiplier: float, screen_size: Vector2) -> void:
 	_tick_dash(delta)
+	var arrow := arrow_direction()
+	_tap = Vector2.ZERO
 	if not mobile_mode:
 		mouse_vel = mouse_vel.lerp(Vector2.ZERO, 1.5 * delta)
 
 	if _dash_left > 0.0:
 		_player.velocity = _dash_dir * DASH_SPEED
 		_player.rotation = _dash_dir.angle() + PI * 0.5
+	elif not arrow.is_zero_approx():
+		_key_gain = minf(1.0, _key_gain + delta / KEY_RAMP_SECONDS)
+		_player.velocity = arrow * move_speed * speed_multiplier * _key_gain
+		_player.rotation = arrow.angle() + PI * 0.5
+		if _held.is_empty():
+			_key_gain = 0.0
+	elif not _held.is_empty():
+		_player.velocity = Vector2.ZERO
 	elif mobile_mode:
 		_update_mobile(delta, speed_multiplier)
 	else:
@@ -144,14 +204,20 @@ func _update_desktop(delta: float, speed_multiplier: float) -> void:
 
 
 func _update_mobile(delta: float, speed_multiplier: float) -> void:
-	if touch_move.length() > 0.1:
-		var target: Vector2 = touch_move * move_speed * speed_multiplier
-		mobile_vel = mobile_vel.lerp(target, 10.0 * delta)
-		_player.velocity = mobile_vel
-		_player.rotation = _player.velocity.angle() + PI * 0.5
+	var top_speed := move_speed * speed_multiplier
+	if stick_active():
+		# 保留原始摇杆向量供触摸反馈与闪避取向，单独映射推力。
+		var tilt := clampf(inverse_lerp(TOUCH_DEAD_ZONE, FULL_TILT, touch_move.length()), 0.0, 1.0)
+		var thrust := lerpf(tilt, smoothstep(0.0, 1.0, tilt), 0.38)
+		var direction := touch_move.normalized()
+		# 小幅修正保持顺滑。转角从 45° 接近 90° 时逐渐消去旧方向的漂移。
+		var alignment := mobile_vel.normalized().dot(direction)
+		mobile_vel *= smoothstep(0.0, cos(PI / 4.0), alignment)
+		mobile_vel = mobile_vel.lerp(direction * top_speed * thrust, 1.0 - exp(-TOUCH_RESPONSE * delta))
+		_player.rotation = mobile_vel.angle() + PI * 0.5
 	else:
-		mobile_vel = mobile_vel.lerp(Vector2.ZERO, 12.0 * delta)
-		_player.velocity = mobile_vel
+		mobile_vel = mobile_vel.move_toward(Vector2.ZERO, top_speed * delta / BRAKE_SECONDS)
+	_player.velocity = mobile_vel
 
 
 func _clamp_to_bounds(screen_size: Vector2) -> void:
