@@ -503,11 +503,12 @@ ENet 分配的 Client peer_id 是随机 32 位数，**UI 任何位置都不得�
 ### 11.1 分层
 
 ```
-发现层：HarmonyBridge → HarmonyNearbyGamePlugin.kt（NsdManager）
-        插件不可用时内部回退 HotspotManager / NetworkDiscovery（仅调试）
-        ↓ 传递连接参数
-战斗层：NetworkManager → ENetMultiplayerPeer（始终 ENet）
+安卓：NearbyDevices → 系统蓝牙配对 → FlightRadioPlugin → BluetoothPeer
+桌面：HarmonyBridge → NetworkDiscovery → ENetMultiplayerPeer
+两端：NetworkManager → 大厅确认 → 房主裁决战斗与掉线恢复
 ```
+
+`HarmonyNearbyGamePlugin.kt` 仍提供手势安全区。没有发布和扫描监听器时，清理旧房间状态不初始化局域网服务。安卓蓝牙失败不会切换到桌面传输。
 
 `NetworkManager` 统一管理连接生命周期，上层场景只监听信号，不直接操作
 `multiplayer.multiplayer_peer`。
@@ -516,8 +517,8 @@ ENet 分配的 Client peer_id 是随机 32 位数，**UI 任何位置都不得�
 
 | 槽位 | 角色 | peer_id |
 |------|------|---------|
-| P1 | Host / 房主 / ENet server | 固定 `1` |
-| P2 | 唯一 Client | 随机 32 位 |
+| P1 | 房主 | 固定 `1` |
+| P2 | 唯一加入方 | 蓝牙固定 `2`，桌面由 ENet 分配 |
 
 `MAX_CLIENTS = 1`，只支持 2 人。
 

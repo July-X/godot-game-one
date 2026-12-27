@@ -271,22 +271,24 @@ class HarmonyNearbyGamePlugin(godot: Godot) : GodotPlugin(godot) {
 		}
 	}
 
+	// Check for an active listener first. Even looking up NSD requires INTERNET on
+	// Android 15, and the Bluetooth-only build also runs this cleanup on lobby entry.
 	private fun stopRegistration() {
-		val manager = nsdManager ?: return
 		val listener = registrationListener ?: return
 		try {
-			manager.unregisterService(listener)
-		} catch (_: Exception) {
+			nsdManager?.unregisterService(listener)
+		} catch (e: Exception) {
+			Log.w(TAG, "unregisterService failed", e)
 		}
 		registrationListener = null
 	}
 
 	private fun stopDiscovery() {
-		val manager = nsdManager ?: return
 		val listener = discoveryListener ?: return
 		try {
-			manager.stopServiceDiscovery(listener)
-		} catch (_: Exception) {
+			nsdManager?.stopServiceDiscovery(listener)
+		} catch (e: Exception) {
+			Log.w(TAG, "stopServiceDiscovery failed", e)
 		}
 		discoveryListener = null
 		releaseMulticastLock()
