@@ -50,7 +50,7 @@ func _run() -> void:
 				"resume-exit": await _explicit_exit()
 				"resume-quiet": await _silent_process()
 				_: await _battle_scenario()
-	get_tree().quit(_summarize())
+	_finish_checks()
 
 
 func _process(_delta: float) -> void:
@@ -307,6 +307,7 @@ func _timeout_scenario() -> void:
 		_background(false)
 		_check("expired_host_falls_back_on_foreground", _main._fallback_in_progress and not get_tree().paused, "")
 	await _barrier("timeout_complete")
+	await _verify_solo_return()
 
 
 func _explicit_exit() -> void:
@@ -315,11 +316,14 @@ func _explicit_exit() -> void:
 	if _role == actor:
 		NetworkManager.disconnect_network()
 		await _wait_flag("exit_seen", 5)
+		# 对端已经计过离场耗时。等本地发完退出消息、关闭连接再结束进程。
+		await get_tree().create_timer(NetworkManager.DEPARTURE_FLUSH_SECONDS, true, false, true).timeout
 	else:
 		var started := Time.get_ticks_msec()
 		var gone := await _wait_until(func(): return _main._fallback_in_progress, 3)
 		_check("explicit_exit_skips_grace", gone and not get_tree().paused, "ms=%d" % (Time.get_ticks_msec() - started))
 		_flag("exit_seen")
+		await _verify_solo_return()
 
 
 func _block_outsider() -> void:
@@ -335,7 +339,7 @@ func _block_outsider() -> void:
 	_check("unrelated_connection_cannot_enter_battle", err == OK and auth.seen and not admitted, "authenticated_slot=%s auth_attempt=%s" % [admitted, auth.seen])
 	NetworkManager.disconnect_network()
 	_flag("outsider_done")
-	get_tree().quit(_summarize())
+	_finish_checks()
 
 
 func _silent_process() -> void:

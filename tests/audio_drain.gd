@@ -12,6 +12,8 @@ static func finish(tree: SceneTree) -> void:
 
 ## 回放控件可能挂在当前战场下。由静态函数接管退出，战场离树后仍能等待尾音。
 static func quit_after_scene(tree: SceneTree, status: int) -> void:
+	# 场景离树后不能再有发往战场的远端调用。只影响即将退出的回放进程。
+	tree.multiplayer_poll = false
 	var scene := tree.current_scene
 	if is_instance_valid(scene):
 		tree.current_scene = null

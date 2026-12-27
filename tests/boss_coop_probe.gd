@@ -60,7 +60,7 @@ func _run() -> void:
 	await _recovery_and_death()
 	await _barrier("complete")
 	await _wait_seconds(0.24)
-	get_tree().quit(_summarize())
+	_finish_checks()
 
 
 func _process(_delta: float) -> void:

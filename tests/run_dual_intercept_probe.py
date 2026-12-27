@@ -52,19 +52,21 @@ def run_pair(destination, mode, wide_host, capture, legacy_host=None, legacy_cli
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
-    parser.add_argument("--case", action="append", choices=(*CASES, "sequence"))
+    parser.add_argument("--case", action="append", choices=(*CASES, "sequence", "versions"))
     parser.add_argument("--capture", action="store_true")
     parser.add_argument("--tablet-first", action="store_true")
     legacy = parser.add_mutually_exclusive_group()
     legacy.add_argument("--legacy-host", type=Path)
     legacy.add_argument("--legacy-client", type=Path)
     args = parser.parse_args()
+    if "versions" in (args.case or []) and not (args.legacy_host or args.legacy_client):
+        parser.error("versions 需要一端使用不同协议的工程")
     output = args.destination.resolve()
     results = []
     for index, mode in enumerate(args.case or CASES):
         wide_host = (index % 2 == 0) != args.tablet_first
         results.append({"case": mode, "host": "20:9" if wide_host else "4:3",
-                        "passed": run_pair(output, mode, wide_host, args.capture and mode != "mismatch",
+                        "passed": run_pair(output, mode, wide_host, args.capture and mode not in ("mismatch", "versions"),
                                            args.legacy_host, args.legacy_client)})
         print(json.dumps(results[-1]), flush=True)
     (output / "results.json").write_text(json.dumps(results, indent=2), encoding="utf-8")

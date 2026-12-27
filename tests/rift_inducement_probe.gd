@@ -86,7 +86,7 @@ func _run() -> void:
 	for name: String in _duo_frames:
 		var output := _evidence.path_join("%s-%s.png" % [name, _role])
 		_check(name + "_screenshot", _duo_frames[name].save_png(output) == OK, output)
-	get_tree().quit(_summarize())
+	_finish_checks()
 
 func _capture(name: String) -> void:
 	if not name.begins_with("duo-"):

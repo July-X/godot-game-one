@@ -128,7 +128,7 @@ func _run() -> void:
 	await _at(212)
 	_check("no_lingering_lightning", _main.get_children().all(func(node): return not node is ARC))
 	print("[FLEET] SUMMARY pass=%d failed=%d" % [_passed, _failed])
-	get_tree().quit(int(_failed > 0))
+	preload("res://tests/audio_drain.gd").quit_after_scene(get_tree(), int(_failed > 0))
 
 func _watch_arcs(node: Node) -> void:
 	if node is ARC:

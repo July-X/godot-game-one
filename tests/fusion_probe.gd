@@ -41,7 +41,7 @@ func _run() -> void:
 		return
 	if args.size() > 2 and args[2] in ["wake-host", "wake-client"]:
 		await preload("res://tests/partner_wake_probe.gd").new().run(self)
-		get_tree().quit(_summarize())
+		_finish_checks()
 		return
 	await _encounter("first")
 	await _capture("offer")
@@ -91,7 +91,7 @@ func _run() -> void:
 		and _main._players[_guest].global_position.distance_to(GameState.rescue_position) > GameState.RESCUE_RADIUS, "")
 	await _barrier("complete")
 	await _wait_seconds(0.2)
-	get_tree().quit(_summarize())
+	_finish_checks()
 
 ## 只提前召来母舰，不固定其移动、攻击、选敌和受伤。两端通过相同的键盘及触屏入口操作。
 func _live_battle() -> void:
@@ -142,7 +142,7 @@ func _live_battle() -> void:
 	_check("no_extra_offer", not link.panel.visible and not pilot.is_gunner, "")
 	await _barrier("live_done")
 	await _wait_seconds(0.7)
-	get_tree().quit(_summarize())
+	_finish_checks()
 
 func _encounter(label: String) -> void:
 	await _barrier(label + "_begin")

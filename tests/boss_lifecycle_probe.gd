@@ -74,7 +74,7 @@ func _run() -> void:
 		await _beam_kill_matrix()
 		if _role == "client":
 			await _wait_seconds(0.25)
-		get_tree().quit(_summarize())
+		_finish_checks()
 		return
 	if _role != "client":
 		_main._spawn_boss(5)
@@ -101,7 +101,7 @@ func _run() -> void:
 	_check("no_orphan_shards", _orphan_shards() == 0, str(_orphan_shards()))
 	if NetworkManager.is_online() and _role in ["host", "client"]:
 		await _retry_and_leave()
-	get_tree().quit(_summarize())
+	_finish_checks()
 
 func _require(label: String, value: bool) -> bool:
 	_check(label, value, "")

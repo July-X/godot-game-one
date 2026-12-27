@@ -97,7 +97,7 @@ func _run() -> void:
 			_check("contact_is_anchored_at_birth",
 				[MOB_CONTACT, SHIELD_CONTACT, ELITE_CONTACT].all(_contact_births.has), str(_contact_births))
 			await _wait_seconds(0.25)
-	get_tree().quit(_summarize())
+	_finish_checks()
 
 @rpc("any_peer", "reliable", "call_remote")
 func _observe_ready() -> void:

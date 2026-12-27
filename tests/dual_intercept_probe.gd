@@ -25,7 +25,6 @@ var _volleys: Array[Dictionary] = []
 var _cuts: Array[String] = []
 var _leaderboard: Array = []
 var _entry_wire := 0
-var _legacy_host := false
 var _legacy_self := false
 
 func _run() -> void:
@@ -33,8 +32,7 @@ func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	_host = args[0] == "host"
 	_mode = args[1]
-	_legacy_host = args.has("review-legacy-host")
-	_legacy_self = (_legacy_host and _host) or (args.has("review-legacy-client") and not _host)
+	_legacy_self = args.has("review-legacy-host" if _host else "review-legacy-client")
 	_evidence = args[3] if args.size() > 3 else ""
 	var wide := args[2] == "wide"
 	get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
@@ -74,6 +72,9 @@ func _run() -> void:
 		_check("host_advertises_trial_name", NetworkManager.is_online() and NetworkDiscovery._room_name == RouteRules.DUAL_INTERCEPT)
 		NetworkDiscovery.stop_all()
 		print("[DUAL] host_ready")
+		if _mode == "versions":
+			await _verify_trial_rejection(lobby)
+			return
 		if _mode == "mismatch":
 			_check("prototype_shows_wrong_room_warning", await _wait_until(func():
 				return lobby._lbl_host_status.text.contains("请确认双方都从标题进入"), 4.5))
@@ -94,6 +95,9 @@ func _run() -> void:
 		var key := "127.0.0.1:%d" % NetworkManager.DEFAULT_PORT
 		_check("join_list_excludes_regular_room", lobby._host_buttons.size() == 1 and lobby._host_buttons.has(key))
 		lobby._host_buttons[key].pressed.emit()
+		if _mode == "versions":
+			await _verify_trial_rejection(lobby)
+			return
 		_check("guest_confirms_prototype_preview", await _wait_until(func():
 			return lobby._confirm_rift_rule.visible and lobby._lbl_join_status.text == RouteRules.DUAL_INTERCEPT, 7.0))
 		lobby._confirm_rift_rule.pressed.emit()
@@ -124,6 +128,20 @@ func _retry_trial() -> bool:
 	_check("retry_ignores_old_result", not _trial.finished and not _trial._result.visible
 		and _trial.interruptions == 0 and _trial._route_review.is_empty())
 	return true
+
+## 协议 9 只提示核对入口，协议 14 会区分版本不符与进错房间。
+func _verify_trial_rejection(lobby: Node) -> void:
+	var status: Label = lobby._lbl_host_status if _host else lobby._lbl_join_status
+	var warning := "使用同一版本" if _legacy_self else "联机版本不兼容"
+	var warned := await _wait_until(func(): return status.is_visible_in_tree() and warning in status.text, 5)
+	_check("incompatible_trial_shows_reason", warned)
+	_check("incompatible_trial_blocks_start", lobby._compatible_peer == 0 and lobby._btn_rift.disabled
+		and lobby._btn_start.disabled and not lobby._confirm_rift_rule.visible)
+	if _host:
+		lobby._btn_rift.pressed.emit()
+	await get_tree().create_timer(.4).timeout
+	_check("incompatible_trial_stays_in_lobby", get_tree().current_scene == lobby)
+	_done()
 
 func _attach_battle(old_round: int) -> bool:
 	var ready := await _wait_until(func():
@@ -203,7 +221,7 @@ func _fly_trial(mode: String) -> void:
 		await _test_pulse(mode, 2, false)
 	var completed := await _wait_until(func(): return _trial.finished, 28.0)
 	var side := "left" if left else "right"
-	var review := {"cut_side": side} if expected == 1 and not _legacy_self and not _legacy_host else {}
+	var review := {"cut_side": side} if expected == 1 else {}
 	var text := _expected_result(outcome, expected, side)
 	_check("ordinary_rank_and_growth_stay_out", GameState.level == 1 and GameState.get_bullet_damage(NetworkManager.local_player_id()) == 4
 		and not _trial._draft_wait and Leaderboard.get_entries() == _leaderboard)
@@ -226,13 +244,11 @@ func _fly_trial(mode: String) -> void:
 	_capture(mode + "-result")
 
 func _expected_result(outcome: String, count: int, side: String) -> String:
-	if _legacy_self:
-		return "%s · 截断 %d 次" % [outcome, count]
 	if count == 0:
 		return outcome + " · 未截断\n下局分飞，抢在亮弧收紧前击破"
 	if count == 2:
 		return outcome + " · 双侧截断\n解锁母舰首轮宽缺口"
-	var cut := "截断 1 侧" if _legacy_host else ("已截断左侧" if side == "left" else "已截断右侧")
+	var cut := "已截断左侧" if side == "left" else "已截断右侧"
 	return "%s · %s\n下局试着各守一侧" % [outcome, cut]
 
 func _finish_before_first_pulse() -> void:
@@ -429,4 +445,8 @@ func _done() -> void:
 		var path := _evidence.path_join("%s-%s.png" % [label, "host" if _host else "client"])
 		_check("capture_" + label, _frames[label].save_png(path) == OK)
 	print("[DUAL] SUMMARY pass=%d failed=%d" % [_passed, _failed])
-	get_tree().quit(int(_failed > 0))
+	# 历史版本对照只复制本脚本，旧的父类没有统一收尾入口。
+	if _legacy_self:
+		get_tree().quit(int(_failed > 0))
+	else:
+		call("_close_lobby_probe")

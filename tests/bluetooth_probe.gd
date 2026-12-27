@@ -124,7 +124,7 @@ func _run() -> void:
 	NetworkManager.disconnect_network()
 	await _wait_seconds(.35)
 	_check("closes_stream", radio.session == 0, "")
-	get_tree().quit(_summarize())
+	_finish_checks()
 
 func _exercise_battle() -> void:
 	if _role == "host":
@@ -210,6 +210,8 @@ func _exercise_battle() -> void:
 	else:
 		var solo := await _wait_until(func(): return not NetworkManager.is_online() and not get_tree().paused, 4)
 		_check("explicit_exit_single", solo and GameState.game_running, "")
+		if solo:
+			await _verify_solo_return()
 
 func _damaged_rock() -> Area2D:
 	for rock in get_tree().get_nodes_in_group("asteroids"):

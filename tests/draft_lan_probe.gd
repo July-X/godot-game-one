@@ -37,7 +37,7 @@ func _run() -> void:
 				await _host_drafts()
 			else:
 				await _guest_drafts()
-	get_tree().quit(_summarize())
+	_finish_checks()
 
 func _host_drafts() -> void:
 	await _wait_seconds(0.35)

@@ -42,7 +42,7 @@ func _run() -> void:
 	_main.child_entered_tree.connect(_observe)
 	if args.has("keys"):
 		await _check_keyboard()
-		get_tree().quit(_summarize())
+		_finish_checks()
 		return
 	_main._spawn_mobile_controls()
 	_stick = _main.get_node("MobileControls")
@@ -154,7 +154,7 @@ func _run() -> void:
 			and _shot_count("scatter", remote_pid) == remote_count and _shot_count("laser", remote_pid) == remote_laser,
 			"remote_scatter=%d remote_laser=%d" % [_shot_count("scatter", remote_pid), _shot_count("laser", remote_pid)])
 	await _check_timeout(edge)
-	get_tree().quit(_summarize())
+	_finish_checks()
 
 func _enter_battle() -> bool:
 	get_tree().current_scene = null

@@ -99,8 +99,7 @@ func _run() -> void:
 	_check("manual_start_after_demo_uses_fresh_input", live._mode == live.Mode.DESKTOP
 		and live._battle == get_tree().current_scene and GameState.game_running and live._pilot.is_processing_unhandled_input())
 	print("[LIVE_TEST] SUMMARY pass=%d failed=%d" % [_passed, _failed])
-	await preload("res://tests/audio_drain.gd").finish(get_tree())
-	get_tree().quit(int(_failed > 0))
+	preload("res://tests/audio_drain.gd").quit_after_scene(get_tree(), int(_failed > 0))
 
 func _tour(live: Node) -> void:
 	var jobs: Node = live._battle._jobs

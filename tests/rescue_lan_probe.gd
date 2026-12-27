@@ -44,7 +44,7 @@ func _run() -> void:
 				await _host_rounds()
 			else:
 				await _client_rounds()
-	get_tree().quit(_summarize())
+	_finish_checks()
 
 func _prepare_fixture_node(node: Node) -> void:
 	if node.scene_file_path == MAIN_SCENE:

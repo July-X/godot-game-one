@@ -70,7 +70,7 @@ func _run() -> void:
 			_check("capture_" + name, image.save_png(args[capture + 1].path_join(name + ".png")) == OK, "")
 	if online:
 		await _wait_seconds(0.65)
-	get_tree().quit(_summarize())
+	_finish_checks()
 
 func _check_profile(profile: String, safe: Rect2, viewport: Rect2, desktop: bool) -> void:
 	var hud = _main._hud

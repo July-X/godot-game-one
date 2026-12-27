@@ -60,7 +60,15 @@ func _run() -> void:
 		await _verify_start(lobby, host, case_name)
 	await get_tree().create_timer(.25).timeout
 	print("[LOBBY] SUMMARY pass=%d failed=%d" % [_passed, _failed])
-	get_tree().quit(int(_failed > 0))
+	_close_lobby_probe()
+
+func _close_lobby_probe() -> void:
+	# 混版回放只把大厅探针复制到旧版工程。那一端可能还没有音频收尾脚本。
+	const DRAIN := "res://tests/audio_drain.gd"
+	if ResourceLoader.exists(DRAIN):
+		load(DRAIN).quit_after_scene(get_tree(), int(_failed > 0))
+	else:
+		get_tree().quit(int(_failed > 0))
 
 func _join_announced_room(lobby: Node, host: bool) -> void:
 	if host:

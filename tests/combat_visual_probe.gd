@@ -118,7 +118,7 @@ func _run() -> void:
 	var entries: Control = main._hud.get_node("GameOverPanel/VBox/LeaderboardEntries")
 	_check("result_has_rankings", entries.is_visible_in_tree() and entries.get_child_count() >= 2)
 	print("[VISUAL] VERDICT SUMMARY pass=%d failed=%d" % [_passed, _failed])
-	get_tree().quit(1 if _failed else 0)
+	preload("res://tests/audio_drain.gd").quit_after_scene(get_tree(), int(_failed > 0))
 
 
 func _check_ship_geometry(player: Node2D) -> void:

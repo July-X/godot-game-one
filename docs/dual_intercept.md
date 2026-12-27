@@ -1,6 +1,6 @@
 # 裂隙变奏：双线截击
 
-两端从标题的「试飞任务 → 裂隙航道」进入「裂隙变奏：双线截击 · 仅双人」。一端创建房间，另一端加入同名房间并确认，随后由房主开始。试飞复用双人变奏大厅、原生摇杆、技能按钮和重试。普通大厅继续提供原版和变奏。协议仍为 9，开局参数、实体、预警、脉冲和结算沿用原格式。独立房间用已有的大厅校验消息核对双方入口身份，旧版或从普通入口误连的玩家会留在大厅。
+两端从标题的「试飞任务 → 裂隙航道」进入 06「双线截击」。一端创建房间，另一端加入同名房间并确认，随后由房主开始。试飞复用双人变奏大厅、原生摇杆、技能按钮和重试。普通大厅继续提供原版和变奏。联机使用协议 14，06 沿用双线截击的房间标识。协议不兼容或从普通合作、07 掩护试飞误连时，双方会留在大厅。
 
 第 1.5 秒，两架各有 8 点耐久的干扰机分别从左右入场，同时预告三发扇弹。房主在第 198 个战斗帧实际发射仍存活一侧的三发。提前击毁只撤下本侧预告，给出断弧和短音。晚到的击毁保留在飞弹体的原轨迹。两股弹之间的中路可通行。
 
@@ -35,11 +35,17 @@ godot --headless --path . res://tests/mobile_check.tscn
 python3 tests/run_dual_intercept_probe.py /tmp/dual-review-frames --capture --case left --case right --case both-no-pulse --case sequence
 python3 tests/run_dual_intercept_probe.py /tmp/dual-review-extra --case late --case downed --case mismatch
 old_project=$(mktemp -d)
-git archive 9837d14f5d0eb2b6942835434b72ba5eb6539fbd | tar -x -C "$old_project"
+git archive f70f04c | tar -x -C "$old_project"
 cp tests/dual_intercept_probe.gd "$old_project/tests/"
 godot --headless --path "$old_project" --editor --import
 python3 tests/run_dual_intercept_probe.py /tmp/dual-review-old-host --legacy-host "$old_project" --case left
 python3 tests/run_dual_intercept_probe.py /tmp/dual-review-old-client --legacy-client "$old_project" --tablet-first --case right
+incompatible=$(mktemp -d)
+git archive 9837d14 | tar -x -C "$incompatible"
+cp tests/dual_intercept_probe.gd "$incompatible/tests/"
+godot --headless --path "$incompatible" --editor --import
+python3 tests/run_dual_intercept_probe.py /tmp/dual-refuse-host --legacy-host "$incompatible" --case versions
+python3 tests/run_dual_intercept_probe.py /tmp/dual-refuse-client --legacy-client "$incompatible" --tablet-first --case versions
 bash tests/run_probe.sh 21900
 bash tests/run_probe.sh 21901 rift-review
 bash tests/run_probe.sh 21902 rift-wide-host
@@ -58,7 +64,9 @@ godot --headless --path . res://tests/mobile_check.tscn
 
 两种画幅的结算文字和按钮位于模拟非对称安全区内。加入端保留返回标题，房主同时可重试。正式航道结算 121 项、原版航道 57 项、正式变奏母舰牵制 91 项、普通联机 40 项及移动交互 13 项通过。
 
-以 `9837d14` 作实际旧房主时，新版加入端结算和换线恢复都显示「截断 1 侧」，共 53 项断言通过。以该版作旧加入端时，旧界面保留「截断 1 次」，新版房主显示「已截断右侧」，共 47 项通过。
+早期在协议 9 内做过缺少侧别时的对照。以 `9837d14` 作旧房主时，加入端结算和恢复显示「截断 1 侧」，当时 53 项通过。交换房主后旧界面保留「截断 1 次」，房主显示「已截断右侧」，当时 47 项通过。今天用这份旧工程检查拒绝开局。可开局的对照选用同为协议 14、尚未增加入口编号的 `f70f04c`。
+
+本轮让 `f70f04c` 开房，截断左侧、结算与断线恢复共 55 项通过。换成它加入，截断右侧共 49 项通过。与 `9837d14` 混连时双方看见提示，房主无法开局，轮换房主共 26 项通过。
 
 补跑迟到击毁 49 项、倒地推进 26 项、错误大厅 8 项。本轮结算矩阵共 514 项断言通过，含取帧与双向混联。手机、平板真机和无讲解真人试玩尚未执行。
 

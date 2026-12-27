@@ -101,7 +101,7 @@ func _run() -> void:
 	_log("exit")
 	## 断言失败要变成非零退出码，否则探针只能靠人肉 grep 日志，
 	## 无法作为回归门禁（配合 tests/run_probe.sh 一起用）。
-	get_tree().quit(_summarize())
+	_finish_checks()
 
 
 ## 手动进入主场景：挂到 root 并接管 current_scene
@@ -649,6 +649,17 @@ func _request_probe_state_snapshot() -> void:
 		return
 	GameState.force_sync_to_peer(multiplayer.get_remote_sender_id())
 
+## 已记录断线判定时刻。提示结束后还要看见一人战场，避免在换场计时器存活时退出。
+func _verify_solo_return() -> void:
+	var resumed := await _wait_until(func():
+		var scene := get_tree().current_scene
+		return not is_instance_valid(_main) and is_instance_valid(scene) \
+			and scene.scene_file_path == MAIN_SCENE and GameState.game_running \
+			and is_instance_valid(scene._player) and scene._alive_players.size() == 1 \
+			and scene._players.is_empty() and not NetworkManager.is_online(), 9)
+	_check("fallback_enters_single_player", resumed, "")
+
+
 func _wait_until(cond: Callable, timeout: float) -> bool:
 	var deadline: int = Time.get_ticks_msec() + int(timeout * 1000.0)
 	while Time.get_ticks_msec() < deadline:
@@ -683,6 +694,13 @@ func _check(name: String, ok: bool, detail: String) -> void:
 	else:
 		_failed += 1
 	print("%s[%s] VERDICT %s pass=%s | %s" % [TAG, _role, name, str(ok).to_lower(), detail])
+
+
+## 收尾帧不能再采集已释放的战场。断言和退出码都在卸载前确定。
+func _finish_checks() -> void:
+	set_process(false)
+	set_physics_process(false)
+	preload("res://tests/audio_drain.gd").quit_after_scene(get_tree(), _summarize())
 
 
 ## 打印汇总并返回进程退出码：0 = 全绿，1 = 有断言失败

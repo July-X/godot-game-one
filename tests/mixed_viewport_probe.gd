@@ -58,7 +58,7 @@ func _run() -> void:
 			_check("two_players", ready, str(_main._players.keys()))
 			if ready:
 				await _exercise_arena()
-	get_tree().quit(_summarize())
+	_finish_checks()
 
 
 func _exercise_arena() -> void:

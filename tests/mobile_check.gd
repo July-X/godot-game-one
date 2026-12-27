@@ -253,4 +253,4 @@ func _check(name: String, ok: bool, detail: String) -> void:
 func _report() -> void:
 	print("%s VERDICT SUMMARY pass=%d failed=%d total=%d" % [
 		TAG, _passed, _failed, _passed + _failed])
-	get_tree().quit(1 if _failed > 0 else 0)
+	preload("res://tests/audio_drain.gd").quit_after_scene(get_tree(), int(_failed > 0))
