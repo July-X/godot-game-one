@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts import dev
@@ -95,6 +96,47 @@ class PreviewTest(unittest.TestCase):
             next_window.check()
             next_window.stop()
             self.assertEqual(start.call_args.args[0][-3:], ["watch", "desktop", "sound"])
+
+    def test_newer_save_during_boot_rejects_stale_window(self):
+        # A late error from an obsolete process must not stop the first launch.
+        with patch.object(dev.Preview, "__init__", return_value=None):
+            preview = dev.Preview("AUTO", True)
+        preview.done = dev.Event()
+        preview.error = "old syntax error"
+        script = dev.ROOT / "scripts/flight.gd"
+        script.parent.mkdir()
+        script.touch()
+        with patch.object(preview.done, "wait", side_effect=[False, True]) as wait:
+            self.assertFalse(preview.check(self.clean))
+            self.assertEqual(wait.call_count, 1)
+            self.assertFalse(preview.check(self.clean))
+        preview.done.set()
+        with self.assertRaisesRegex(RuntimeError, "old syntax error"):
+            preview.check(dev.snapshot())
+
+
+class BluetoothExportTest(unittest.TestCase):
+    def check_archive(self, permission="BLUETOOTH_CONNECT", encoding="utf-8", channel=True):
+        manifest = ("org.godotengine.plugin.v2.FlightRadio com.godot.game.harmony.FlightRadioPlugin "
+                    "android.permission." + permission)
+        with ZipFile(io.BytesIO(), "w") as apk:
+            apk.writestr("AndroidManifest.xml", manifest.encode(encoding))
+            apk.writestr("classes.dex", "Lcom/godot/game/harmony/FlightRadioPlugin;")
+            if channel:
+                apk.writestr("classes3.dex", "Lcom/godot/game/harmony/FlightChannel;")
+            dev.check_bluetooth_apk(apk)
+
+    def test_multidex_manifest_string_pools(self):
+        for encoding in ("utf-8", "utf-16-le"):
+            self.check_archive(encoding=encoding)
+
+    def test_missing_radio_or_network_permission(self):
+        with self.assertRaisesRegex(RuntimeError, "FlightChannel"):
+            self.check_archive(channel=False)
+        with self.assertRaisesRegex(RuntimeError, "AndroidManifest"):
+            self.check_archive(permission="BLUETOOTH")
+        with self.assertRaisesRegex(RuntimeError, "INTERNET"):
+            self.check_archive("BLUETOOTH_CONNECT android.permission.INTERNET", "utf-16-le")
 
 
 if __name__ == "__main__":

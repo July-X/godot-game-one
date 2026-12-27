@@ -2,13 +2,16 @@ extends Node
 ## 开发窗口只提供输入与开场布阵。战斗、受击和选卡由正式场景处理。
 const MAIN := preload("res://scenes/main.tscn")
 const SEED := 47681
-const LOOP_TICKS := 60 * 22
+const LOOP_TICKS := 60 * 72
+const READ_CARD_TICKS := 72
 enum Mode { AUTO, DESKTOP, TOUCH }
 var _battle
 var _pilot
 var _demo_target: Node2D
 var _stick
 var _tick := 0
+var _shown_draft := -1
+var _choose_at := 0
 var _mode := Mode.AUTO
 var _muted := true
 
@@ -43,6 +46,7 @@ func _start(mode: Mode = _mode) -> void:
 		last.free()
 	Engine.time_scale = 1.0
 	_tick = 0
+	_shown_draft = -1
 	seed(SEED)
 	_battle = MAIN.instantiate()
 	_battle.capture_mouse_on_entry = _mode == Mode.DESKTOP
@@ -55,6 +59,7 @@ func _start(mode: Mode = _mode) -> void:
 	UpgradeDraft._rng.seed = SEED
 	_pilot = _battle._player
 	if _mode == Mode.AUTO:
+		_battle._jobs._rng.seed = SEED
 		_pilot.set_process_unhandled_input(false)
 		_stick = _battle.get_node("MobileControls")
 		_battle._wave_director._cooldown = 4.5
@@ -151,7 +156,20 @@ func _physics_process(_delta: float) -> void:
 	var aim := view * Vector2(0.5, 0.66)
 	aim += Vector2(285 * sin(1.08 * t), 94 * cos(1.81 * t))
 	var axis: Vector2 = (aim - _pilot.position).limit_length(72) / 72
-	if is_instance_valid(_demo_target) and _demo_target.is_interceptable():
+	var jobs: Node2D = _battle._jobs
+	if jobs.visible and jobs.kind != jobs.Job.REST:
+		var target := 1
+		if jobs.kind == jobs.Job.RELAY:
+			target = jobs.step
+		elif jobs.kind == jobs.Job.POD:
+			target = 0 if jobs.hp.x > 0 else 1 if jobs.hp.y > 0 else 2
+		axis = _pilot.position.direction_to(jobs.point(target))
+		if jobs.kind == jobs.Job.CARGO or (jobs.kind == jobs.Job.POD and target != 2):
+			axis *= .45
+	elif is_instance_valid(_battle._elite):
+		var flank := Vector2(_battle._elite.position.x + 18 * sin(3 * t), view.y * .75 + 53 * cos(2 * t))
+		axis = (flank - _pilot.position).limit_length(60) / 60
+	elif is_instance_valid(_demo_target) and _demo_target.is_interceptable():
 		axis = _pilot.position.direction_to(_demo_target.position) * 0.42
 	# 失焦会松开摇杆，恢复后重新落指。另一根手指按正式技能按钮。
 	if _stick._move_touch_id < 0:
@@ -163,8 +181,14 @@ func _physics_process(_delta: float) -> void:
 		146: _press_skill("dash")
 		212: _press_skill("laser")
 		314: _press_skill("skill")
-	if _tick % 90 == 0 and UpgradeDraft.has_draft(1):
-		UpgradeDraft.choose_card(1, 0, "key")
+	if UpgradeDraft.has_draft(1):
+		# 从每批卡出现时开始计时，避免奖励刚亮起就被固定节拍选掉。
+		var draft_id := int(UpgradeDraft.get_draft(1).id)
+		if draft_id != _shown_draft:
+			_shown_draft = draft_id
+			_choose_at = _tick + READ_CARD_TICKS
+		elif _tick >= _choose_at:
+			UpgradeDraft.choose_card(1, 0, "key")
 
 func _press_skill(action: String) -> void:
 	for slot in _battle._hud._skill_slots:

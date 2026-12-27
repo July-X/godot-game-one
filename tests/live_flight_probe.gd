@@ -14,6 +14,10 @@ func _run() -> void:
 	await _frames()
 	_check("auto_silent", AudioServer.is_bus_mute(0) and live._tick > 0)
 	_check("demo_uses_real_joystick", live._stick._move_touch_id == 0 and live._pilot._motion.stick_active())
+	if OS.get_cmdline_user_args().has("tour"):
+		await _tour(live)
+		live._start()
+		await _frames()
 	live._press_skill("dash")
 	await _frames()
 	_check("demo_second_finger", live._pilot.is_dash_invincible() and live._stick._move_touch_id == 0)
@@ -76,6 +80,24 @@ func _run() -> void:
 	print("[LIVE_TEST] SUMMARY pass=%d failed=%d" % [_passed, _failed])
 	await preload("res://tests/audio_drain.gd").finish(get_tree())
 	get_tree().quit(int(_failed > 0))
+
+func _tour(live: Node) -> void:
+	var jobs: Node = live._battle._jobs
+	var last := ""
+	var bonus_ticks := 0
+	var active := false
+	while is_instance_valid(jobs) and live._tick < live.LOOP_TICKS - 2:
+		var state := "%d/%d %d %s blocked=%s" % [jobs.kind, jobs.completed, jobs.step, jobs.hp, jobs._blocked]
+		if state != last:
+			print("[TOUR] ", live._tick, " ", state, " kills=", GameState.total_kills)
+			last = state
+		if UpgradeDraft.has_draft(1) and UpgradeDraft.get_draft(1).get("from_job", false):
+			bonus_ticks += 1
+		active = active or (GameState.overdrive_left > 0 and BGM._pulse > .9)
+		await _frames(1)
+	_check("auto_finishes_three_jobs", is_instance_valid(jobs) and jobs.completed >= 3)
+	_check("auto_bonus_choice", bonus_ticks >= live.READ_CARD_TICKS - 1 and bonus_ticks <= live.READ_CARD_TICKS + 1)
+	_check("overdrive_raises_drums", active)
 
 func _frames(count := 3) -> void:
 	for i in count:

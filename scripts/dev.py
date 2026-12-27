@@ -18,6 +18,11 @@ LIVE = "res://tests/live_flight.tscn"
 IMPORTS = {".png", ".svg", ".wav", ".ogg", ".webp", ".ttf", ".otf"}
 SOURCES = {".gd", ".gdshader", ".gdshaderinc", ".tscn", ".tres", ".import"}
 WATCHED = tuple(IMPORTS | SOURCES)
+FOCUS = {
+    "controls": ("mobile_check", "steering_probe", "live_flight_probe"),
+    "rewards": ("star_jobs_probe", "flight_paint_probe", "asteroid_probe"),
+    "audio": ("battle_music_probe", "combat_feedback_probe"),
+}
 EXPORTS = {
     "apk": ("Android", "SpaceBulletHell-debug.apk"),
     "mac": ("macOS", "SpaceBulletHell-macOS-debug.zip"),
@@ -117,13 +122,20 @@ class Preview:
         finally:
             self.done.set()
 
-    def check(self):
-        if not self.done.wait(timeout=45):
-            raise RuntimeError("预览启动超时")
+    def check(self, expected=None):
+        deadline = time.monotonic() + 45
+        while not self.done.wait(timeout=.2):
+            if expected is not None and snapshot() != expected:
+                return False
+            if time.monotonic() >= deadline:
+                raise RuntimeError("预览启动超时")
+        if expected is not None and snapshot() != expected:
+            return False
         if self.error:
             raise RuntimeError(self.error)
         if self.proc.poll() is not None:
             raise RuntimeError("预览在交接前退出")
+        return True
 
     def stop(self):
         if self.proc.poll() is None:
@@ -158,7 +170,7 @@ def watch(sound, touch):
             current = snapshot()
             if current != seen:
                 seen = current
-                pending = time.monotonic() + .65
+                pending = time.monotonic() + .25
             if pending is not None and time.monotonic() >= pending:
                 pending = None
                 candidate = None
@@ -171,12 +183,11 @@ def watch(sound, touch):
                         break
                     start = time.monotonic()
                     candidate = Preview(*(active.state if active else default_state))
-                    candidate.check()
+                    if not candidate.check(seen):
+                        print("[dev] 检测到新保存，取消过时预览", flush=True)
+                        continue
                     if active and active.proc.poll() is not None:
                         break
-                    # A newer edit arrived during startup. Don't replace a working window with stale code.
-                    if snapshot() != seen:
-                        continue
                     if active:
                         active.stop()
                     active = candidate
@@ -188,11 +199,37 @@ def watch(sound, touch):
                 finally:
                     if candidate and candidate is not active:
                         candidate.stop()
-            time.sleep(.35)
+            time.sleep(.25)
         return active.proc.returncode
     finally:
         if active:
             active.stop()
+
+
+def check_bluetooth_apk(archive):
+    # A template reinstall can leave the source tree intact but remove plugin registration.
+    # Android's compiled manifest can store its string pool as either UTF-8 or UTF-16LE.
+    manifest = archive.read("AndroidManifest.xml")
+
+    def contains(value):
+        return any(value.encode(encoding) in manifest for encoding in ("utf-8", "utf-16-le"))
+
+    required = ("org.godotengine.plugin.v2.FlightRadio", "com.godot.game.harmony.FlightRadioPlugin",
+                "android.permission.BLUETOOTH_CONNECT")
+    if not all(map(contains, required)):
+        raise RuntimeError("安装包缺少蓝牙插件注册或附近设备权限，请核对 AndroidManifest.xml")
+    for permission in ("INTERNET", "ACCESS_NETWORK_STATE", "ACCESS_WIFI_STATE", "CHANGE_WIFI_MULTICAST_STATE"):
+        if contains("android.permission." + permission):
+            raise RuntimeError(f"蓝牙直连包带有网络权限 {permission}，请检查导出预设和清单")
+
+    missing = {"FlightRadioPlugin", "FlightChannel"}
+    for entry in archive.namelist():
+        if re.fullmatch(r"classes\d*\.dex", entry):
+            code = archive.read(entry)
+            missing = {name for name in missing if f"Lcom/godot/game/harmony/{name};".encode() not in code}
+            if not missing:
+                return
+    raise RuntimeError("安装包缺少蓝牙组件 " + ", ".join(sorted(missing)))
 
 
 def export(task):
@@ -209,6 +246,8 @@ def export(task):
             raise RuntimeError(f"Bad entry in {target}: {broken}")
         if any(path.startswith(("assets/tests/", "assets/addons/gamedev_ai/")) for path in archive.namelist()):
             raise RuntimeError("Development files in Android build. Check exclude_filter.")
+        if task == "apk":
+            check_bluetooth_apk(archive)
 
 
 def main():
@@ -216,7 +255,10 @@ def main():
     parser.add_argument("task", choices=["live", "check", "play", *EXPORTS], default="live", nargs="?")
     parser.add_argument("--sound", action="store_true", help="start live preview with audio")
     parser.add_argument("--touch", action="store_true", help="start live preview with mouse as one finger")
+    parser.add_argument("--focus", choices=FOCUS, help="run one group of checks")
     args = parser.parse_args()
+    if args.focus and args.task != "check":
+        parser.error("--focus requires check")
     if not shutil.which(ENGINE):
         parser.error("Set GODOT to the Godot 4.6 executable")
     if args.task == "live":
@@ -230,12 +272,16 @@ def main():
         return subprocess.call([ENGINE, "--path", str(ROOT)], cwd=ROOT)
     subprocess.run([sys.executable, str(ROOT / "tests/dev_probe.py")], check=True)
     # Run independent scenes in pairs. Leave room for an open preview and editor.
-    probes = ("curve_probe", "wave_probe", "combat_balance_probe", "mobile_check",
-              "steering_probe", "ordinary_enemy_death_probe", "live_flight_probe")
+    probes = FOCUS[args.focus] if args.focus else (
+        "curve_probe", "wave_probe", "combat_balance_probe", "ordinary_enemy_death_probe",
+        *FOCUS["controls"], *FOCUS["rewards"])
     with ThreadPoolExecutor(max_workers=2) as pool:
-        checks = [pool.submit(run, "--scene", "res://scenes/main.tscn", "--quit-after", "20")]
-        checks += [pool.submit(run, "--fixed-fps", "60", f"res://tests/{name}.tscn", probe=True)
-                   for name in probes]
+        checks = []
+        if not args.focus:
+            checks.append(pool.submit(run, "--scene", "res://scenes/main.tscn", "--quit-after", "20"))
+        for name in probes:
+            timing = () if name == "battle_music_probe" else ("--fixed-fps", "60")
+            checks.append(pool.submit(run, *timing, f"res://tests/{name}.tscn", probe=True))
         for check in checks:
             check.result()
     return 0
