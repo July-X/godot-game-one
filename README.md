@@ -18,7 +18,9 @@
 
 战斗中点「菜单」、按安卓返回键或键盘 P，选「结束本局」再确认「结束并返回主界面」。单人会暂停，联机时队友继续战斗。主动离开不记分，已入库的物资和涂装保留。普通对局结算后可直接回主界面。点「历史战绩」能看到这台设备上总分最高的十局。[返回与战绩](docs/entry_ui.md#战斗菜单与历史战绩)
 
-后期[升级三选一](docs/lan_upgrade_draft.md)会保留可升级的卡，用「火力支援」和「战功兑换」补足三个选项。全部满级后每次自动拿 100 分。两台设备都安装 1.5.3 调试版即可一起试飞 07。联机协议仍为 14。
+后期[升级三选一](docs/lan_upgrade_draft.md)会保留可升级的卡，用「火力支援」和「战功兑换」补足三个选项。全部满级后每次自动拿 100 分。两台设备都安装 1.5.4 调试版即可一起试飞 07。联机协议仍为 14。
+
+1.5.4 改善普通编队一起开火时的卡顿。炮口、弹尾、委托印章和玩家护盾减少重复绘制，开火前的反应时间和飞行手感沿用原来的设置。[同场复测](docs/performance.md#普通编队齐射)
 
 1.5.3 继续减少精英战的卡顿。金色护盾转动和闪光时不再反复生成圆弧。[精英护盾同场复测](docs/performance.md#精英护盾同场复测)
 
@@ -244,7 +246,7 @@ python3 scripts/dev.py live --outpost  # 哨所试建，使用临时物资，不
 python3 scripts/dev.py play          # 正式标题入口
 python3 scripts/dev.py check         # 主场景和常用回归
 python3 scripts/dev.py check --focus controls  # 触屏、方向键和试飞
-python3 scripts/dev.py check --focus performance  # 追踪、诊断、精英护盾、预载释放和一轮固定交火
+python3 scripts/dev.py check --focus performance  # 追踪、诊断、齐射、护盾、预载释放和一轮固定交火
 python3 scripts/dev.py check --focus trials    # 标准屏与宽屏的固定航线、母舰激光
 python3 scripts/dev.py check --focus rewards   # 委托、哨所、涂装和小行星
 python3 scripts/dev.py check --focus audio     # 混音和战斗提示

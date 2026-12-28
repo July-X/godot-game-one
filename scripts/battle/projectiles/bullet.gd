@@ -219,8 +219,8 @@ func _draw() -> void:
 	# +Y 指向弹尾，颜色继承弹体。只延长透明尾焰，实心弹头和判定不缩放。
 	var ratio := lerpf(LAUNCH_RATIO, 1.0, smoothstep(0.0, LAUNCH_TIME, _launch_age))
 	var tip := 5.0 + minf(15.0, _speed * ratio * 0.016)
-	draw_colored_polygon([Vector2(-3, 2), Vector2(3, 2), Vector2(0, tip)], Color(1, 1, 1, 0.24))
-	draw_colored_polygon([Vector2(-1.5, 2), Vector2(1.5, 2), Vector2(0, tip * 0.78)], Color(1, 1, 1, 0.55))
+	draw_primitive([Vector2(-3, 2), Vector2(3, 2), Vector2(0, tip)], [Color(1, 1, 1, 0.24)], [])
+	draw_primitive([Vector2(-1.5, 2), Vector2(1.5, 2), Vector2(0, tip * 0.78)], [Color(1, 1, 1, 0.55)], [])
 
 
 func _physics_process(delta: float) -> void:

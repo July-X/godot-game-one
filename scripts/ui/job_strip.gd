@@ -62,7 +62,7 @@ func _draw() -> void:
 	for i in 3:
 		var p := Vector2(WIDTH - 70 + i * 23, 15 if _manifest.visible else 25)
 		var c := GOLD if i < _stamps else Color("#4d617b")
-		draw_colored_polygon(PackedVector2Array([p + Vector2(0,-10), p + Vector2(8,0),
-			p + Vector2(0,10), p + Vector2(-8,0)]), c)
+		draw_primitive([p + Vector2(0, -10), p + Vector2(8, 0),
+			p + Vector2(0, 10), p + Vector2(-8, 0)], [c], [])
 		if i >= _stamps:
 			draw_rect(Rect2(p - Vector2(3,3), Vector2(6,6)), DARK)

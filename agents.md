@@ -85,6 +85,8 @@
 
 固定试飞用[航线编号](docs/flight_trials.md#固定航线)核对开局条件。改编队或随机取值后跑两种画幅的同输入对照，再回普通局检查随机抽卡。
 
+战场新增绘制子节点时显式命名。用开场试飞的宽屏终局检查增援机编号，保留原始 `births` 比较。匿名节点会占用后续敌机的自动编号。
+
 改激光练习时按[母舰激光](docs/flight_trials.md#母舰激光)跑标准和宽屏对照。检查真光束与伤害、重试时清理、离开不记分。
 
 改组合预告时，先跑 `godot --headless --fixed-fps 60 --path . res://tests/evolution_preview_probe.tscn` 与 `bash tests/run_probe.sh 19618 evolution`，检查同卡连升、触屏、两端持卡不同和换线恢复。补测原选卡、满级和两种宽屏触控。[复跑方法](docs/lan_upgrade_draft.md#选卡时预告组合)
@@ -98,6 +100,8 @@
 改环卫机圆盘或旋臂时，按[同场复测](docs/performance.md#环卫机同场复测)保留四个攻击阶段的原图，核对旋转复位、蓄力预警与同弹量帧耗时。
 
 改精英金环时，用 `tests/elite_shield_probe.tscn` 检查转向、受击、换色和破盾。按[精英护盾同场复测](docs/performance.md#精英护盾同场复测)对比同一段射击，再跑双端破盾和精英节奏回放。
+
+改普通炮口、弹尾、委托印章或玩家护盾时，跑 `tests/formation_visual_probe.tscn` 并按[同场复测](docs/performance.md#普通编队齐射)核对画面。固定姿态不发射实弹，改炮口和弹体还应复跑[普通敌机出招](docs/ordinary_enemy_attacks.md#复跑)。
 
 日常性能自查用 `python3 scripts/dev.py check --focus performance`。它会串行收尾后再测一轮战斗。比较版本时仍需独立跑窗口、无窗口和导出副本。
 

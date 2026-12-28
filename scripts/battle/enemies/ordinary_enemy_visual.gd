@@ -8,6 +8,7 @@ const COOL := Color("#6ae6f1")
 const Palette = preload("res://scripts/visuals/palette.gd")
 const HullBatch := preload("res://scripts/battle/enemies/hull_batch.gd")
 const CHARGE_COLORS := [Palette.ENEMY_BULLET_FAST, Palette.ENEMY_BULLET_MID, Palette.ENEMY_BULLET_SLOW]
+const GLOW_SEGMENTS := 64
 
 var ship: Node2D
 var drawn_warning_stamp := -1
@@ -17,6 +18,7 @@ var _flight_time := 0.0
 var _next_draw := 0.0
 var _charge := Node2D.new()
 var _ring_hub: Node2D
+static var _glow_disk: ArrayMesh
 # 巡航只按机型、尾焰帧缓存顶点，不把角度、时间或节点存入键。蓄力与开火按实时状态绘制。
 static var _flight_shapes: Dictionary[Vector4i, HullBatch] = {}
 var _hull_batch: HullBatch
@@ -139,17 +141,31 @@ func _draw_charge() -> void:
 		var at: Vector2 = ship.attack_muzzle(index) + dir * 3.0
 		# 补射口先留微光，轮到这一批才开始聚拢。每颗火星都留在机身附近。
 		if not following and index >= first:
-			_charge.draw_circle(at, 2.0, Color(tint, 0.62))
+			_glow(at, 2.0, Color(tint, 0.62))
 			continue
 		var radius := 2.2 + heat * 1.9
-		_charge.draw_circle(at, radius * 2.5, Color(tint, .12 + .08 * heat))
-		_charge.draw_circle(at, radius * 1.55, Color(tint, .35))
-		_charge.draw_circle(at, radius, tint)
-		_charge.draw_circle(at, radius * .57, Color("#fff1d2"))
+		_glow(at, radius * 2.5, Color(tint, .12 + .08 * heat))
+		_glow(at, radius * 1.55, Color(tint, .35))
+		_glow(at, radius, tint)
+		_glow(at, radius * .57, Color("#fff1d2"))
 		if heat < .94:
 			for side in [-1.0, 1.0]:
 				var offset := dir.rotated(side * (.72 - .45 * heat)) * (15.0 - 12.0 * heat)
-				_charge.draw_circle(at + offset, 1.2, Color(tint, .86))
+				_glow(at + offset, 1.2, Color(tint, .86))
+
+# 各个炮口和火星只变换大小、位置与颜色，共用一个单位圆。
+func _glow(at: Vector2, radius: float, tint: Color) -> void:
+	if not _glow_disk:
+		var vertices := PackedVector2Array()
+		for i in GLOW_SEGMENTS:
+			vertices.append(Vector2.from_angle(i * TAU / GLOW_SEGMENTS))
+		var data := []
+		data.resize(Mesh.ARRAY_MAX)
+		data[Mesh.ARRAY_VERTEX] = vertices
+		data[Mesh.ARRAY_INDEX] = Geometry2D.triangulate_polygon(vertices)
+		_glow_disk = ArrayMesh.new()
+		_glow_disk.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data)
+	_charge.draw_mesh(_glow_disk, null, Transform2D(0.0, Vector2.ONE * radius, 0.0, at), tint)
 
 func _draw_bonus(origin: Vector2) -> void:
 	# ×2 与横向血条保持同向，避开筹备中的炮口。上边界附近放到舰体下方。

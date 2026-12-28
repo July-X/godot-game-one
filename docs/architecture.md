@@ -76,6 +76,8 @@ Android 的 `FlightRadioPlugin.java` 负责权限、系统配对和蓝牙连接�
 
 `tests/elite_shield_probe.gd` 和同名场景检查护盾旋转、着色和重画次数。`tests/battle_performance_probe.gd` 的 `elite` 参数让同一批射击只遇到一架精英。命令和指标见[精英护盾同场复测](performance.md#精英护盾同场复测)。
 
+`tests/formation_visual_probe.gd` 和同名场景检查普通编队的预告、补射、弹尾清除和玩家护盾。固定姿态下可以单独取图或计时，实弹、超时和加入端回执仍由普通敌机出招专项验证。[复跑说明](performance.md#普通编队齐射)
+
 协议 12 沿用已有弹批。普通机在 `enemy.gd` 发射时启用起步加速，加入端在 `main.gd` 按同批局号启用相同规则。`bullet.gd` 负责位移和尾焰，回收重用时重置。普通机蓄力由 `ordinary_enemy_visual.gd` 绘制，保留首帧回执。
 
 > 星环哨站校准于 2026-12-27，使用 Godot 4.6.2 和 GDScript。
@@ -737,7 +739,7 @@ Main 在房主和加入端的 `_rpc_set_boss_bg` 里应用同一个阶段值并�
 | 道具贴图缓存 | `sprite_factory.gd` `_powerup_cache` | 5 种道具只生成一次 |
 | 子弹取用入口 | `pool.gd` | **不做节点复用**（见下），只统一 acquire/release/reset_all |
 | 护盾防抖 | `player.gd` `_shield_dirty` | 同帧多次信号只重建一次 |
-| 护盾 GPU 绘制 | `shield_ring.gd` | `draw_arc()` 而非 CPU 像素循环 |
+| 玩家护盾 | `shield_ring.gd` | 收拢后保留弧翼与端线，两个反光节点绕护盾中心转动 |
 | 道具纹理延迟 | `powerup.gd` `call_deferred("_apply_sprite")` | 不阻塞死亡帧 |
 | 客户端性能档 | `main.gd` `_apply_client_perf_profile()` | 非服务器端降级 |
 | 实体同步包压缩 | `main.gd` | 5 字段 `PackedFloat32Array` + 护盾/朝向独立包 |

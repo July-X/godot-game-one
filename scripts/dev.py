@@ -22,7 +22,7 @@ SOURCES = {".gd", ".gdshader", ".gdshaderinc", ".tscn", ".tres", ".import"}
 WATCHED = tuple(IMPORTS | SOURCES)
 FOCUS = {
     "controls": ("mobile_check", "steering_probe", "live_flight_probe", "flight_menu_probe"),
-    "performance": ("homing_probe", "flight_diagnostics_probe", "elite_shield_probe"),
+    "performance": ("homing_probe", "flight_diagnostics_probe", "elite_shield_probe", "formation_visual_probe"),
     "rewards": ("star_jobs_probe", "flight_paint_probe", "asteroid_probe",
                 "late_draft_probe", "evolution_preview_probe", "outpost_profile_probe", "outpost_probe"),
     "audio": ("battle_music_probe", "combat_feedback_probe"),
