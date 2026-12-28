@@ -180,6 +180,8 @@ godot --headless --path . res://tests/wave_probe.tscn
 
 修改本机诊断时加跑 `godot --headless --path . --fixed-fps 60 res://tests/flight_diagnostics_probe.tscn`。用[独立长测](docs/performance.md#连续飞行)检查跨局重试和设备读数。移动端的队列与进程内存要从安装包取证。双指选卡 `draft_touch_probe.tscn` 会检查真实倒计时，运行时不要传 `--fixed-fps`。
 
+长测后用 `python3 tests/check_flight_soak.py phone.log tablet.log` 核对两端的起飞、计时和已结算分数。单人只传一份日志。没有共同结算时要注明，不能把两端最后一次采样当作同一帧。
+
 **改任何移动端交互（HUD 按钮 / 触摸 / 视口自适应）后必须跑移动端门禁**：
 
 ```bash

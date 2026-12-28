@@ -14,6 +14,8 @@
 
 `tests/flight_diagnostics_probe.gd` 覆盖菜单、触摸、采样边界和离场。`tests/flight_soak_probe.gd` 在独立测试场景跨局汇总有效飞行时间。只在长测中保留观察节点，游戏包不含这套驱动。
 
+`tests/check_flight_soak.py` 离线核对一份单人或两份双人长测日志。逐局检查重试时诊断读数是否清空，按各端的战斗时长统计慢帧和摇杆处理时间。两人完成采样的时刻可以不同，只比较都已结算的局次。[命令与记录口径](performance.md#核对长测日志)
+
 `scripts/ui/battle_menu.gd` 在第一次打开诊断页时载入 `scripts/battle/flight_diagnostics.gd`。每局只保留定长直方图、计数与峰值。记录时订阅本机移动控制器的摇杆处理耗时。重连换机后重新绑定，结束时断开。普通战斗和试飞都不写诊断文件。
 
 安卓插件 `FlightRadioPlugin.java` 在后台读取本进程占用与系统提供的电池温度。`bluetooth_peer.gd` 用本次连接的编号查询 `FlightChannel.java` 现有的收发计数。只读本机数据，不增加蓝牙消息或系统权限。复跑见[本机诊断](performance.md#本机诊断)。

@@ -1,6 +1,7 @@
 """Exercise the local preview without changing real imports or starting a window."""
 import hashlib
 import io
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -12,6 +13,7 @@ from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts import dev
+from check_flight_soak import compare, summarize
 from run_battle_performance_probe import slow_frames
 
 
@@ -172,6 +174,73 @@ class PerformanceTest(unittest.TestCase):
                 self.assertEqual(dev.main(), 0)
             self.assertEqual(len(set(reports)), 2)
             self.assertTrue(all((p / "summary.json").exists() for p in reports))
+
+
+class SoakReportTest(unittest.TestCase):
+    def rounds(self, host=True, duo=True):
+        start = dict(event="takeoff", round=1, duo=duo, host=host, level=1, score=0, orphans=0,
+                     time_ms=0, flight_ms=0, frames=0, over_16=0, over_33=0, over_50=0, draft_taps=0,
+                     sticks=0, stick_p95_ms=-1, p95_ms=-1, memory_kib=0, peak_kib=0, pss=False,
+                     rx=-1, tx=-1, rx_peak=-1, tx_peak=-1, battery_deci_c=-1000, peak_deci_c=-1000)
+        sample = dict(start, event="progress", level=5, score=200, time_ms=300_000,
+                      flight_ms=300_000, frames=9000, sticks=30, draft_taps=2, over_33=4, over_16=5,
+                      stick_p95_ms=4, p95_ms=50, memory_kib=300, peak_kib=340, pss=True)
+        if duo:
+            sample.update(rx=0, tx=1, rx_peak=0, tx_peak=2)
+        result = dict(sample, event="result", score=240, frames=18000, time_ms=600_000, flight_ms=600_000)
+        retry = dict(start, round=2, flight_ms=600_000)
+        end = dict(result, round=2, event="complete", flight_ms=1_200_000, score=100 if host else 110)
+        return [start, sample, result, retry, end]
+
+    def test_android_log_and_json_lines_count_each_round_once(self):
+        rows = self.rounds(duo=False)
+        raw = list(map(json.dumps, rows))
+        log = ["[SOAK] ready (isolated)", "unrelated log"] + ["I godot: [SOAK] " + line for line in raw]
+        report = summarize(log)
+        self.assertEqual(report, summarize(raw))
+        self.assertEqual((report["frames"], report["over_33"], report["draft_taps"]), (36000, 8, 4))
+        self.assertEqual(report["stick_p95_ms"], [4, 4])
+
+    def test_missing_end_dirty_restart_and_broken_samples_fail(self):
+        rows = self.rounds()
+        for bad in (rows[:-1], rows[:2] + rows[3:], rows + [rows[0]], rows[:-1] + [dict(rows[-1], flight_ms=900000)]):
+            with self.assertRaises(ValueError):
+                summarize(map(json.dumps, bad))
+        for key in ("score", "sticks", "rx_peak", "peak_kib", "peak_deci_c", "orphans"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                summarize(map(json.dumps, rows[:3] + [dict(rows[3], **{key: 1}), rows[4]]))
+        with self.assertRaises(ValueError):
+            summarize(["SCRIPT ERROR: test", *map(json.dumps, rows)])
+
+    def test_compare_only_scores_from_shared_results_in_either_order(self):
+        host = summarize(map(json.dumps, self.rounds()))
+        rows = self.rounds(host=False)
+        guest = summarize(map(json.dumps, rows))
+        self.assertEqual(compare(guest, host), 1)
+        with self.assertRaises(ValueError):
+            compare(guest, guest)
+        rows[2]["score"] += 1
+        with self.assertRaises(ValueError):
+            compare(host, summarize(map(json.dumps, rows)))
+
+    def test_early_peer_keeps_flying_after_local_cutoff(self):
+        rows = self.rounds()
+        expected = summarize(map(json.dumps, rows))
+        rows.append(dict(rows[-1], event="progress", frames=22000, flight_ms=1_230_000, time_ms=630_000))
+        self.assertEqual(summarize(map(json.dumps, rows)), expected)
+
+    def test_no_settled_round_is_zero_comparisons(self):
+        def one_flight(host):
+            rows = self.rounds(host)
+            end = dict(rows[-1], round=1, time_ms=1_200_000)
+            return summarize(map(json.dumps, [rows[0], end]))
+
+        self.assertEqual(compare(one_flight(True), one_flight(False)), 0)
+
+    def test_invalid_sample_does_not_print_raw_text(self):
+        with self.assertRaisesRegex(ValueError, "line 2: truncated") as error:
+            summarize(["noise", "I godot: [SOAK] {broken"])
+        self.assertNotIn("broken", str(error.exception))
 
 
 class BluetoothExportTest(unittest.TestCase):

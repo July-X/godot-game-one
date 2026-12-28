@@ -225,6 +225,8 @@ godot-game-one/
 
 排查卡顿可从[战斗性能复跑](docs/performance.md)开始。首局用 `first-wave` 看点击出击、第一颗陨石、推杆与自动开火。另用固定靶场对比密集弹幕、追踪贯穿和母舰激光，回到标题后再检查两次出击。测试使用内存档案。
 
+独立测试包连续飞满 20 分钟后，用 `python3 tests/check_flight_soak.py phone.log tablet.log` [核对两端的采样和已结算分数](docs/performance.md#核对长测日志)。单人测试只传自己的日志。普通安装包里的「本机诊断」供当场查看，不保存飞行日志。
+
 只想检查预载能否释放，运行[独立的 36 轮检查](docs/performance.md#只加载再释放)。这一步不进入战斗，检查战场、大厅、哨所及两张哨所贴图。
 
 要测玩家刚看到标题就点出击的等待时间，可在 Mac 上运行 `python3 tests/run_export_entry_probe.py "$(mktemp -d)"`。它会导出临时副本，依次实测单人、大厅和哨所。单人计时等到战机、首弹和陨石都在场。结果和逐次日志保留在输出目录里。
