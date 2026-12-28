@@ -50,6 +50,7 @@ var peak_queued := UNAVAILABLE
 var recording := false
 var _menu: CanvasLayer
 var _motion: Node
+var _device: Object
 var _last := 0
 var _next_poll := 0
 var _suspended := false
@@ -60,6 +61,8 @@ func _ready() -> void:
 	set_process(false)
 
 func start() -> void:
+	if recording:
+		stop()
 	frames = Intervals.new()
 	touches = Intervals.new()
 	elapsed_usec = 0
@@ -82,9 +85,13 @@ func stop() -> void:
 	recording = false
 	_unbind()
 	set_process(false)
+	# 面板保留本次统计，但下一次记录不能沿用插件或后台任务中的旧读数。
+	if is_instance_valid(_device):
+		_device.flightVitals(false)
+	_device = null
 
 func _exit_tree() -> void:
-	_unbind()
+	stop()
 
 func _unbind() -> void:
 	if is_instance_valid(_motion) and _motion.stick_applied.is_connected(_on_stick):
@@ -150,7 +157,8 @@ func _read_device() -> void:
 	if is_pss:
 		if not is_instance_valid(radio):
 			return
-		var fields := String(radio.flightVitals()).split(",")
+		_device = radio
+		var fields := String(radio.flightVitals(true)).split(",")
 		if fields.size() != 2:
 			return
 		memory_kib = fields[0].to_int()

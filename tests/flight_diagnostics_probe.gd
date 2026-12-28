@@ -8,8 +8,12 @@ var _menu
 var _capture := ""
 
 class Device extends RefCounted:
-	func flightVitals() -> String:
-		return "123456,337"
+	var reading := "123456,337"
+
+	func flightVitals(active := true) -> String:
+		if not active:
+			reading = ""
+		return reading
 
 	func radioPendingBytes(token: int, outgoing: bool) -> int:
 		return (712 if outgoing else 356) if token == 42 else -1
@@ -115,9 +119,26 @@ func _run() -> void:
 	_check("thresholds", sample.over_16 == 5 and sample.over_33 == 3 and sample.over_50 == 1)
 	var device := Device.new()
 	NetworkManager.radio = device
+	sample.start()
 	sample._read_device()
-	NetworkManager.radio = null
 	_check("device_units", sample.memory_kib == 123456 and sample.temperature == 337 and sample.is_pss)
+	sample.stop()
+	_check("stopped_snapshot_only", device.reading.is_empty() and sample.peak_kib == 123456)
+	sample.start()
+	sample._read_device()
+	_check("restart_no_old_values", sample.peak_kib == 0 and sample.temperature == Recorder.MISSING_TEMP)
+	device.reading = "23456,305"
+	sample._read_device()
+	_check("fresh_peak", sample.peak_kib == 23456 and sample.peak_temperature == 305)
+	sample.stop()
+	var leaving := Recorder.new()
+	_menu.add_child(leaving)
+	device.reading = "31234,291"
+	leaving.start()
+	leaving._read_device()
+	leaving.free()
+	_check("exit_releases_device_reading", device.reading.is_empty())
+	NetworkManager.radio = null
 	var peer := Recorder.Bluetooth.new()
 	peer._radio = device
 	peer._token = 42

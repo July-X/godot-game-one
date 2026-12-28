@@ -46,8 +46,9 @@ public final class FlightRadioPlugin extends GodotPlugin {
     private volatile String visibility = "hidden";
     private final NearbyDevices nearby = new NearbyDevices();
     private volatile Session current;
-    private volatile String vitals = "";
-    private volatile boolean sampling;
+    private String vitals = "";
+    private boolean sampling;
+    private long readingSession;
     private long nextSample;
     private int serial;
 
@@ -280,13 +281,19 @@ public final class FlightRadioPlugin extends GodotPlugin {
         return pipe == null ? -1 : pipe.pendingBytes(outgoing);
     }
 
-    // Called only while local diagnostics are on. Reading PSS can stall a render frame.
-    // Return the last complete sample in KiB and tenths of a degree Celsius.
-    @UsedByGodot public synchronized String flightVitals() {
+    // PSS may stall a render frame. Return the last complete sample for this recording only.
+    @UsedByGodot public synchronized String flightVitals(boolean recording) {
+        if (!recording) {
+            readingSession++;
+            vitals = "";
+            nextSample = 0;
+            return vitals;
+        }
         long now = SystemClock.elapsedRealtime();
         Activity activity = getActivity();
         if (activity == null || sampling || now < nextSample) return vitals;
         Context context = activity.getApplicationContext();
+        long session = readingSession;
         nextSample = now + 15000;
         sampling = true;
         new Thread(() -> {
@@ -299,8 +306,11 @@ public final class FlightRadioPlugin extends GodotPlugin {
             } catch (RuntimeException error) {
                 Log.w(TAG, "Local device readings unavailable", error);
             } finally {
-                vitals = memory + "," + temperature;
-                sampling = false;
+                // A late worker must not seed the next interval's temperature or memory peak.
+                synchronized (FlightRadioPlugin.this) {
+                    if (session == readingSession) vitals = memory + "," + temperature;
+                    sampling = false;
+                }
             }
         }, "FlightVitals").start();
         return vitals;

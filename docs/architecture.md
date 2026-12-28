@@ -16,6 +16,8 @@
 
 安卓插件 `FlightRadioPlugin.java` 在后台读取本进程占用与系统提供的电池温度。`bluetooth_peer.gd` 用本次连接的编号查询 `FlightChannel.java` 现有的收发计数。只读本机数据，不增加蓝牙消息或系统权限。复跑见[本机诊断](performance.md#本机诊断)。
 
+停止记录时保留面板已显示的汇总，清除安卓插件里的设备读数。结束本局也执行同样的清理。后台读取完成时对照记录批次，已经结束的批次不能更新缓存。重新记录后，等到本次读数返回才显示进程内存与温度。
+
 ## 固定试飞
 
 `title_screen.gd` 在试飞列表读取 `application/config/version`。项目版本供玩家核对，联机握手仍用协议号和房间标识。`tests/dev_probe.py` 核对两种导出预设与项目版本，`tests/entry_ui_probe.gd` 检查三个画幅的标题和入口。
