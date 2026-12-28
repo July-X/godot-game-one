@@ -170,7 +170,7 @@ class PerformanceTest(unittest.TestCase):
         def run(cmd, **kwargs):
             if Path(cmd[1]).name != "run_battle_performance_probe.py":
                 return
-            self.assertEqual(completed, {"homing_probe", "flight_diagnostics_probe", "preload"})
+            self.assertEqual(completed, {"homing_probe", "flight_diagnostics_probe", "elite_shield_probe", "preload"})
             self.assertEqual(cmd[3:], ["--runs", "1"])
             self.assertTrue(kwargs["check"])
             folder = Path(cmd[2])

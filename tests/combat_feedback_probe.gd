@@ -153,8 +153,10 @@ func _process(_delta: float) -> void:
 			_hit(elite)
 			if tick == 108:
 				_check("shield_hit_timbre", _voices(SFX.get("_stream_shield_hit")).size() == 1)
+				_check("shield_survives_hit", elite._shield_circle.is_visible_in_tree())
 			if tick == 140 or tick == 198:
 				_check("shield_break_%d" % tick, _voices(SFX.get("_stream_shield_break")).size() == 1)
+				_check("shield_hidden_%d" % tick, not elite._shield_circle.is_visible_in_tree())
 		167:
 			elite.apply_network_shield(1, 2)
 			_check("restored_shield_visible", is_instance_valid(elite._shield_circle) and elite._shield_circle.visible)
@@ -175,10 +177,18 @@ func _process(_delta: float) -> void:
 			if OS.get_cmdline_user_args().has("audio-tail"):
 				_check("hurt_finished_under_fire", hurt_finished)
 			print("[feedback] SUMMARY pass=%d failed=%d" % [passed, failed])
+			set_process(false)
 			if DisplayServer.get_name() == "headless":
-				set_process(false)
 				main.queue_free()
 				await get_tree().process_frame
 				await preload("res://tests/audio_drain.gd").finish(get_tree())
+			else:
+				# 保留第 320 帧的画面和声音。录制时混音随输出帧推进，不按墙钟等待。
+				await get_tree().process_frame
+				main.process_mode = Node.PROCESS_MODE_DISABLED
+				BGM.stop_bgm()
+				SFX.stop_all()
+				for i in 2:
+					await get_tree().process_frame
 			get_tree().quit(1 if failed else 0)
 	tick += 1

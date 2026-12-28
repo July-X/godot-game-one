@@ -9,6 +9,7 @@ var _failed := 0
 var _peak := 0
 var _shots := 0
 var _hits := 0
+var _steer_tick := 0
 
 func _ready() -> void:
 	process_priority = 100
@@ -72,7 +73,7 @@ func _run() -> void:
 	var start_orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 	var title_nodes := get_tree().get_node_count()
 	var flights := 20 if args.has("soak") else 3
-	if args.has("entry") or opening:
+	if args.has("entry") or opening or args.has("elite"):
 		flights = 1
 	for run in flights:
 		if not await _enter(run, opening):
@@ -83,6 +84,8 @@ func _run() -> void:
 			_report("startup", {"title_ms": title_at * .001, "active_ms": Time.get_ticks_usec() * .001})
 			if opening:
 				await _first_wave()
+		elif args.has("elite"):
+			await _elite_broadside()
 		elif run == 0:
 			await _battle()
 		elif run == 1:
@@ -271,6 +274,34 @@ func _first_wave() -> void:
 			return
 	_check(false, "first_wave_missing")
 
+## 复现连续飞行中朝两侧射击的三级精英战。保留正常转向、闪避、瞄准与弹道。
+func _elite_broadside() -> void:
+	GameState.level = 3
+	GameState.elite_encounter_count = 0
+	GameState.main_cannon_calibrated = true
+	GameState.kills_for_next_level = 25
+	var state := GameState._state(1)
+	state.shoot_level = 2
+	state.shoot_speed_level = 5
+	state.bullet_power_level = 5
+	GameState._sync_local_view()
+	_world._player.position = NetworkManager.battle_size(_world) * Vector2(0.36, 0.72)
+	_world._player.reset_physics_interpolation()
+	_world._spawn_elite()
+	_steer_tick = 0
+	get_tree().physics_frame.connect(_steer_elite)
+	await _frames(120)
+	await _measure("elite", 300)
+	get_tree().physics_frame.disconnect(_steer_elite)
+
+func _steer_elite() -> void:
+	# 连续飞行每 480 毫秒换一次方向。固定为 29 个物理步，避免机器快慢改变开火时机。
+	const AXES := [0.16, 0.82, -0.84, -0.84, 0.84, -0.16, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+	if _steer_tick % 29 == 0:
+		var x: float = AXES[floori(_steer_tick / 29.0) % AXES.size()]
+		_world._player._motion.handle_mobile_move(Vector2(x, 0))
+	_steer_tick += 1
+
 func _battle() -> void:
 	await _frames(60)
 	await _measure("cruise", 300)
@@ -392,6 +423,11 @@ func _measure(stage: String, count: int, volleys := false) -> void:
 		remaining += enemy.health
 	if stage == "crossfire":
 		remaining = roundi(_world._boss.get_shield_hp())
+	elif stage == "elite":
+		remaining = _world._elite._shield if is_instance_valid(_world._elite) else -1
+		_check(remaining > 0 and _world._elite._shield_circle.is_visible_in_tree(), "elite_visible")
+		if get_viewport().get_visible_rect().size == Vector2(1280, 720):
+			_check([_shots, _hits, _peak, remaining] == [64, 2, 27, 94], "elite_workload")
 	elif volleys:
 		_check(remaining == (1994012 if stage == "barrage" else 1979204), stage + "_damage")
 	_report(stage, {"frames": count, "rendered": Engine.get_frames_drawn() - rendered, "over_budget": slow_indices.size(),

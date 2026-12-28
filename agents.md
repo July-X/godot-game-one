@@ -97,6 +97,8 @@
 
 改环卫机圆盘或旋臂时，按[同场复测](docs/performance.md#环卫机同场复测)保留四个攻击阶段的原图，核对旋转复位、蓄力预警与同弹量帧耗时。
 
+改精英金环时，用 `tests/elite_shield_probe.tscn` 检查转向、受击、换色和破盾。按[精英护盾同场复测](docs/performance.md#精英护盾同场复测)对比同一段射击，再跑双端破盾和精英节奏回放。
+
 日常性能自查用 `python3 scripts/dev.py check --focus performance`。它会串行收尾后再测一轮战斗。比较版本时仍需独立跑窗口、无窗口和导出副本。
 
 改 `FlightLaunch` 后加跑[预载释放检查](docs/performance.md#只加载再释放)，核对不进战斗时战场、大厅、哨所和两张哨所贴图都能释放。再用冷启动导出副本和双端大厅验收。
@@ -220,7 +222,7 @@ godot --headless --path . --scene res://scenes/main.tscn --quit-after 20
 
 改战斗 HUD、太空背景或主题音乐时，用固定构图回放核对激光与选卡同屏，并跑背景开关的同种子轨迹。改字号或面板时，另测矮屏双指选卡和两端长分数，见[触屏布局复跑](docs/art_audio_pipeline.md#积分区的圆角留白)。改滚动背景时，另看[连续飞行与循环接缝](docs/art_audio_pipeline.md#连续飞行与循环接缝)。音乐切换还需在 Boss 专项中检查两端巡航、进场、击败、重试和离场。[验收与复跑命令](docs/art_audio_pipeline.md#战斗界面远行与裂隙)
 
-改 Boss 护盾、掉落或奖励同步时，运行 `tests/run_probe.sh 7788 boss`。单人实弹、炸弹、同帧结算与换场可从 `tests/boss_lifecycle_probe.tscn` 独立复跑。改母舰画面或顶部生命条时，再运行 `tests/battle_presentation_probe.tscn`。[画面和联机复跑方法](docs/art_audio_pipeline.md#裂隙母舰可读性)
+改 Boss 护盾、掉落或奖励同步时，运行 `tests/run_probe.sh 7788 boss`。单人实弹用 `godot --headless --path . res://tests/boss_lifecycle_probe.tscn -- solo`，省略模式会按房主等待第二人。将 `solo` 换成 `bomb`、`game-over` 或 `scene-exit` 可分别检查炸弹、同帧结算与换场。改母舰画面或顶部生命条时，再运行 `tests/battle_presentation_probe.tscn`。[画面和联机复跑方法](docs/art_audio_pipeline.md#裂隙母舰可读性)
 
 改航道母舰的侧翼弱点时，运行 `tests/run_probe.sh 22503 rift-flank-host` 和 `tests/run_probe.sh 22502 rift-flank-client`，核对实弹扣盾、破盾收窗和窗口内外重连。用 `boss-coop` 检查普通局脉冲；改联机协议时验证混版拒绝开局。[航道复跑](docs/rift_route.md#侧翼反击窗)
 

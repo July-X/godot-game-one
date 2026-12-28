@@ -81,8 +81,8 @@ func _physics_process(delta: float) -> void:
 			" volleys=", volleys, " ring=", ring, " predicted=", predicted,
 			" hp=", GameState.get_current_health(), " pass=", ok)
 		await get_tree().create_timer(0.45).timeout
-		await preload("res://tests/audio_drain.gd").finish(get_tree())
-		get_tree().quit(int(not ok))
+		# 战场仍会自动射击。先卸下场景，避免停止声音后又开始播放。
+		preload("res://tests/audio_drain.gd").quit_after_scene(get_tree(), int(not ok))
 		return
 	if elite._shield <= 0 and broken < 0:
 		broken = elapsed

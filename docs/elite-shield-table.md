@@ -18,6 +18,8 @@
 
 从项目根目录运行。普通机的同阵型回放会提前安排敌机出场，飞机自动开火，测试输入控制走位。联机实战使用两个本地进程，提前安排母舰入场。
 
+精英回放在最后一次统计后先停战场，再等声音播完。这样混音收尾时主炮不会继续开火。计时和射击次数都取停战前的数值。
+
 ```bash
 godot --headless --path . res://tests/combat_balance_probe.tscn
 for mode in early mid parallel late plain; do

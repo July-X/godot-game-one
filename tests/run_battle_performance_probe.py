@@ -12,17 +12,19 @@ PROBE = "tests/battle_performance_probe"
 STAGES = ("cruise", "barrage", "homing", "beam", "crossfire")
 WORK = ("frames", "peak_active", "shots", "hits", "hp")
 STAGE_TOTALS = ("elapsed_ms", "over_33", "over_50")
-METRICS = {stage: ("p50_ms", "p95_ms", "p99_ms", "over_budget", "draws", *STAGE_TOTALS) for stage in STAGES}
+FRAME_METRICS = ("p50_ms", "p95_ms", "p99_ms", "over_budget", "draws", *STAGE_TOTALS)
+RETURN_METRICS = ("nodes", "orphans", "static_mib")
+METRICS = {stage: FRAME_METRICS for stage in STAGES}
 METRICS.update(entry0=("elapsed_ms",), pickups=("controls", "p50_us", "p95_us"),
-               return2=("nodes", "orphans", "static_mib"))
+               return2=RETURN_METRICS)
 
 
-def replay(project, log, window, dwell, entry):
+def replay(project, log, window, dwell, mode, stages):
     flags = (["--windowed", "--resolution", "1280x720", "--disable-vsync", "--audio-driver", "Dummy"]
              if window else ["--headless"])
     command = [os.environ.get("GODOT", "godot"), "--path", str(project), *flags, "--fixed-fps", "60",
                "--quit-after", "8000", f"res://{PROBE}.tscn"]
-    options = [flag for flag, enabled in (("dwell", dwell), ("entry", entry)) if enabled]
+    options = (["dwell"] if dwell else []) + ([mode] if mode else [])
     if options:
         command.extend(["--", *options])
     with log.open("x") as output:
@@ -33,7 +35,7 @@ def replay(project, log, window, dwell, entry):
         raise SystemExit(f"Performance replay failed, inspect {log}")
     rows = [json.loads(line[7:]) for line in text.splitlines() if line.startswith("[PERF] {")]
     data = {row["stage"]: row for row in rows}
-    if window and not entry and any(data[stage]["rendered"] != data[stage]["frames"] for stage in STAGES):
+    if window and any(data[stage]["rendered"] != data[stage]["frames"] for stage in stages):
         raise SystemExit(f"Window stopped rendering during {log}. Keep it visible and rerun.")
     return data
 
@@ -67,8 +69,17 @@ def main():
     parser.add_argument("--runs", type=int, default=3, help="Runs per revision")
     parser.add_argument("--window", action="store_true")
     parser.add_argument("--dwell", action="store_true", help="Wait three real seconds at the title")
-    parser.add_argument("--entry", action="store_true", help="Measure first launch and immediate return only")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--entry", action="store_const", const="entry", dest="mode", help="First launch and immediate return")
+    mode.add_argument("--elite", action="store_const", const="elite", dest="mode", help="First elite with rotating armor")
     args = parser.parse_args()
+    stages, metrics = STAGES, METRICS
+    if args.mode == "entry":
+        stages = ()
+        metrics = {"entry0": ("elapsed_ms",), "startup": ("title_ms", "active_ms")}
+    elif args.mode == "elite":
+        stages = ("elite",)
+        metrics = {"entry0": METRICS["entry0"], "elite": FRAME_METRICS, "return0": RETURN_METRICS}
     if args.runs < 1:
         parser.error("--runs must be positive")
     projects = {"current": ROOT}
@@ -89,22 +100,22 @@ def main():
     for index in range(args.runs):
         for key in (reversed(projects) if index % 2 else projects):
             log = args.output / f"{key}-{index + 1}.log"
-            data = replay(projects[key], log, args.window, args.dwell, args.entry)
-            work = {stage: [data[stage][field] for field in WORK] for stage in (() if args.entry else STAGES)}
+            data = replay(projects[key], log, args.window, args.dwell, args.mode, stages)
+            work = {stage: [data[stage][field] for field in WORK] for stage in stages}
             if expected is not None and expected != work:
                 raise SystemExit(f"Different combat workload in {log}: {expected} != {work}")
             expected = work
             samples[key].append(data)
             print(log.name, "OK", flush=True)
-    metrics = {"entry0": ("elapsed_ms",), "startup": ("title_ms", "active_ms")} if args.entry else METRICS
     medians = {
         key: {stage: {field: statistics.median(run[stage][field] for run in runs) for field in fields}
               for stage, fields in metrics.items()} for key, runs in samples.items()
     }
-    report = dict(window=args.window, dwell=args.dwell, entry=args.entry, runs=args.runs, medians=medians, samples=samples)
-    if not args.entry:
+    report = dict(window=args.window, dwell=args.dwell, entry=args.mode == "entry",
+                  runs=args.runs, medians=medians, samples=samples)
+    if stages:
         report["slow_frames"] = {
-            key: {stage: slow_frames(key, runs, stage) for stage in STAGES}
+            key: {stage: slow_frames(key, runs, stage) for stage in stages}
             for key, runs in samples.items()
         }
     with (args.output / "summary.json").open("x") as output:

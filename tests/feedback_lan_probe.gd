@@ -9,6 +9,7 @@ var _normal_deaths := {}
 var _normal_hits := {}
 var _player_hurts := {}
 var _shield_hits := {}
+var _ring_states: Array[bool] = []
 var _contact_modes := {}
 var _contact_births: Array[Vector2] = []
 const MOB_CONTACT := Vector2(250, 200)
@@ -20,6 +21,11 @@ var _guest_observing := false
 func _process(_delta: float) -> void:
 	if not _watch:
 		return
+	# 分开观察两端真正显示的金环，不能仅凭破盾音效推断旧图已经消失。
+	if _cond_elite_alive():
+		var shown: bool = _main._elite._shield_circle.is_visible_in_tree()
+		if _ring_states.is_empty() or shown != _ring_states.back():
+			_ring_states.append(shown)
 	for fx in Pool._active:
 		if Pool._active[fx] == "hit_effect" and fx.global_position in [MOB_CONTACT, SHIELD_CONTACT, ELITE_CONTACT]:
 			_contact_modes[fx.global_position] = [fx._ordinary_enemy, fx._shield_hit]
@@ -84,6 +90,7 @@ func _run() -> void:
 					var destroyed := await _wait_until(_cond_elite_gone, 6.0)
 					_check("elite_despawned", destroyed, "")
 			await _wait_seconds(0.25)
+			_check("ring_breaks_twice", _ring_states == [true, false, true, false], str(_ring_states))
 			_check("two_break_sounds", _break_playbacks.size() == 2,
 				"%d（第二次为合成回盾）" % _break_playbacks.size())
 			_check("one_elite_death", _elite_deaths.size() == 1, str(_elite_deaths.size()))

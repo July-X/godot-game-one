@@ -74,6 +74,8 @@ Android 的 `FlightRadioPlugin.java` 负责权限、系统配对和蓝牙连接�
 
 `tests/elite_pace_probe.tscn` 在普通战场用真实主炮检查精英出场间隔、破盾和反击。运行方式见[交战强度](elite-shield-table.md)。
 
+`tests/elite_shield_probe.gd` 和同名场景检查护盾旋转、着色和重画次数。`tests/battle_performance_probe.gd` 的 `elite` 参数让同一批射击只遇到一架精英。命令和指标见[精英护盾同场复测](performance.md#精英护盾同场复测)。
+
 协议 12 沿用已有弹批。普通机在 `enemy.gd` 发射时启用起步加速，加入端在 `main.gd` 按同批局号启用相同规则。`bullet.gd` 负责位移和尾焰，回收重用时重置。普通机蓄力由 `ordinary_enemy_visual.gd` 绘制，保留首帧回执。
 
 > 星环哨站校准于 2026-12-27，使用 Godot 4.6.2 和 GDScript。
@@ -408,7 +410,7 @@ main._process(delta)
 
 - 死亡固定掉落 **12** 个道具，半弧喷射。
 - 联机下按存活玩家轮转分配 `assigned_peer_id`，归属只影响优先吸附。
-- 护盾视觉只允许 `shield_circle.gd` 的圆形光晕 + 顶部护盾条，**禁止**方形 `ShieldSprite` 渐变纹理。
+- 护盾视觉只允许 `shield_circle.gd` 的圆形光晕和顶部护盾条，**禁止**方形 `ShieldSprite` 渐变纹理。外环留在盾的根节点。内侧的 `Plates` 和 `Plates/Glints` 共用旋转，分开着色，随盾一起释放。显式命名可避免占用增援机回放所用的自动编号。
 - 破盾必须有环形碎裂特效。
 
 ---
