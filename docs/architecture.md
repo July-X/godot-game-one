@@ -8,6 +8,8 @@
 
 ## 本机诊断
 
+`tests/run_export_entry_probe.py` 只向独立的 macOS 导出副本注册 `tests/export_entry_probe.gd`，用标题页原有按钮检查真实出击、联机大厅和哨所。测试脚本不进入交付包。
+
 `tests/flight_diagnostics_probe.gd` 覆盖菜单、触摸、采样边界和离场。`tests/flight_soak_probe.gd` 在独立测试场景跨局汇总有效飞行时间。只在长测中保留观察节点，游戏包不含这套驱动。
 
 `scripts/ui/battle_menu.gd` 在第一次打开诊断页时载入 `scripts/battle/flight_diagnostics.gd`。每局只保留定长直方图、计数与峰值。记录时订阅本机移动控制器的摇杆处理耗时。重连换机后重新绑定，结束时断开。普通战斗和试飞都不写诊断文件。
@@ -111,7 +113,7 @@ Android 的 `FlightRadioPlugin.java` 负责权限、系统配对和蓝牙连接�
 普通双人战斗由 Main 挂载 `scripts/battle/duo_fusion.gd`。房主按局号和母舰实体编号确认邀请、开火和解体。炮手沿用原玩家节点，临时退出受击组。换线快照保存机会和位置代次。两端由 `scripts/visuals/fusion_wings.gd` 绘制炮架与光轨，`scripts/ui/fusion_button.gd` 显示角色和能量。`tests/fusion_probe.gd` 与同名场景复跑双进程。大厅协议升至 11，旧版在进房时拦截。
 
 ```
-├── project.godot              # 引擎配置 + 12 个 Autoload 注册
+├── project.godot              # 引擎配置 + 13 个 Autoload 注册
 ├── scenes/
 │   ├── main.tscn              # 战斗主场景 (Node2D)
 │   ├── offense_window_trial.tscn # 45 秒单人试飞，继承战斗主场景
@@ -214,7 +216,7 @@ Android 的 `FlightRadioPlugin.java` 负责权限、系统配对和蓝牙连接�
 
 加入端子弹保持纯渲染。房主在已有实体位置包中最多附带一个已结算的子弹落点，坐标与盾面标记共 3 个浮点数。精英破盾提示由可靠护盾同步与显式破盾消息共用的状态生成。只有战斗击毁的销毁通知会在远端播放爆炸，清场继续静默。
 
-## 3. Autoload 全局系统（12 个）
+## 3. Autoload 全局系统（13 个）
 
 | Autoload | 脚本 | 职责 |
 |----------|------|------|
@@ -230,6 +232,7 @@ Android 的 `FlightRadioPlugin.java` 负责权限、系统配对和蓝牙连接�
 | `NetworkDiscovery` | `scripts/network/network_discovery.gd` | 调试发现后端 |
 | `HarmonyBridge` | `scripts/network/harmony_bridge.gd` | 鸿蒙原生插件适配层，插件缺失时内部回退 |
 | `UpgradeDraft` | `scripts/battle/upgrade_draft.gd` | 升级选卡、超时及同步 |
+| `FlightLaunch` | `scripts/ui/launch_scenes.gd` | 最后注册，负责跨标题和大厅的后台读取，交接后停止轮询 |
 
 ### 3.1 GameState（`game_state.gd`）
 
@@ -710,7 +713,7 @@ Main 在房主和加入端的 `_rpc_set_boss_bg` 里应用同一个阶段值并�
 
 | 优化项 | 位置 | 说明 |
 |--------|------|------|
-| 首次出击 | `ui/title_screen.gd`、`ui/launch_scenes.gd`、`ui/entry_scenes.gd` | 标题布局时先在后台读大厅和哨所。两个菜单可用后接着读主战场。菜单和战场分开交接，进入大厅不用等战场 |
+| 首次出击 | `ui/title_screen.gd`、`ui/launch_scenes.gd`、`ui/entry_scenes.gd` | 游戏包在标题出现前准备大厅和哨所。战场通过 `main.tscn` 声明战机、操控、陨石与背景贴图，允许并行读取。大厅和哨所无需等待主战场 |
 | 首波前的准备 | `battle/encounter_assets.gd`、`battle/enemies/enemy_state.gd`、`battle/enemies/boss/boss_laser_cycle.gd` | 主战场直接引用首帧陨石、敌机状态和激光时序。战机可用后继续加载敌机、掉落和光束。如果试飞立即需要这些资源，在当前帧取回同一份结果 |
 | 普通机绘制 | `battle/enemies/ordinary_enemy_visual.gd`、`hull_batch.gd` | 巡航按机型和尾焰帧复用三角形，逐架算投影偏移。炮口预警单独绘制与计时 |
 | 追踪贯穿 | `battle/projectiles/bullet.gd` | 单次选敌只取一次弹体坐标，优先判断距离，再排除已穿过的目标 |

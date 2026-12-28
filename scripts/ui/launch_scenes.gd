@@ -1,7 +1,8 @@
-extends RefCounted
-## 标题布局时先准备轻量入口，每个路径只允许有一个加载者。
+extends Node
+## 最后注册，入口场景引用的全局服务要先准备好。每个路径只允许有一个加载者。
 ## 在加载脚本的线程中再预载下一幕，可能和主线程切换到该场景时互相等待。
 const BATTLE := "res://scenes/main.tscn"
+const TITLE := "res://scenes/ui/title_screen.tscn"
 const ENTRY := "res://scripts/ui/entry_scenes.gd"
 const ORDER := [ENTRY, BATTLE]
 const ENCOUNTERS := "res://scripts/battle/encounter_assets.gd"
@@ -10,6 +11,21 @@ var _pending := ""
 var _next := 0
 var _encounters_pending := false
 var _encounters: GDScript
+
+
+func _init() -> void:
+	# 导出包在引擎初始化余下时间里先读轻量入口。完整战场等标题接手再提交，
+	# 避免后台编译战场脚本占住标题加载。非标题入口和编辑器测试不抢读。
+	if OS.has_feature("template") and ProjectSettings.get_setting("application/run/main_scene") == TITLE:
+		prepare()
+
+
+func _ready() -> void:
+	set_process(not _pending.is_empty())
+
+
+func _process(_delta: float) -> void:
+	poll()
 
 
 func prepare() -> void:
@@ -22,9 +38,11 @@ func _request_next() -> void:
 		return
 	var path: String = ORDER[_next]
 	_next += 1
-	var status := ResourceLoader.load_threaded_request(path)
+	# 主场景显式声明了首帧的独立资源。只有这一项允许引擎并行加载子资源。
+	var status := ResourceLoader.load_threaded_request(path, "", path == BATTLE)
 	if status == OK:
 		_pending = path
+		set_process(true)
 	else:
 		push_warning("预载 %s 失败，进入时重试。%s" % [path, error_string(status)])
 
@@ -46,6 +64,7 @@ func finish_pending() -> bool:
 		return false
 	var path := _pending
 	_pending = ""
+	set_process(false)
 	var resource := ResourceLoader.load_threaded_get(path)
 	if not resource:
 		push_warning("未能预载 %s，将在进入时重试。" % path)
@@ -82,7 +101,7 @@ func encounters() -> GDScript:
 	return _encounters
 
 
-func shutdown() -> void:
+func _exit_tree() -> void:
 	release()
 	if _encounters_pending:
 		encounters()

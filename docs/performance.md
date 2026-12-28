@@ -11,15 +11,15 @@ godot --path . --windowed --resolution 1280x720 --disable-vsync --audio-driver D
 
 ## 复跑同一场战斗
 
-下列命令把优化前的 `f70f04c` 解到临时目录。只给它补上相同的测量场景和脚本，不改工作树里的游戏逻辑。两次测试要串行，图形窗口保持可见。
+下列命令把 1.5.0 的 `2647450` 解到临时目录。只给它补上相同的测量场景和脚本，不改工作树里的游戏逻辑。两次测试要串行，图形窗口保持可见。
 
 ```bash
 run=$(mktemp -d)
 base="$run/baseline"
 mkdir "$base"
-git archive -o "$run/base.tar" f70f04c project.godot assets scripts scenes tests icon.svg
+git archive -o "$run/base.tar" 2647450 project.godot assets scripts scenes tests icon.svg
 tar -xf "$run/base.tar" -C "$base"
-cp tests/battle_performance_probe.gd tests/battle_performance_probe.tscn "$base/tests/"
+cp tests/battle_performance_probe.gd tests/battle_performance_probe.tscn tests/audio_drain.gd "$base/tests/"
 godot --headless --path "$base" --import
 python3 tests/run_battle_performance_probe.py "$run/headless" --baseline "$base" --dwell
 python3 tests/run_battle_performance_probe.py "$run/window" --baseline "$base" --dwell --window
@@ -37,9 +37,11 @@ godot --path . --windowed --resolution 1280x720 --fixed-fps 60 --audio-driver Du
 
 ## 首次出击与提前返回
 
-对照 1.5.0 时把上面的基线换为 `2647450`。如果解包所得的精灵图只有一百多字节，先核对仓库的大文件指针和本地原图摘要，恢复图片后重新导入并检查导入日志。Godot 遇到图片导入失败时也可能返回零。刚进标题与停留三秒后出击分开记录，导出包与编辑器分开比较。
+用 `python3 tests/run_export_entry_probe.py /tmp/starport-launch --baseline /path/to/old` 在 macOS 上比较两个版本。输出目录必须是新的或空的，且位于项目外。基线传含实际贴图的旧版项目，省略时只跑当前版。需要本机的 macOS 导出模板。脚本复制资源与项目文件，为副本取独立应用名，在真实标题启动两个渲染帧后点击按钮。记录从进程的引擎时钟开始到标题、点击、进入场景、出现首弹和陨石的时间。另测抢先打开大厅与哨所。每轮交换先后，保留每次读数和中位数。设备升温、同时运行模拟器、被其他窗口遮住都会影响结果。
 
-标题布局时后台先读大厅和哨所，再读战场。首帧就会投放陨石，必须与战机同时准备。敌机、掉落与母舰光束在战机就绪后接着读。试飞如果立即用到，当前帧就取回结果。不同线程同时加载一个脚本和引用它的场景曾让哨所无法打开，`detour` 专门覆盖这个交叉点。`--cold-title` 让两端都在标题刚出现时点联机。
+如果解包所得的精灵图只有一百多字节，先核对仓库的大文件指针和本地原图摘要，恢复图片后重新导入并检查导入日志。Godot 遇到图片导入失败时也可能返回零。刚进标题与停留三秒后出击分开记录，导出包与编辑器分开比较。
+
+导出包从标题启动时，先在后台读大厅和哨所，首屏排版时接着读战场。首帧就会投放陨石，必须与战机同时准备。敌机、掉落与母舰光束在战机就绪后接着读。试飞如果立即用到，当前帧就取回结果。不同线程同时加载一个脚本和引用它的场景曾让哨所无法打开，`detour` 专门覆盖这个交叉点。`--cold-title` 让两端都在标题刚出现时点联机。
 
 只测首次出击用 `--entry`。还要用 `godot --headless --path . res://tests/battle_performance_probe.tscn -- first-wave` 按真实时间验证首颗陨石、开火、推杆、松手和首波敌阵。固定靶场单独关闭陨石，保证每轮的射击负载相同。
 

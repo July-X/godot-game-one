@@ -63,9 +63,9 @@ func _abandon() -> void:
 	var accepted: bool = not is_instance_valid(title) or title._departing
 	_check("first_touch_starts_departure", accepted)
 	# 固定帧回放会比后台预载跑得快。只在首击已受理且资源仍在读取时等真实时间。
-	if accepted and GameState.launch.waiting_for(MAIN):
+	if accepted and FlightLaunch.waiting_for(MAIN):
 		var deadline := Time.get_ticks_msec() + 10_000
-		while GameState.launch.waiting_for(MAIN) and Time.get_ticks_msec() < deadline:
+		while FlightLaunch.waiting_for(MAIN) and Time.get_ticks_msec() < deadline:
 			await get_tree().process_frame
 	if not await _scene(MAIN):
 		return

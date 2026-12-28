@@ -36,7 +36,9 @@ func _run() -> void:
 	await get_tree().scene_changed
 	if args.has("--cold-title"):
 		# 探针占了首帧，主动重放刚显示标题就进入大厅的路径。
-		var launch = GameState.get("launch")
+		var launch = get_node_or_null("/root/FlightLaunch")
+		if not launch:
+			launch = GameState.get("launch")
 		if launch != null:
 			launch.prepare()
 	get_tree().current_scene.get_node("Menu/BtnMultiplayer").pressed.emit()

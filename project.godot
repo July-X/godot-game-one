@@ -38,6 +38,7 @@ HotspotManager="*res://scripts/network/hotspot_manager.gd"
 NetworkDiscovery="*res://scripts/network/network_discovery.gd"
 HarmonyBridge="*res://scripts/network/harmony_bridge.gd"
 UpgradeDraft="*res://scripts/battle/upgrade_draft.gd"
+FlightLaunch="*res://scripts/ui/launch_scenes.gd"
 
 [display]
 

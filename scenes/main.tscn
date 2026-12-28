@@ -2,8 +2,20 @@
 
 [ext_resource type="Script" uid="uid://ynas1xbwywjy" path="res://scripts/battle/main.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/visuals/battle_backdrop.gd" id="2"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="hud"]
+[ext_resource type="PackedScene" path="res://scenes/ui/mobile_controls.tscn" id="controls"]
+[ext_resource type="PackedScene" path="res://scenes/entities/player.tscn" id="player"]
+[ext_resource type="PackedScene" path="res://scenes/entities/asteroid.tscn" id="asteroid"]
+[ext_resource type="Texture2D" path="res://assets/background/cruise.png" id="cruise"]
+[ext_resource type="Texture2D" path="res://assets/background/rift.png" id="rift"]
+[ext_resource type="Texture2D" path="res://assets/background/drift.png" id="drift"]
+
 [node name="Main" type="Node2D" unique_id=1494631403]
 script = ExtResource("1")
+_hud_scene = ExtResource("hud")
+_mobile_controls_scene = ExtResource("controls")
+_player_scene = ExtResource("player")
+_asteroid_scene = ExtResource("asteroid")
 
 [node name="Camera2D" type="Camera2D" parent="." unique_id=690873253]
 position = Vector2(640, 360)
@@ -11,6 +23,9 @@ position = Vector2(640, 360)
 [node name="Backdrop" type="CanvasLayer" parent="."]
 layer = -1
 script = ExtResource("2")
+cruise_texture = ExtResource("cruise")
+rift_texture = ExtResource("rift")
+drift_texture = ExtResource("drift")
 
 [node name="BgColor" type="ColorRect" parent="Backdrop" unique_id=1028279153]
 z_index = -20

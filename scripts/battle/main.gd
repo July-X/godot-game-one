@@ -10,8 +10,6 @@ signal guest_bullet_batch_spawned(slot: int, count: int, reliable: bool)
 
 const MotionController = preload("res://scripts/player/motion_controller.gd")
 const Boss = preload("res://scripts/battle/enemies/boss/boss_laser_cycle.gd")
-## 普通局第一帧就投放陨石。它若等待敌阵预载，会一起阻塞双端名单和首发子弹。
-const ASTEROID := preload("res://scenes/entities/asteroid.tscn")
 const FIRST_BOSS_AFTERMATH_SECONDS := 2.0
 const TRANSPORT_ENTRY_GAP := 1.1
 enum TransportOffer { BEFORE_FIRST_BOSS, WAITING_FOR_GAP, SPENT }
@@ -20,10 +18,14 @@ var _hit_effect_scene = preload("res://scenes/effects/hit_effect.tscn")
 var _bullet_scene = preload("res://scenes/entities/bullet.tscn")
 var _laser_scene = preload("res://scenes/entities/laser_bolt.tscn")
 var _wave_director_script = preload("res://scripts/battle/wave_director.gd")
-var _player_scene = preload("res://scenes/entities/player.tscn")
 const OrdinaryEnemy := preload("res://scripts/battle/enemies/enemy_state.gd")
-var _hud_scene = preload("res://scenes/ui/hud.tscn")
-var _mobile_controls_scene = preload("res://scenes/ui/mobile_controls.tscn")
+
+## 主场景为所有试飞提供相同的首帧资源。陨石跟战机一起读，不能等敌阵载入。
+@export_storage var _player_scene: PackedScene
+@export_storage var _hud_scene: PackedScene
+@export_storage var _mobile_controls_scene: PackedScene
+@export_storage var _asteroid_scene: PackedScene
+
 ## 桌面手动驾驶默认捕获鼠标，循环演示和触屏试驾不打断桌面指针。
 var capture_mouse_on_entry := true
 
@@ -285,7 +287,7 @@ func _ready() -> void:
 		_jobs = preload("res://scripts/battle/star_jobs.gd").new()
 		_jobs.name = "StarJobs"
 		add_child(_jobs)
-	GameState.launch.prepare_encounters()
+	FlightLaunch.prepare_encounters()
 	_trace_entry_load("battle_ready_done", {})
 
 func _debug_log_variant_assets() -> void:
@@ -912,7 +914,7 @@ func _try_launch_transport() -> void:
 		if not draft.is_empty() and not bool(draft.chosen):
 			return
 	_transport_offer = TransportOffer.SPENT
-	_transport = GameState.launch.encounters().ENEMY.instantiate()
+	_transport = FlightLaunch.encounters().ENEMY.instantiate()
 	_transport.is_transport = true
 	_transport.position = Vector2(-_wave_director_script.SPAWN_MARGIN, NetworkManager.battle_size(self).y * 0.26)
 	_transport.health = OrdinaryEnemy.TRANSPORT_HP
@@ -1064,7 +1066,7 @@ static func compute_post_elite_multiplier(elite_count: int) -> float:
 ## "贴脸抢输出窗口"。手感因此一章一换，而难度总量没变。
 func _spawn_enemy_at(enemy_type: int, pos: Vector2, authored_health := 0, can_drop := true,
 		duo_shear := false, sentry := false) -> CharacterBody2D:
-	var enemy = GameState.launch.encounters().ENEMY.instantiate()
+	var enemy = FlightLaunch.encounters().ENEMY.instantiate()
 	enemy.position = pos
 	enemy.enemy_type = enemy_type
 	enemy.duo_shear = duo_shear
@@ -1196,7 +1198,7 @@ func spawn_powerup_at(kind: String, world_pos: Vector2, assigned_peer_id := 0) -
 		return
 	if NetworkManager.is_online() and not multiplayer.is_server():
 		return
-	var item = GameState.launch.encounters().POWERUP.instantiate()
+	var item = FlightLaunch.encounters().POWERUP.instantiate()
 	item.position = to_local(world_pos)
 	if assigned_peer_id > 0:
 		item.set_meta("assigned_peer_id", assigned_peer_id)
@@ -1278,7 +1280,7 @@ func _rpc_request_powerup_magnet(round_id: int, entity_id: int) -> void:
 		item.start_magnet(pilot)
 
 func _spawn_asteroid() -> Area2D:
-	var asteroid = ASTEROID.instantiate()
+	var asteroid = _asteroid_scene.instantiate()
 	var side := randi() % 4
 	var screen := NetworkManager.battle_size(self)
 	match side:
@@ -1324,7 +1326,7 @@ func _spawn_elite() -> void:
 		return
 	_show_elite_warning()
 	GameState.elite_encounter_count += 1
-	_elite = GameState.launch.encounters().ELITE.instantiate()
+	_elite = FlightLaunch.encounters().ELITE.instantiate()
 	_elite.position = Vector2(_screen_center_x(), -60)
 	var elite_mult: float = 1.0 + (GameState.elite_encounter_count - 1) * 0.1
 	_elite.set_difficulty(elite_mult)
@@ -1480,7 +1482,7 @@ func _spawn_boss(level: int) -> void:
 		return
 	_enter_boss_fight_mode()
 	_boss_reward_claimed_peers.clear()
-	_boss = GameState.launch.encounters().BOSS.instantiate()
+	_boss = FlightLaunch.encounters().BOSS.instantiate()
 	_boss.position = Vector2(_screen_center_x(), -80)
 	var variant_id := _pick_boss_variant_id()
 	if _boss.has_method("set_sprite_variant"):
@@ -2158,7 +2160,7 @@ func _rpc_spawn_enemy(eid: int, etype: int, pos_x: float, pos_y: float, hp: int,
 				_apply_ordinary_enemy_state(old_node, ordinary_round, attack)
 				return
 			old_node.queue_free()
-	var enemy = GameState.launch.encounters().ENEMY.instantiate()
+	var enemy = FlightLaunch.encounters().ENEMY.instantiate()
 	enemy.name = str(eid)
 	enemy.entity_id = eid
 	enemy._is_network_ghost = true
@@ -2203,7 +2205,7 @@ func _rpc_spawn_elite(eid: int, elite_mult: float) -> void:
 		var old_node: Node = _entities[eid]
 		if is_instance_valid(old_node):
 			old_node.queue_free()
-	_elite = GameState.launch.encounters().ELITE.instantiate()
+	_elite = FlightLaunch.encounters().ELITE.instantiate()
 	_elite.name = str(eid)
 	_elite.entity_id = eid
 	_elite._is_network_ghost = true
@@ -2280,7 +2282,7 @@ func _rpc_spawn_boss(eid: int, level: int, variant_id: int, snapshot: Dictionary
 			_entities.erase(_boss.entity_id)
 			_boss.queue_free()
 		_clear_boss_laser_visual()
-		_boss = GameState.launch.encounters().BOSS.instantiate()
+		_boss = FlightLaunch.encounters().BOSS.instantiate()
 		_boss.name = str(eid)
 		_boss.entity_id = eid
 		_boss._is_network_ghost = true
@@ -2317,7 +2319,7 @@ func _rpc_spawn_powerup(round_id: int, eid: int, powerup_type: String, world_pos
 		return
 	if _despawned_entity_ids.has(eid) or is_instance_valid(_entities.get(eid)):
 		return
-	var pu = GameState.launch.encounters().POWERUP.instantiate()
+	var pu = FlightLaunch.encounters().POWERUP.instantiate()
 	pu.name = str(eid)
 	pu.entity_id = eid
 	pu._is_network_ghost = true
@@ -2435,7 +2437,7 @@ func _rpc_spawn_asteroid(eid: int, at: Vector2, size_px: int, spin: float, angle
 		var old_node: Node = _entities[eid]
 		if is_instance_valid(old_node):
 			old_node.queue_free()
-	var asteroid = ASTEROID.instantiate()
+	var asteroid = _asteroid_scene.instantiate()
 	asteroid.name = str(eid)
 	asteroid.entity_id = eid
 	asteroid.setup_ghost(size_px, spin, hp)
@@ -2847,7 +2849,7 @@ func _sync_boss_laser(stamp: int, origin: Vector2, target: Vector2, age: float, 
 	else:
 		if _boss._is_network_ghost:
 			_boss.apply_network_laser_lock(target - origin)
-		var visual: Node2D = GameState.launch.encounters().BEAM.new()
+		var visual: Node2D = FlightLaunch.encounters().BEAM.new()
 		add_child(visual)
 		visual.setup_beam(origin, target, Boss.BOSS_ULTIMATE_LASER_TRAVEL, Boss.BOSS_ULTIMATE_LASER_WIDTH, Boss.BOSS_ULTIMATE_LASER_HOLD_SECONDS, age)
 		_boss_laser_visual = visual
@@ -2872,7 +2874,7 @@ func _clear_boss_laser_visual() -> void:
 func _show_boss_ultimate_laser_charge(pos: Vector2, duration: float, age := 0.0, play_warning := true) -> Node2D:
 	if play_warning:
 		SFX.play_boss_warning()
-	var visual: Node2D = GameState.launch.encounters().BEAM.new()
+	var visual: Node2D = FlightLaunch.encounters().BEAM.new()
 	add_child(visual)
 	visual.setup_charge(pos, duration, age)
 	return visual

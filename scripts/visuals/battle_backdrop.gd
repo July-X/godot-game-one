@@ -1,9 +1,10 @@
 extends CanvasLayer
 ## 星云和天体在同一画布取样。星尘独立移动，战斗暂停时所有层一起停下。
 
-const CRUISE := preload("res://assets/background/cruise.png")
-const RIFT := preload("res://assets/background/rift.png")
-const DRIFT := preload("res://assets/background/drift.png")
+## 三张长卷由主场景并行读取，切换母舰时无需再读盘。
+@export_storage var cruise_texture: Texture2D
+@export_storage var rift_texture: Texture2D
+@export_storage var drift_texture: Texture2D
 const ORBIT := preload("res://scripts/visuals/orbit_scroll.gdshader")
 const Station := preload("res://scripts/visuals/orbital_station.gd")
 # 长卷按原画像素计速，星尘按画布像素计速。使用不同周期，避免整屏同时重复。
@@ -29,13 +30,13 @@ func _ready() -> void:
 	rng.seed = 21112026
 	_far_stars = _make_star_layer(rng, 768, 104, false)
 	_near_stars = _make_star_layer(rng, 896, 34, true)
-	_panorama.texture = CRUISE
+	_panorama.texture = cruise_texture
 	for layer: TextureRect in [_panorama, _previous]:
 		layer.stretch_mode = TextureRect.STRETCH_SCALE
 		layer.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		var mat := ShaderMaterial.new()
 		mat.shader = ORBIT
-		mat.set_shader_parameter(&"drift", DRIFT)
+		mat.set_shader_parameter(&"drift", drift_texture)
 		layer.material = mat
 	_previous.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_previous.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -48,7 +49,7 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_resize_stars)
 
 func set_boss_mode(active: bool) -> void:
-	var next := RIFT if active else CRUISE
+	var next := rift_texture if active else cruise_texture
 	if next == _panorama.texture:
 		return
 	# 快照可能在渐变中途反向切场。交换上下层，沿用屏幕上的比例，避免跳亮。
@@ -60,22 +61,22 @@ func set_boss_mode(active: bool) -> void:
 	_bind_route(_panorama)
 
 func _bind_route(layer: TextureRect) -> void:
-	layer.material.set_shader_parameter(&"rift", layer.texture == RIFT)
+	layer.material.set_shader_parameter(&"rift", layer.texture == rift_texture)
 	_update_offset(layer)
 
 func _update_offset(layer: TextureRect) -> void:
-	var y := _rift_y - RIFT_START if layer.texture == RIFT else _cruise_y
+	var y := _rift_y - RIFT_START if layer.texture == rift_texture else _cruise_y
 	layer.material.set_shader_parameter(&"scroll_px", Vector2(_cloud_y, y))
 
 func scroll(delta: float, lateral := 0.0) -> void:
-	_station.advance(delta, lateral, _panorama.texture == RIFT)
-	_cloud_y = fposmod(_cloud_y + CLOUD_SPEED * delta, DRIFT.get_height())
+	_station.advance(delta, lateral, _panorama.texture == rift_texture)
+	_cloud_y = fposmod(_cloud_y + CLOUD_SPEED * delta, drift_texture.get_height())
 	# 渐变时两条航线都在飞。退场后保存原位置，再次出现时接着走。
 	var fade_delta := minf(delta, _previous.modulate.a * FADE_SECONDS) if _previous.visible else 0.0
-	var cruise_dt := delta if _panorama.texture == CRUISE else fade_delta
-	var rift_dt := delta if _panorama.texture == RIFT else fade_delta
-	_cruise_y = fposmod(_cruise_y + CRUISE_SPEED * cruise_dt, CRUISE.get_height())
-	_rift_y = fposmod(_rift_y + RIFT_SPEED * rift_dt, RIFT.get_height())
+	var cruise_dt := delta if _panorama.texture == cruise_texture else fade_delta
+	var rift_dt := delta if _panorama.texture == rift_texture else fade_delta
+	_cruise_y = fposmod(_cruise_y + CRUISE_SPEED * cruise_dt, cruise_texture.get_height())
+	_rift_y = fposmod(_rift_y + RIFT_SPEED * rift_dt, rift_texture.get_height())
 	_update_offset(_panorama)
 	if _previous.visible:
 		_update_offset(_previous)

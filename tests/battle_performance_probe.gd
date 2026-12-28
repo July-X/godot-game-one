@@ -39,8 +39,10 @@ func _run() -> void:
 		return
 	await get_tree().scene_changed
 	var title_at := Time.get_ticks_usec()
-	# 测试场景已占用启动帧。为标题重放同一次战斗预载，旧基线没有该接口。
-	_launch = GameState.get("launch")
+	# 测试场景已占用启动帧。为标题重放同一次战斗预载，兼容 1.5.0 及更早基线。
+	_launch = get_node_or_null("/root/FlightLaunch")
+	if not _launch:
+		_launch = GameState.get("launch")
 	if _launch:
 		_launch.prepare()
 	if args.has("detour"):
@@ -148,6 +150,8 @@ func _enter(run: int, opening := false) -> bool:
 	_world = get_tree().current_scene
 	if _launch:
 		_check(not _launch.waiting_for(MAIN) and _launch._held.is_empty(), "warmup_released")
+		if _launch is Node:
+			_check(not _launch.is_processing(), "warmup_poll_stopped")
 	if _world.scene_file_path != MAIN or not is_instance_valid(_world._player):
 		_check(false, "entry")
 		return false

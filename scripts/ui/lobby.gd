@@ -378,7 +378,7 @@ func _enter_battle(rift_route: bool, remix: bool) -> void:
 		_launching = false
 		return
 	# 已确认开局后，在同一次换场里收取预载。这里跨帧等待会让客机在大厅处理发往 Main 的包。
-	GameState.launch.finish_pending()
+	FlightLaunch.finish_pending()
 	game_start_requested.emit()
 	GameState.rift_remix = rift_route and remix
 	if not GameState.rift_remix:

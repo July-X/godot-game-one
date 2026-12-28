@@ -718,7 +718,7 @@ func _presentation(boss: bool) -> bool:
 	var backdrop = _main._backdrop
 	return _main._boss_fight_active == boss and player.playing and player.max_polyphony == 1 and BGM.get_child_count() == 1 \
 		and BGM._track_gain >= 0.999 and player.stream == (BGM._boss if boss else BGM._cruise) \
-		and backdrop.get_node("Panorama").texture == (backdrop.RIFT if boss else backdrop.CRUISE)
+		and backdrop.get_node("Panorama").texture == (backdrop.rift_texture if boss else backdrop.cruise_texture)
 
 func _retry_and_leave() -> void:
 	_check("boss_defeat_returns_to_cruise_once", is_instance_valid(_main) and await _wait_until(_presentation.bind(false), 3), "")

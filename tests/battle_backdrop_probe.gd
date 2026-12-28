@@ -110,7 +110,12 @@ func _run() -> void:
 
 func _finish() -> void:
 	print("[BACKDROP] SUMMARY pass=%d failed=%d" % [_checks - _failed, _failed])
-	get_tree().quit(int(_failed > 0))
+	# 轨迹回放结束时仍在交火。先停下战场再交还音频，录影模式保留原片长。
+	if get_tree().node_added.is_connected(_on_birth):
+		get_tree().node_added.disconnect(_on_birth)
+		preload("res://tests/audio_drain.gd").quit_after_scene(get_tree(), int(_failed > 0))
+	else:
+		get_tree().quit(int(_failed > 0))
 
 func _check_flight(sky) -> void:
 	sky.scroll(1.0, 2.0)
@@ -143,9 +148,9 @@ func _check_flight(sky) -> void:
 	var after: Vector3 = left.material.get_shader_parameter(&"flight")
 	_check("station_restores_and_wraps", is_equal_approx(station.modulate.a, 1.0)
 		and after.y >= 0 and after.y < station.SPACING and is_equal_approx(after.z, -1.0))
-	_check("bounded_after_a_day", sky._cruise_y >= 0 and sky._cruise_y < sky.CRUISE.get_height()
-		and sky._rift_y >= 0 and sky._rift_y < sky.RIFT.get_height()
-		and sky._cloud_y >= 0 and sky._cloud_y < sky.DRIFT.get_height())
+	_check("bounded_after_a_day", sky._cruise_y >= 0 and sky._cruise_y < sky.cruise_texture.get_height()
+		and sky._rift_y >= 0 and sky._rift_y < sky.rift_texture.get_height()
+		and sky._cloud_y >= 0 and sky._cloud_y < sky.drift_texture.get_height())
 
 func _check_seams(sky) -> void:
 	if DisplayServer.get_name() == "headless":
@@ -155,9 +160,9 @@ func _check_seams(sky) -> void:
 	sky._near_stars.hide()
 	sky._far_stars.hide()
 	for mode in ["cruise", "drift", "station_left", "station_right", "rift"]:
-		var remaining: float = (sky.CRUISE.get_height() - sky._cruise_y) / sky.CRUISE_SPEED
+		var remaining: float = (sky.cruise_texture.get_height() - sky._cruise_y) / sky.CRUISE_SPEED
 		if mode == "drift":
-			remaining = (sky.DRIFT.get_height() - sky._cloud_y) / sky.CLOUD_SPEED
+			remaining = (sky.drift_texture.get_height() - sky._cloud_y) / sky.CLOUD_SPEED
 		elif mode.begins_with("station_"):
 			# 取已经传给显卡的航程，精确跨过当前侧哨站前后两份几何交接的帧。
 			var side: MeshInstance2D = sky._station.get_child(1 if mode == "station_left" else 3)
@@ -165,7 +170,7 @@ func _check_seams(sky) -> void:
 			remaining = (sky._station.SPACING - flight.y) / sky._station.SPEED
 		elif mode == "rift":
 			sky.set_boss_mode(true)
-			remaining = (sky.RIFT.get_height() - sky._rift_y) / sky.RIFT_SPEED
+			remaining = (sky.rift_texture.get_height() - sky._rift_y) / sky.RIFT_SPEED
 		sky.scroll(remaining - 1.0 / 120)
 		await RenderingServer.frame_post_draw
 		var before := get_viewport().get_texture().get_image()

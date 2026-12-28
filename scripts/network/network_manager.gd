@@ -192,7 +192,7 @@ func bind_battle(node: Node) -> void:
 ## 从规则预览提前加载控制器，保留到第一架飞机接手脚本引用。
 func warm_remix_pilot_scripts() -> void:
 	# 首次出击的预读已包含这两份脚本，避免主线程同时打开同一份资源。
-	if not _remix_pilot_scripts.is_empty() or GameState.launch.waiting_for(GameState.launch.BATTLE):
+	if not _remix_pilot_scripts.is_empty() or FlightLaunch.waiting_for(FlightLaunch.BATTLE):
 		return
 	var started_at := Time.get_ticks_usec()
 	for path: String in REMIX_PILOT_SCRIPTS:
