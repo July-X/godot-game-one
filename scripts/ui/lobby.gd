@@ -499,7 +499,8 @@ func _show_host_waiting(left: bool) -> void:
 	_host_detail.show()
 	if _bluetooth:
 		var label := NetworkManager.radio_label(NetworkManager.radio.radioLocalLabel())
-		_host_detail.text = "请搭档点「连接搭档」，选择「%s」。首次连接需双方确认配对。" % (label if not label.is_empty() else "本机蓝牙名称")
+		# 安卓上拉丁字母后的中文标点可能缺字，设备名放在末尾方便直接对照列表。
+		_host_detail.text = "首次配对需双方确认。请搭档在「连接搭档」中选择 %s" % (label if not label.is_empty() else "本机蓝牙名称")
 		_reveal.show()
 		_update_visibility("hidden")
 		_reveal.grab_focus()

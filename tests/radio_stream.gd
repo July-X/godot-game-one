@@ -44,7 +44,7 @@ func radioDevices() -> String:
 	return devices
 
 func radioLocalLabel() -> String:
-	return "远航号\n一队"
+	return "远航号\n一队 MatePad 11"
 
 func radioSettings(_permissions: bool) -> bool:
 	return true

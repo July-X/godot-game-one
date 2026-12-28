@@ -81,7 +81,9 @@ func _run() -> void:
 		await _wait_seconds(.08)
 		_check("visible_limited_window", "本机可见" in lobby._reveal.text
 			and "未开启" not in lobby._lbl_host_status.text and not lobby._settings.visible, lobby._reveal.text)
-		_check("local_name_shown", "远航号 一队" in lobby._host_detail.text, lobby._host_detail.text)
+		_check("local_name_shown", lobby._host_detail.text.ends_with("远航号 一队 MatePad 11")
+			and "连接搭档" in lobby._host_detail.text and "配对" in lobby._host_detail.text,
+			lobby._host_detail.text)
 		lobby._btn_back.pressed.emit()
 		await _wait_seconds(.08)
 		_check("cancel_listener", radio.session == 0 and not radio.listener.is_listening(), "")
