@@ -143,6 +143,8 @@ func _add_fighter(role: String, kind: int, station: Vector2, fire := 0, health :
 	var target := field * station + Vector2(side, 0.0)
 	var ship := _spawn_enemy_at(kind, origin, health, false)
 	ship.name = "%d-%s" % [trial_tick, role]
+	# 定点编队沿用原碰撞布局。两发贯穿弹会同帧碰到后排，去掉子区域会改变命中先后。
+	ship.get_node("Hitbox/CollisionShape2D").disabled = false
 	ship.set_physics_process(false)
 	ship.rotation = PI
 	_fighters[role] = {

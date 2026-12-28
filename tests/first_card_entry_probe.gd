@@ -201,6 +201,13 @@ func _release_stick(scene: Node, label: String) -> void:
 		and not stick._ui_root.visible)
 
 func _wait_for_scene(path: String, previous := 0) -> Node:
+	# 快速回放会在后台读盘结束前跑完 100 帧。只有标题确认过的点击可以等待读盘。
+	var title := get_tree().current_scene
+	if is_instance_valid(title) and title.scene_file_path == TITLE and title._departing:
+		var deadline := Time.get_ticks_msec() + 5000
+		while FlightLaunch.waiting_for(path) and Time.get_ticks_msec() < deadline:
+			OS.delay_msec(2)
+			await get_tree().process_frame
 	for i in 100:
 		await get_tree().process_frame
 		var scene := get_tree().current_scene
