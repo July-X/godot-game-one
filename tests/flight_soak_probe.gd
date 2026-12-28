@@ -6,6 +6,8 @@ const REPORT_MS := 30000
 const RETRY_MS := 2200
 var _target_ms := 1200000
 var _auto := false
+var _turns := false
+var _up_drags := 0
 var _world
 var _sample
 var _round := 0
@@ -32,6 +34,7 @@ func _begin() -> void:
 		return
 	var args := OS.get_cmdline_user_args()
 	_auto = not args.is_empty() and args[0] == "auto"
+	_turns = args.has("turns")
 	if _auto and args.size() > 1:
 		_target_ms = maxi(1, args[1].to_int()) * 1000
 	get_tree().current_scene = null
@@ -85,6 +88,7 @@ func _enter(world, now: int) -> void:
 	_stage = -1
 	_last_batch = -1
 	_taps = 0
+	_up_drags = 0
 	if not _first:
 		_first = now
 		_next_report = now + REPORT_MS
@@ -104,7 +108,8 @@ func _enter(world, now: int) -> void:
 
 func _drive(now: int) -> void:
 	# 按真实时间发事件，慢帧时不补发过期的拖动。
-	var stage := floori((now - _first) / 480.0) % 12
+	var beat := floori((now - _first) / 480.0)
+	var stage := beat % 12
 	if stage != _stage:
 		if stage == 0:
 			_touch(_origin, true, 0)
@@ -115,6 +120,11 @@ func _drive(now: int) -> void:
 			var dx: int = [0, 14, 88, -88, -88, 88, -14][stage]
 			drag.index = 0
 			drag.position = _origin + Vector2(dx if _host else -dx, 0)
+			# 双端长期横向射击容易错过上方的精英。轮流下移再上推，只改测试手势。
+			if _turns and stage >= 4 and (beat % 24 < 12) == _host:
+				drag.position = _origin + Vector2(0, [88, -88, -14][stage - 4])
+				if stage == 5:
+					_up_drags += 1
 			get_viewport().push_input(drag, true)
 		_stage = stage
 	var hud = _world._hud
@@ -141,6 +151,8 @@ func _touch(point: Vector2, pressed: bool, finger: int) -> void:
 
 func _report(kind: String, now: int) -> void:
 	var row: Dictionary = _sample.snapshot()
+	if _turns:
+		row.turns = _up_drags
 	row.merge({"event": kind, "round": _round, "elapsed_ms": now - _first,
 		"flight_ms": _previous_ms + row.time_ms, "duo": NetworkManager.is_online(),
 		"host": _host, "level": GameState.level, "score": GameState.score,
