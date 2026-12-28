@@ -434,4 +434,8 @@ func _finish() -> void:
 		var image: Image = _frames[label]
 		_check("capture_" + label, image.save_png(_folder.path_join(_role + "-" + label + ".png")) == OK)
 	print("[ENEMY] SUMMARY pass=%d failed=%d" % [_passed, _failed])
-	get_tree().quit(int(_failed > 0))
+	# 截图和帧间隔已封存，卸载战场时不再记录画面或强制刷新窗口。
+	set_process(false)
+	if RenderingServer.frame_post_draw.is_connected(_record_frame):
+		RenderingServer.frame_post_draw.disconnect(_record_frame)
+	preload("res://tests/audio_drain.gd").quit_after_scene(get_tree(), int(_failed > 0))
