@@ -8,6 +8,7 @@ const ORDER := [ENTRY, BATTLE]
 const ENCOUNTERS := "res://scripts/battle/encounter_assets.gd"
 var _held: Dictionary[String, PackedScene] = {}
 var _pending := ""
+var _loaded_frame := -1
 var _next := 0
 var _encounters_pending := false
 var _encounters: GDScript
@@ -38,8 +39,9 @@ func _request_next() -> void:
 		return
 	var path: String = ORDER[_next]
 	_next += 1
-	# 主场景显式声明了首帧的独立资源。只有这一项允许引擎并行加载子资源。
-	var status := ResourceLoader.load_threaded_request(path, "", path == BATTLE)
+	# 无窗口渲染器并发分配贴图句柄时会丢失引用。仍在后台读，子资源依次交给它。
+	var parallel := path == BATTLE and DisplayServer.get_name() != "headless"
+	var status := ResourceLoader.load_threaded_request(path, "", parallel)
 	if status == OK:
 		_pending = path
 		set_process(true)
@@ -55,6 +57,13 @@ func waiting_for(path: String) -> bool:
 func poll() -> void:
 	if _pending.is_empty() or ResourceLoader.load_threaded_get_status(_pending) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 		return
+	# Godot 4.6.2 报完成时后台可能还在登记路径。下一帧再收取，避免战场留在缓存。
+	# 轻量入口仍在首屏排版前交接。联机开战由 finish_pending 当场接手。
+	if _pending == BATTLE:
+		if _loaded_frame < 0:
+			_loaded_frame = Engine.get_process_frames()
+		if _loaded_frame == Engine.get_process_frames():
+			return
 	if finish_pending():
 		_request_next()
 
@@ -64,6 +73,7 @@ func finish_pending() -> bool:
 		return false
 	var path := _pending
 	_pending = ""
+	_loaded_frame = -1
 	set_process(false)
 	var resource := ResourceLoader.load_threaded_get(path)
 	if not resource:

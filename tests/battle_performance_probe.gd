@@ -26,6 +26,11 @@ func _run() -> void:
 		get_tree().quit(1)
 		return
 	var args := OS.get_cmdline_user_args()
+	if args.has("preload"):
+		await _check_preload_release()
+		print("[PERF] SUMMARY failed=%d" % _failed)
+		get_tree().quit(int(_failed != 0))
+		return
 	if args.size() == 2 and args[0] == "hulls":
 		await _capture_hulls(args[1])
 		return
@@ -96,6 +101,28 @@ func _run() -> void:
 	print("[PERF] SUMMARY failed=%d" % _failed)
 	await preload("res://tests/audio_drain.gd").finish(get_tree())
 	get_tree().quit(int(_failed != 0))
+
+## 每次启动只预读一次。用独立加载器复现连续启动，不让战场或音乐引用掩盖释放问题。
+func _check_preload_release() -> void:
+	var loader_script := load("res://scripts/ui/launch_scenes.gd") as GDScript
+	for lap in 36:
+		var loader = loader_script.new()
+		add_child(loader)
+		loader.prepare()
+		var deadline := Time.get_ticks_msec() + 15000
+		while loader.waiting_for(MAIN) and Time.get_ticks_msec() < deadline:
+			await get_tree().process_frame
+		_check(loader._held.has(MAIN) and not loader.is_processing(), "preload_ready_%d" % lap)
+		loader.release()
+		loader.queue_free()
+		await _frames(2)
+		deadline = Time.get_ticks_msec() + 250
+		while ResourceLoader.has_cached(MAIN) and Time.get_ticks_msec() < deadline:
+			await get_tree().process_frame
+		_check(not ResourceLoader.has_cached(MAIN), "preload_release_%d" % lap)
+		if _failed:
+			return
+	print("[PERF] preload released=36")
 
 func _capture_hulls(path: String) -> void:
 	# 与测速分开运行，避免提前加载敌人。每行固定一种攻击阶段，包含倾斜和旋转的外形。

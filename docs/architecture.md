@@ -236,6 +236,8 @@ Android 的 `FlightRadioPlugin.java` 负责权限、系统配对和蓝牙连接�
 | `UpgradeDraft` | `scripts/battle/upgrade_draft.gd` | 升级选卡、超时及同步 |
 | `FlightLaunch` | `scripts/ui/launch_scenes.gd` | 最后注册，负责跨标题和大厅的后台读取，交接后停止轮询 |
 
+主战场报告完成后，标题在下一帧取回资源。收到开战或退出通知时仍同步收取。无窗口渲染器只用一个后台任务读取战场，图形窗口与手机继续并行读图。[预载释放检查](performance.md#只加载再释放)
+
 ### 3.1 GameState（`game_state.gd`）
 
 所有数值状态的唯一真理源，**按 peer_id 独立存储**（`_player_states`，key 为 peer_id 字符串），
