@@ -1,4 +1,4 @@
-extends CharacterBody2D
+extends "res://scripts/battle/enemies/boss/boss_laser_cycle.gd"
 
 const Palette := preload("res://scripts/visuals/palette.gd")
 
@@ -10,9 +10,6 @@ signal route_flank_hit(at: Vector2, slot: int, shield_before: float, shield_afte
 signal route_duo_success(stamp: int, marked: int, wing: int)
 
 enum State { IDLE, CIRCLE, ATTACK, RETREAT, ENRAGED }
-enum AttackWindow { UNKNOWN, OPEN, CHARGING, SWEEP, HOLD }
-const ATTACK_WINDOW_LABELS := ["", "", "激光蓄力", "激光推进", "激光持续"]
-const WINDOWS_PER_CYCLE := AttackWindow.HOLD - AttackWindow.OPEN + 1
 enum ShieldPhase { RAISED, EXPOSED, RECHARGING }
 const SHIELD_PHASE_COUNT := 3
 const FirstBossCues := preload("res://scripts/visuals/first_boss_cues.gd")
@@ -34,52 +31,12 @@ var _circle_radius: float = 220.0
 var _entry_tween: Tween = null
 var _hit_recoil_tween: Tween = null
 var _hit_flash_tween: Tween = null
-var entity_id: int = 0
-var _network_window_stamp := -1
-var _finished_laser_cycles := 0
-
-func get_entity_id() -> int:
-	return entity_id
 
 func get_network_health() -> float:
 	return _health
 
 func get_network_max_health() -> float:
 	return _max_health
-
-func get_attack_window() -> AttackWindow:
-	if _is_network_ghost:
-		return window_from_stamp(_network_window_stamp)
-	if _ultimate_laser_charging:
-		return AttackWindow.CHARGING
-	if not _ultimate_laser_firing:
-		return AttackWindow.OPEN
-	return AttackWindow.SWEEP if _ultimate_laser_fire_timer > BOSS_ULTIMATE_LASER_HOLD_SECONDS else AttackWindow.HOLD
-
-static func window_from_stamp(stamp: int) -> AttackWindow:
-	if stamp < 0:
-		return AttackWindow.UNKNOWN
-	return (AttackWindow.OPEN + stamp % WINDOWS_PER_CYCLE) as AttackWindow
-
-## Uses the same authoritative window on the host and the replicated window on the guest.
-func uses_steady_hit_feedback() -> bool:
-	return get_attack_window() >= AttackWindow.CHARGING
-
-func get_attack_window_stamp() -> int:
-	if _is_network_ghost:
-		return _network_window_stamp
-	return _finished_laser_cycles * WINDOWS_PER_CYCLE + get_attack_window() - AttackWindow.OPEN
-
-func apply_network_attack_window(stamp: int) -> void:
-	_network_window_stamp = stamp
-	if get_attack_window() == AttackWindow.OPEN:
-		_laser_locked_direction = Vector2.ZERO
-	queue_redraw()
-
-func get_laser_visual_age() -> float:
-	if _ultimate_laser_charging:
-		return BOSS_ULTIMATE_LASER_CHARGE - _ultimate_laser_charge_timer
-	return BOSS_ULTIMATE_LASER_TRAVEL + BOSS_ULTIMATE_LASER_HOLD_SECONDS - _ultimate_laser_fire_timer
 
 func get_network_level() -> int:
 	return _level
@@ -149,7 +106,6 @@ func apply_network_boss_shield(stamp: int, hp: float, max_hp: float) -> bool:
 	queue_redraw()
 	return advanced
 
-var _is_network_ghost: bool = false
 var _recharge_art_age := 0.0
 var _local_lock_art_age := 0.0
 var _sprite_variant_id: int = 0
@@ -178,13 +134,6 @@ var _shield_stamp := -1
 var _exposure_left := 0.0
 var _first_exposure_bonus := 0.0
 var _laser_used_this_shield := false
-var _laser_locked_direction := Vector2.ZERO
-var _ultimate_laser_charging: bool = false
-var _ultimate_laser_firing: bool = false
-var _ultimate_laser_charge_timer: float = 0.0
-var _ultimate_laser_fire_timer: float = 0.0
-var _ultimate_laser_start: Vector2 = Vector2.ZERO
-var _ultimate_laser_end: Vector2 = Vector2.ZERO
 var _laser_dot_by_slot: Dictionary[int, float] = {}
 var _coop_encounter := false
 var _route_inducement := false
@@ -238,10 +187,6 @@ const BOSS_EXPOSED_DAMAGE_MULTIPLIER := 2.2
 const BOSS_RECHARGE_WARNING := 0.8
 const BOSS_ATTACK_GAP_LIMIT := 2.0
 const BOSS_LASER_AIM_LOCK := 0.55
-const BOSS_ULTIMATE_LASER_CHARGE: float = 2.0
-const BOSS_ULTIMATE_LASER_TRAVEL: float = 3.0
-const BOSS_ULTIMATE_LASER_WIDTH: float = 110.0
-const BOSS_ULTIMATE_LASER_HOLD_SECONDS: float = 10.0
 const BOSS_ULTIMATE_LASER_DOT_HP_PER_SEC: float = 10.0
 const ULTIMATE_LASER_INNER_RATIO: float = 0.3
 const CORE_EXPOSURE_SECONDS := 0.35

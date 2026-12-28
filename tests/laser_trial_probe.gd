@@ -12,6 +12,10 @@ var _failed := 0
 var _passed := 0
 var _capture := ""
 var _realtime := false
+var _sim_time := 0.0
+
+func _physics_process(delta: float) -> void:
+	_sim_time += delta
 
 func _ready() -> void:
 	process_priority = 100
@@ -46,9 +50,9 @@ func _run() -> void:
 		var ordinary := await _fly(Main, route)
 		var practice := await _fly(Trial, route)
 		if _realtime:
-			# 保留受击定格时，墙钟和物理时钟的相位会差一帧。比首击前的轨迹与最终损失。
+			# 每次定格跨过多少物理帧取决于墙钟相位。各阶段实际时长在 _fly 中独立核对。
 			_check("outer_live", ordinary.slice(0, 150) == practice.slice(0, 150)
-				and ordinary.back() == practice.back() and absi(ordinary.size() - practice.size()) <= 6)
+				and ordinary.back() == practice.back() and practice.back() == [44, 4])
 		else:
 			_check(route + "_same_frames", ordinary == practice)
 	await _menu()
@@ -87,6 +91,8 @@ func _fly(scene: PackedScene, route: String) -> Array:
 	var pilot = world._player
 	var log: Array = []
 	var edges := {}
+	var times := {}
+	_sim_time = 0.0
 	var tick := 0
 	var visual_matches := true
 	var label := route + ("_trial" if trial else "_ordinary")
@@ -98,6 +104,8 @@ func _fly(scene: PackedScene, route: String) -> Array:
 		var stage: String = "locked" if locked and window == Boss.AttackWindow.CHARGING else Boss.ATTACK_WINDOW_LABELS[window]
 		if not edges.has(stage):
 			edges[stage] = tick
+			if not times.has(window):
+				times[window] = _sim_time
 		if window >= Boss.AttackWindow.SWEEP:
 			visual_matches = visual_matches and is_instance_valid(visual) and visual._beam_start == boss._ultimate_laser_start \
 				and visual._beam_end == boss._ultimate_laser_end and visual._beam_width == Boss.BOSS_ULTIMATE_LASER_WIDTH
@@ -120,6 +128,13 @@ func _fly(scene: PackedScene, route: String) -> Array:
 		tick += 1
 	log.append([GameState.current_health, GameState.shield_layers])
 	print("[LASER] ", label, " edges=", edges, " end=", tick, " final=", log.back())
+	if _realtime:
+		var fire: float = times.get(Boss.AttackWindow.SWEEP, -1.0)
+		var hold: float = times.get(Boss.AttackWindow.HOLD, -1.0)
+		var frame := 1.0 / Engine.physics_ticks_per_second + 0.00001
+		print("[LASER] ", label, " charge=", fire, " travel=", hold - fire, " hold=", _sim_time - hold)
+		_check(label + "_durations", absf(fire - 2.0) <= frame and absf(hold - fire - 3.0) <= frame
+			and absf(_sim_time - hold - 10.0) <= frame)
 	_check(label + "_real_beam", visual_matches and edges.get("locked", -1) in [87, 88]
 		and edges.get("激光推进", -1) in [120, 121])
 	match route:

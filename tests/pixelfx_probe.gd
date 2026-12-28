@@ -129,7 +129,7 @@ func _process(_delta: float) -> void:
 		if DisplayServer.get_name() != "headless":
 			await _check_restarted_pixels()
 		print("[PixelFX] SUMMARY pass=%d failed=%d" % [checks - failed, failed])
-		get_tree().quit(1 if failed else 0)
+		preload("res://tests/audio_drain.gd").quit_after_scene(get_tree(), 1 if failed else 0)
 
 func _ordinary_method(fx: Node) -> String:
 	# 同一份夹具也运行在 0939598，彼时只有 start()。

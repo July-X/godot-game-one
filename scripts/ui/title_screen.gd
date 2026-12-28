@@ -17,6 +17,11 @@ var _departing := false
 var _quit_before_scores := true
 var _closing_scores := false
 
+func _enter_tree() -> void:
+	# 字体和首屏控件排版时先读两个入口。子视图中的标题预览不参与换场。
+	if Engine.get_process_frames() == 0 and get_tree().current_scene == self:
+		GameState.launch.prepare()
+
 func _ready() -> void:
 	BGM.play_title()
 	if NetworkManager.uses_bluetooth():
@@ -78,8 +83,7 @@ func _ready() -> void:
 	# or lobby must not reload the splash texture or cover the menu.
 	if Engine.get_process_frames() == 0 and get_tree().current_scene == self:
 		add_child(preload("res://scripts/ui/launch_veil.gd").new())
-		# 标题首帧呈现以后才在后台读取战斗资源。返航不再占用加载线程。
-		RenderingServer.frame_post_draw.connect(GameState.launch.prepare, CONNECT_ONE_SHOT)
+		GameState.launch.poll()
 
 func _bind_paired(button: Button, number: String) -> void:
 	button.text = RouteRules.PAIRED[number].room + " · 仅双人"

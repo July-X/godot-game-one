@@ -33,8 +33,7 @@ func _run() -> void:
 	if FileAccess.file_exists(_file):
 		_check("remove_private_fixture", DirAccess.remove_absolute(_file) == OK)
 	print("[FLIGHT_MENU] SUMMARY pass=%d failed=%d" % [_passed, _failed])
-	await preload("res://tests/audio_drain.gd").finish(get_tree())
-	get_tree().quit(int(_failed != 0))
+	preload("res://tests/audio_drain.gd").quit_after_scene(get_tree(), int(_failed != 0))
 
 func _check_storage() -> void:
 	var board := History.new()

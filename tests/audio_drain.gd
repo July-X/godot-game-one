@@ -16,7 +16,9 @@ static func quit_after_scene(tree: SceneTree, status: int) -> void:
 	tree.multiplayer_poll = false
 	var scene := tree.current_scene
 	if is_instance_valid(scene):
-		tree.current_scene = null
+		# 检查可能在 physics_frame 信号中结束。此时战机尚未执行本帧自动开火。
+		# 先停战场，交给引擎在帧尾一并移除节点与 current_scene 引用。
+		scene.process_mode = Node.PROCESS_MODE_DISABLED
 		scene.queue_free()
 		await tree.process_frame
 		await tree.process_frame

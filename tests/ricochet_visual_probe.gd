@@ -89,7 +89,7 @@ func _run_probe() -> void:
 	await _verify_reflected_hit(true, 445.0)
 	await get_tree().create_timer(0.45).timeout
 	print("[RICOCHET] SUMMARY pass=%d failed=%d" % [_passed, _failed])
-	get_tree().quit(int(_failed > 0 or _passed != 16))
+	preload("res://tests/audio_drain.gd").quit_after_scene(get_tree(), int(_failed > 0 or _passed != 16))
 
 
 func _verify_reflected_hit(laser: bool, y: float) -> void:
@@ -149,7 +149,7 @@ func _capture_fixture(path: String) -> void:
 	await RenderingServer.frame_post_draw
 	var err := get_viewport().get_texture().get_image().save_png(path)
 	print("[RICOCHET] capture=%s err=%d" % [path, err])
-	get_tree().quit(int(err != OK))
+	preload("res://tests/audio_drain.gd").quit_after_scene(get_tree(), int(err != OK))
 
 
 func _check(label: String, ok: bool) -> void:

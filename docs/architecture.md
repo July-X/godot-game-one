@@ -702,11 +702,13 @@ Main 在房主和加入端的 `_rpc_set_boss_bg` 里应用同一个阶段值并�
 
 | 优化项 | 位置 | 说明 |
 |--------|------|------|
-| 首次出击 | `ui/title_screen.gd`、`ui/launch_scenes.gd`、`battle/game_state.gd`、`player/player.gd` | 标题首帧后依次预读大厅、哨所和战场，连同四个机载组件。跨场景保留资源，战斗接手后解除引用 |
+| 首次出击 | `ui/title_screen.gd`、`ui/launch_scenes.gd`、`ui/entry_scenes.gd` | 标题布局时先在后台读大厅和哨所。两个菜单可用后接着读主战场。菜单和战场分开交接，进入大厅不用等战场 |
+| 首波前的准备 | `battle/encounter_assets.gd`、`battle/enemies/enemy_state.gd`、`battle/enemies/boss/boss_laser_cycle.gd` | 主战场直接引用首帧陨石、敌机状态和激光时序。战机可用后继续加载敌机、掉落和光束。如果试飞立即需要这些资源，在当前帧取回同一份结果 |
 | 普通机绘制 | `battle/enemies/ordinary_enemy_visual.gd`、`hull_batch.gd` | 巡航按机型和尾焰帧复用三角形，逐架算投影偏移。炮口预警单独绘制与计时 |
 | 追踪贯穿 | `battle/projectiles/bullet.gd` | 单次选敌只取一次弹体坐标，优先判断距离，再排除已穿过的目标 |
 | 补给显示 | `ui/hud.gd` | 复用机体的扩散、射速和威力条，母舰强化变化时单独更新 |
-| 性能回放 | `tests/battle_performance_probe.gd`、同名场景、`tests/run_battle_performance_probe.py` | 交替运行两个项目，先核对工作量，再统计慢帧和内存 |
+| 性能回放 | `tests/battle_performance_probe.gd`、同名场景、`tests/run_battle_performance_probe.py` | 交替运行两个项目，先核对工作量，再统计慢帧和内存。光束独立点火和高火力交火分段测 |
+| 追踪回路 | `battle/pool.gd`、`battle/projectiles/bullet.gd`、`tests/homing_probe.gd` 与同名场景 | 只在敌机名单和顺序都相同时复用筛过类型的候选。每颗弹仍用当下的位置和各自的贯穿记录转向 |
 | 星空平铺贴图 | `main.gd` `_build_star_tile()` | 305 节点 → 3 节点 |
 | 渲染后端 | `project.godot` | GL Compatibility，比 Forward+ 快 2.7 倍 |
 | 物理插值 | `project.godot` | 120fps 渲染下补中间帧 |

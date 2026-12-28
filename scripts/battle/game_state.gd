@@ -183,7 +183,7 @@ func _physics_process(delta: float) -> void:
 		overdrive_left = maxf(0.0, overdrive_left - delta)
 
 func _exit_tree() -> void:
-	launch.release()
+	launch.shutdown()
 
 func _process(delta: float) -> void:
 	launch.poll()

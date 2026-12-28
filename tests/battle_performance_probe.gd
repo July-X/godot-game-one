@@ -22,6 +22,9 @@ func _process(_delta: float) -> void:
 
 func _run() -> void:
 	_check(FlightPaint._file.is_empty() and Leaderboard._file.is_empty(), "isolated")
+	if _failed:
+		get_tree().quit(1)
+		return
 	var args := OS.get_cmdline_user_args()
 	if args.size() == 2 and args[0] == "hulls":
 		await _capture_hulls(args[1])
@@ -35,6 +38,7 @@ func _run() -> void:
 		get_tree().quit(1)
 		return
 	await get_tree().scene_changed
+	var title_at := Time.get_ticks_usec()
 	# 测试场景已占用启动帧。为标题重放同一次战斗预载，旧基线没有该接口。
 	_launch = GameState.get("launch")
 	if _launch:
@@ -51,16 +55,27 @@ func _run() -> void:
 		while Time.get_ticks_msec() < until:
 			await get_tree().process_frame
 			OS.delay_msec(8)
-	await _frames(30)
-	await _measure("title", 120)
+	var opening := args.has("first-wave")
+	if opening:
+		await _frames(2)
+	else:
+		await _frames(30)
+		await _measure("title", 120)
 	var start_orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 	var title_nodes := get_tree().get_node_count()
 	var flights := 20 if args.has("soak") else 3
+	if args.has("entry") or opening:
+		flights = 1
 	for run in flights:
-		if not await _enter(run):
+		if not await _enter(run, opening):
 			get_tree().quit(1)
 			return
-		if run == 0:
+		if args.has("entry") or opening:
+			# 两段都记，防止等待被挪到标题出现之前。
+			_report("startup", {"title_ms": title_at * .001, "active_ms": Time.get_ticks_usec() * .001})
+			if opening:
+				await _first_wave()
+		elif run == 0:
 			await _battle()
 		elif run == 1:
 			await _collect()
@@ -70,7 +85,9 @@ func _run() -> void:
 		await get_tree().scene_changed
 		await _frames(8)
 		_report("return%d" % run, {})
-		_check(get_tree().get_node_count() == title_nodes, "title_nodes")
+		# 直接按下出击时首屏遮罩可能还在，返航时不会再显示。
+		_check(get_tree().get_node_count() == title_nodes or
+			(opening and get_tree().get_node_count() == title_nodes - 1), "title_nodes")
 		_check(Pool._active.is_empty() and get_tree().current_scene.scene_file_path == TITLE
 			and not GameState.game_running and Leaderboard.get_entries().is_empty(), "clean_return")
 	_check(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) <= start_orphans, "no_orphans")
@@ -114,7 +131,7 @@ func _capture_hulls(path: String) -> void:
 	_check(picture.save_png(path) == OK, "capture")
 	get_tree().quit(int(_failed != 0))
 
-func _enter(run: int) -> bool:
+func _enter(run: int, opening := false) -> bool:
 	seed(SEED)
 	var start := Time.get_ticks_usec()
 	var title := get_tree().current_scene
@@ -138,17 +155,61 @@ func _enter(run: int) -> bool:
 	_world._player.set_process_unhandled_input(false)
 	_world._player._motion.mobile_mode = true
 	_world._spawn_mobile_controls()
+	var stick := _world.get_node("MobileControls") as CanvasLayer
+	if not stick.move_input.is_connected(_world._player._motion.handle_mobile_move):
+		stick.move_input.connect(_world._player._motion.handle_mobile_move)
 	_world._hud._layout_battle_hud()
 	_world._hud._update_platform_hints()
-	_world._wave_director._cooldown = INF
-	_world._asteroid_timer = INF
+	if opening:
+		_world._wave_director._rng.seed = SEED
+	else:
+		_world._wave_director._cooldown = INF
+	var direct := opening or OS.get_cmdline_user_args().has("entry")
+	if not direct:
+		_world._asteroid_timer = INF
 	_world._jobs.left = 90.0
 	_world._player._invincible_timer = 1000.0
 	# 擦弹加速按真实时间衰减。对照时固定主炮间隔，防止耗时影响下一轮出弹量。
 	_world._player._graze_area.monitoring = false
 	await _frames(2)
 	_report("entry%d" % run, {"elapsed_ms": (Time.get_ticks_usec() - start) / 1000.0})
+	if direct:
+		_check(get_tree().has_group("asteroids"), "first_asteroid")
 	return true
+
+func _first_wave() -> void:
+	# 用正常帧率启动，首波按真实导演出场。首帧就推杆，排除后台加载阻塞移动和射击。
+	var at := Time.get_ticks_usec()
+	var previous := at
+	var worst := 0
+	var start_x: float = _world._player.position.x
+	var moved := 0
+	var shot := 0
+	var touch := InputEventScreenTouch.new()
+	touch.position = Vector2(160, 520)
+	touch.pressed = true
+	get_viewport().push_input(touch, true)
+	var drag := InputEventScreenDrag.new()
+	drag.position = touch.position + Vector2(84, 0)
+	get_viewport().push_input(drag, true)
+	while Time.get_ticks_usec() - at < 6000000:
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		var step := now - previous
+		worst = maxi(worst, step)
+		previous = now
+		if moved == 0 and _world._player.position.x > start_x:
+			moved = now - at
+			touch.pressed = false
+			get_viewport().push_input(touch, true)
+		if shot == 0 and get_tree().has_group("player_bullets"):
+			shot = now - at
+		if get_tree().has_group("enemies"):
+			_report("first_wave", {"spawn_ms": (now - at) * .001, "spawn_frame_ms": step * .001,
+				"worst_ms": worst * .001, "moved_ms": moved * .001, "shot_ms": shot * .001})
+			_check(moved > 0 and shot > 0 and _world._player.velocity.is_zero_approx(), "ready_before_wave")
+			return
+	_check(false, "first_wave_missing")
 
 func _battle() -> void:
 	await _frames(60)
@@ -191,6 +252,18 @@ func _battle() -> void:
 	await _measure("beam", 300)
 	_check(GameState.game_running and is_instance_valid(boss), "alive")
 	_check(_world._hud._powerup_display.get_child_count() == 3, "bonus_header_cleared")
+	# 单独保留上面的低火力对照。这里让光束持续时也有高射速、追踪和破盾火花。
+	# 靶舰与前两段靶机一样留足耐久，避免提前破盾让某一轮少画几秒。
+	boss._max_shield_hp = 100000.0
+	boss._shield_hp = boss._max_shield_hp
+	state.shoot_speed_level = GameState.RATE_CAP
+	state.shoot_level = GameState.SPREAD_CAP
+	state.extra_bullet_count = 7
+	GameState.apply_card(1, "homing")
+	await _frames(70)
+	await _measure("crossfire", 300, true)
+	_check(boss._ultimate_laser_firing and boss.get_shield_hp() == 99452
+		and [_shots, _hits, _peak] == [1024, 128, 529], "crossfire_workload")
 
 func _collect() -> void:
 	var samples := PackedInt64Array()
@@ -231,7 +304,7 @@ func _measure(stage: String, count: int, volleys := false) -> void:
 	var samples := PackedInt64Array()
 	samples.resize(count)
 	var draws := 0
-	var slow := 0
+	var slow_indices := PackedInt32Array()
 	var rendered := Engine.get_frames_drawn()
 	get_tree().node_added.connect(_observe)
 	var last := Time.get_ticks_usec()
@@ -241,19 +314,27 @@ func _measure(stage: String, count: int, volleys := false) -> void:
 		await get_tree().process_frame
 		var now := Time.get_ticks_usec()
 		samples[frame] = now - last
-		if samples[frame] > 16667:
-			slow += 1
 		last = now
 		_peak = maxi(_peak, Pool._active.size())
 		draws += int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 	get_tree().node_added.disconnect(_observe)
+	# 采样结束后再整理慢帧，保留阶段内帧号，便于核对尖峰是否总出现在同一波齐射。
+	var worst := 0
+	for i in count:
+		if samples[i] > 16667:
+			slow_indices.append(i)
+		if samples[i] > samples[worst]:
+			worst = i
 	samples.sort()
 	var remaining := 0
 	for enemy in get_tree().get_nodes_in_group("ordinary_enemies"):
 		remaining += enemy.health
-	if volleys:
+	if stage == "crossfire":
+		remaining = roundi(_world._boss.get_shield_hp())
+	elif volleys:
 		_check(remaining == (1994012 if stage == "barrage" else 1979204), stage + "_damage")
-	_report(stage, {"frames": count, "rendered": Engine.get_frames_drawn() - rendered, "over_budget": slow,
+	_report(stage, {"frames": count, "rendered": Engine.get_frames_drawn() - rendered, "over_budget": slow_indices.size(),
+		"slow_indices": slow_indices, "max_index": worst,
 		"peak_active": _peak, "shots": _shots, "hits": _hits, "hp": remaining,
 		"draws": snappedf(float(draws) / count, .1), "p50_ms": samples[count / 2] * .001,
 		"p95_ms": samples[ceili(count * .95) - 1] * .001, "p99_ms": samples[ceili(count * .99) - 1] * .001,

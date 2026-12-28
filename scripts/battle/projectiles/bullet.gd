@@ -112,6 +112,8 @@ func setup(pos: Vector2, angle: float, damage: float, is_player: bool, level: in
 	rotation = angle + PI * 0.5
 	_damage = damage
 	_is_player_bullet = is_player
+	# 第 3 层是普通敌机和精英。第 1 层有战机与母舰，敌我两种子弹都保留。
+	set_collision_mask_value(3, is_player)
 	_has_bounced = false
 	_level = level
 	_speed = speed
@@ -170,10 +172,7 @@ func _steer_to_nearest_enemy(delta: float) -> void:
 	var best: Node2D = null
 	var best_d: float = 420.0
 	var origin := global_position
-	for node: Node in get_tree().get_nodes_in_group(&"enemies"):
-		var enemy := node as Node2D
-		if not enemy:
-			continue
+	for enemy: Node2D in Pool.homing_targets():
 		var d := origin.distance_to(enemy.global_position)
 		if d < best_d and not _pierced.has(enemy):
 			best_d = d

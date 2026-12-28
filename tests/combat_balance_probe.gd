@@ -150,6 +150,8 @@ func _check_launch() -> void:
 	for player in [false, true]:
 		shot.reset()
 		shot.setup(origin, 0.0, 1.0, player, 1, 600.0)
+		_check("reuse_collision_layers_%s" % player, shot.get_collision_mask_value(1)
+			and shot.get_collision_mask_value(3) == player)
 		shot._physics_process(0.05)
 		_check("reuse_constant_player_%s" % player, shot._launch_age < 0 and shot.ordinary_enemy_round == 0
 			and shot.position.is_equal_approx(origin + Vector2(30, 0)))

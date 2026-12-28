@@ -17,6 +17,7 @@ var _travel_time := 0.0
 var _beam_start := Vector2.ZERO
 var _beam_end := Vector2.ZERO
 var _beam_width := 0.0
+var _draw_length := 0.0
 var _charge_direction := Vector2.ZERO
 
 func _ready() -> void:
@@ -44,9 +45,14 @@ func setup_beam(from: Vector2, to: Vector2, travel_time: float, width: float, ho
 	beam.set_shader_parameter("outer_radius", width * 0.5)
 	beam.set_shader_parameter("core_radius", width * 0.5 * Boss.ULTIMATE_LASER_INNER_RATIO)
 	material = beam
+	_draw_length = 0.0
+	_update_beam()
 
 func advance_to_age(age: float) -> void:
-	_age = maxf(age, _age)
+	if age > _age:
+		_age = age
+		if _mode == VisualMode.BEAM:
+			_update_beam()
 
 func set_charge_direction(direction: Vector2) -> void:
 	_charge_direction = direction.normalized()
@@ -64,11 +70,16 @@ func finish_beam() -> bool:
 	return true
 
 func _process(delta: float) -> void:
+	var previous := _age
 	if _mode != VisualMode.COOLING and is_instance_valid(authority_boss):
 		_age = authority_boss.get_laser_visual_age()
 	else:
 		_age += delta
-	if _mode != VisualMode.BEAM and _age >= _duration:
+	if _mode == VisualMode.BEAM:
+		if _age != previous:
+			_update_beam()
+		return
+	if _age >= _duration:
 		queue_free()
 	queue_redraw()
 
@@ -128,19 +139,28 @@ func _draw_charge() -> void:
 		var point := (Vector2.from_angle(arc) * radius).snapped(PIXEL)
 		draw_rect(Rect2(point, PIXEL), Color(AMBER, level * (1.0 - beat) * 0.72))
 
-func _draw_beam() -> void:
+## 推进结束后矩形不变，仍按房主时钟更新焰纹和退火。到期立即清除旧绘制命令。
+func _update_beam() -> void:
 	var path_length := _beam_start.distance_to(_beam_end) * clampf(_age / _travel_time, 0.0, 1.0)
 	if path_length * path_length <= 0.001 or _age >= _duration:
+		_draw_length = 0.0
+		queue_redraw()
 		return
 	var beam := material as ShaderMaterial
-	var radius := _beam_width * 0.5
-	beam.set_shader_parameter("path_length", path_length)
+	if _draw_length != path_length:
+		_draw_length = path_length
+		beam.set_shader_parameter("path_length", path_length)
+		queue_redraw()
 	beam.set_shader_parameter("age", _age)
 	# The same authoritative or recovered beam age drives the exit; no extra event or timer.
 	var wind_down := minf(WIND_DOWN_SECONDS, _duration - _travel_time)
 	var elapsed := _age - (_duration - wind_down)
 	beam.set_shader_parameter("wind_down", clampf(elapsed / wind_down, 0.0, 1.0) if wind_down > 0.0 else 0.0)
-	draw_rect(Rect2(-radius, -radius, path_length + 2.0 * radius, _beam_width), Color.WHITE)
+
+func _draw_beam() -> void:
+	if _draw_length > 0.0:
+		var radius := _beam_width * 0.5
+		draw_rect(Rect2(-radius, -radius, _draw_length + 2.0 * radius, _beam_width), Color.WHITE)
 
 func _draw_cooling() -> void:
 	var heat := 1.0 - clampf(_age / _duration, 0.0, 1.0)

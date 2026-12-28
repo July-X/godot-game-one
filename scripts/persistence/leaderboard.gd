@@ -10,9 +10,7 @@ var save_error := false
 
 func _ready() -> void:
 	# 和哨所一样，试飞预览和从测试场景跳到标题的进程都只用内存。
-	var first := get_tree().current_scene
-	if first != null and DisplayServer.get_name() != "headless" \
-			and first.scene_file_path == ProjectSettings.get_setting("application/run/main_scene"):
+	if FlightPaint.is_player_launch():
 		open_history(FILE)
 
 func open_history(path: String) -> void:

@@ -13,12 +13,14 @@ var _file := ""
 var save_error := false
 
 func _ready() -> void:
-	# The entry probes can switch to the real title before the first rendered frame.
-	# At autoload readiness only the original scene is present, before its _ready.
-	var first := get_tree().current_scene
-	if first != null and DisplayServer.get_name() != "headless" \
-			and first.scene_file_path == ProjectSettings.get_setting("application/run/main_scene"):
+	if is_player_launch():
 		open_profile()
+
+## 只在自动加载节点就绪时检查原始入口。独立测试包也可以有自己的 main_scene。
+func is_player_launch() -> bool:
+	var first := get_tree().current_scene
+	return first != null and DisplayServer.get_name() != "headless" \
+		and first.scene_file_path == "res://scenes/ui/title_screen.tscn"
 
 func open_profile(path: String = PROFILE) -> void:
 	if path == _file:

@@ -23,6 +23,27 @@ extends Node
 
 ## { node_instance : type_name }，只用于 reset_all 时批量回收
 var _active: Dictionary = {}
+var _members: Array[Node] = []
+var _targets: Array[Node2D] = []
+
+func _ready() -> void:
+	get_tree().scene_changed.connect(_clear_targets)
+
+func _clear_targets() -> void:
+	_members.clear()
+	_targets.clear()
+
+## 同一物理帧内也可能换机或重排。比较完整名单，省去逐弹逐架的类型转换。
+## 位置由子弹实时读取，不能跨弹共用坐标或最近目标。
+func homing_targets() -> Array[Node2D]:
+	var members := get_tree().get_nodes_in_group(&"enemies")
+	if members != _members:
+		_members = members
+		_targets.clear()
+		for member in members:
+			if member is Node2D:
+				_targets.append(member)
+	return _targets
 
 ## 取用节点。_scene 参数保留是为了兼容既有调用点（acquire 一律显式传场景），
 ## 同时避免 UNUSED_PARAMETER 警告。
@@ -65,6 +86,7 @@ func release(node: Node) -> void:
 
 ## 清空所有在途节点（断线回退单机 / 结算时调用）
 func reset_all() -> void:
+	_clear_targets()
 	for node in _active.keys():
 		if is_instance_valid(node):
 			node.queue_free()
