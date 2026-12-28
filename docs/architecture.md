@@ -6,6 +6,8 @@
 
 只有这场试飞在断线后保留回声弹的飞行进度。接应者、击毁者和已发弹数随委托快照恢复，终局只重现结果。`tests/escort_probe.gd` 与 `tests/run_escort_probe.py` 从真实大厅启动双进程，复跑两端输入、判定与重连。
 
+超时复盘直接读委托快照的 `hp` 和接应者。左锁对应 `hp.x`，右锁对应 `hp.y`。两台设备各自生成提示，协议 14 保持不变。试飞重试与返回沿用 `battle_menu.gd` 的多点触摸处理。结算后断开连接时，战斗菜单接管系统返回。
+
 ## 本机诊断
 
 `tests/run_export_entry_probe.py` 只向独立的 macOS 导出副本注册 `tests/export_entry_probe.gd`，用标题页原有按钮检查真实出击、联机大厅和哨所。测试脚本不进入交付包。

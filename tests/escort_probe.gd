@@ -7,6 +7,14 @@ const STICK := Vector2(138, 558)
 const Radio := preload("res://tests/radio_stream.gd")
 var _radio: Radio
 const TITLE := "res://scenes/ui/title_screen.tscn"
+const TIMEOUTS := {
+	"timeout-locked": "还剩 2 把锁",
+	"timeout-left": "只剩左边的锁",
+	"timeout-right": "只剩右边的锁",
+	"timeout": "双锁已开，还需进圈接人",
+	"timeout-cover": "双锁已开，还需进圈接人",
+	"timeout-retry": "双锁已开，还需进圈接人",
+}
 var _mode: String
 var _host: bool
 var _folder: String
@@ -23,6 +31,7 @@ var _wire := 0
 var _slot := 0
 var _lost_ack := false
 var _recording := false
+var _first_button := Vector2.INF
 
 func _run() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -52,10 +61,16 @@ func _run() -> void:
 			await _leave()
 		elif _mode == "link-timeout":
 			await _lost_partner()
+		elif _mode == "retry-in-flight":
+			await _retry()
 		else:
 			await _fly(_mode)
-			if _mode == "retry" and is_instance_valid(_trial):
+			if _mode in ["retry", "timeout-retry"] and is_instance_valid(_trial):
 				await _retry()
+				if _mode == "timeout-retry" and is_instance_valid(_trial) and _trial.finished:
+					await _retry("split")
+			elif _mode.begins_with("leave-") and is_instance_valid(_trial):
+				await _leave_review()
 	_check("profile_unchanged", _before == _profile())
 	_finish_probe()
 
@@ -140,6 +155,10 @@ func _attach(old: int) -> bool:
 		_check("offline_bluetooth_peer", multiplayer.multiplayer_peer is NetworkManager.BluetoothPeer
 			and _slot == 2 and not NetworkDiscovery._is_listening and not NetworkDiscovery._is_hosting)
 	_pilot = _trial._players[NetworkManager.local_player_id()]
+	if _host and _mode == "timeout":
+		# 仅记录出生点自动射击的实际接触，区分去程和反弹，不替房主修改耐久。
+		for index in 2:
+			_pod._sensors[index].area_entered.connect(_observe_lock.bind(index))
 	_check("start_clean", _pod.fired == 0 and _pod.collector == 0 and _pod.hp == Vector2i(8, 8)
 		and _pod.left > 14 and not _trial.finished and GameState.score == 0)
 	_check("hud_07", "航线 07" in _trial._hud._score_label.text and _trial.get_node("TrialUI/Options/Buttons/Retry").visible == _host)
@@ -185,6 +204,10 @@ func _observe_hit(body: Node2D) -> void:
 	if body is Player:
 		_contacts += 1
 
+func _observe_lock(shot: Area2D, index: int) -> void:
+	if shot is Bullet and shot.is_in_group("player_bullets"):
+		print("[ESCORT] lock=", index, " bounced=", shot._has_bounced, " remaining=", _pod.hp[index])
+
 func _elapsed() -> float:
 	return Pod.DURATIONS[Pod.Job.POD] - _pod.left
 
@@ -221,7 +244,12 @@ func _lock_and_collect(allow := true) -> void:
 
 func _steer(mode: String, t: float) -> void:
 	match mode:
-		"timeout", "wipe":
+		"timeout", "timeout-retry", "wipe":
+			return
+		"timeout-locked", "timeout-left", "timeout-right":
+			# 直飞会在锁摆到最外侧时击中。持续朝场外飞，让这一侧的锁留下。
+			if mode == "timeout-locked" or _host == (mode == "timeout-left"):
+				_drag(Vector2.LEFT if _host else Vector2.RIGHT)
 			return
 		"group":
 			# 一直挤在中央，两人按同一顺序集火，不去左翼。
@@ -255,14 +283,16 @@ func _steer(mode: String, t: float) -> void:
 	if intercept:
 		if mode == "late":
 			if _pod.fired == 0:
-				# 从左下靠近，留出跳弹经过的位置。首翼离膛才调头瞄准。
-				_seek(Trial.SENTRY_AT + Vector2(-44, 120))
+				# 避开直射和反弹路线。首翼离膛才转向，即使主炮刚开过火，也有时间让下一轮飞到。
+				_seek(Trial.SENTRY_AT + Vector2(8, 58))
 			else:
 				_seek(Trial.SENTRY_AT, .25)
 		elif t >= 2.18 and _pod.cover == Pod.Cover.LIVE:
 			_seek(Trial.SENTRY_AT, .42)
 		else:
 			_drag(Vector2.ZERO)
+	elif mode == "timeout-cover" and _pod.hp == Vector2i.ZERO:
+		_drag(Vector2.DOWN)
 	else:
 		_lock_and_collect(t > 4.2)
 
@@ -290,6 +320,9 @@ func _reconnect(when: String) -> void:
 		NetworkManager.recovery.set_background(true)
 	var held := await _wait_until(func(): return get_tree().paused and _trial._lan_frozen_frame >= 0, 2.0)
 	_check(when + "_held", held)
+	if _host and held:
+		_check("retry_locked_during_recovery", _trial.get_node("TrialUI/Options/Buttons/Retry").disabled)
+		_trial._restart()
 	var left := _pod.left
 	await get_tree().create_timer(.15, true).timeout
 	_check(when + "_no_progress_in_background", get_tree().paused and _pod.left == left and _pod.fired == heard)
@@ -301,6 +334,7 @@ func _reconnect(when: String) -> void:
 			_trial._outcome = ""
 			_trial._result.hide()
 			_trial._result.text = ""
+			_pod.hp = Vector2i(8, 8)
 		NetworkManager.drop_lan_transport()
 		NetworkManager.recovery.set_background(false)
 	var resumed := await _wait_until(func():
@@ -313,6 +347,8 @@ func _reconnect(when: String) -> void:
 		and absf(_pod.left - left) < .24)
 	if not resumed or not is_instance_valid(_trial):
 		return
+	if _host:
+		_check("retry_restored_after_recovery", not _trial.get_node("TrialUI/Options/Buttons/Retry").disabled)
 	if when == "rejoin-flight":
 		var in_air := get_tree().get_nodes_in_group("enemy_bullets")
 		var accurate := in_air.size() == 3
@@ -392,19 +428,90 @@ func _rescue_drill(wipe: bool) -> void:
 	if not _host:
 		_touch()
 
-func _retry() -> void:
+func _finger(at: Vector2, down: bool, cancelled := false) -> void:
+	# 首指仍在摇杆上。直接发送另一指，不能让鼠标模拟替第二指完成点击。
+	var event := InputEventScreenTouch.new()
+	event.index = 4
+	event.pressed = down
+	event.canceled = cancelled
+	event.position = at
+	get_viewport().push_input(event, true)
+
+func _leave_review() -> void:
+	var report := _trial._result.text
+	var retry_at: Vector2 = _trial._options.get_node("Buttons/Retry").get_global_rect().get_center()
+	if _host and _mode == "leave-pressed":
+		_finger(retry_at, true)
+		_check("holding_retry", _trial._hud.menu._touch == 4)
+	await _both_observed("leaving")
+	if _host == (_mode == "leave-host"):
+		var at: Vector2 = _trial._options.get_node("Buttons/Back").get_global_rect().get_center()
+		_finger(at, true)
+		_finger(at, false)
+	else:
+		var alone := await _wait_until(func(): return not NetworkManager.is_online(), 4)
+		_check("keep_report_after_departure", alone and is_instance_valid(_trial) and _trial.finished
+			and _trial._result.text == report and not _trial._options.get_node("Buttons/Retry").visible)
+		if not alone or not is_instance_valid(_trial):
+			return
+		var note := _trial._options.get_node_or_null("Buttons/RetryHint") as Label
+		_check("no_false_wait", note != null and note.visible and note.text == "搭档已离开")
+		_check("back_stays_in_app", not get_tree().quit_on_go_back)
+		if get_tree().quit_on_go_back:
+			return
+		await get_tree().process_frame
+		_capture("departure")
+		await get_tree().process_frame
+		if _mode == "leave-pressed":
+			_finger(retry_at, false)
+			var at: Vector2 = _trial._options.get_node("Buttons/Back").get_global_rect().get_center()
+			_finger(at, true)
+			_finger(at, false)
+		else:
+			get_tree().root.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+			get_tree().root.go_back_requested.emit()
+	var home := await _wait_until(func():
+		var scene := get_tree().current_scene
+		return is_instance_valid(scene) and scene.scene_file_path == TITLE, 5)
+	_check("both_home_after_review", home and not NetworkManager.is_online() and get_tree().quit_on_go_back
+		and not GameState.flight.is_trial() and _profile() == _before)
+
+func _retry(next := "swap") -> void:
 	var old := GameState.get_sync_round()
 	var report := _pod.checkpoint()
+	var button := _trial._options.get_node("Buttons/Retry") as Button
+	await _both_observed("retry%d" % old)
 	if _host:
-		await get_tree().create_timer(.3).timeout
-		_trial.get_node("TrialUI/Options/Buttons/Retry").pressed.emit()
+		var at := button.get_global_rect().get_center()
+		_finger(at, true)
+		_finger(at, false, true)
+		_finger(at, true)
+		_finger(at - Vector2(0, 64), false)
+	else:
+		_trial._restart()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check("cancel_slide_and_guest_cannot_restart", GameState.get_sync_round() == old
+		and is_instance_valid(_trial) and get_tree().current_scene == _trial)
+	if not is_instance_valid(_trial):
+		return
+	await _both_observed("cancel%d" % old)
+	if _host:
+		_check("second_finger_while_steering", _trial.finished or _stick._move_touch_id == 2)
+		var at := button.get_global_rect().get_center()
+		_finger(at, true)
+		_finger(at, false)
+		# 两次极快点击都可能在换场前到达。
+		_finger(at, true)
+		_finger(at, false)
 	if not await _attach(old):
 		return
+	_check("one_new_round", GameState.get_sync_round() == old + 1)
 	_trial._rpc_review(old, "上局", report)
 	_pod._receive(old, report)
 	_check("old_result_and_jobs_discarded", not _trial.finished and not _trial._result.visible
 		and _pod.cover == Pod.Cover.INBOUND and _pod.collector == 0 and _pod.fired == 0)
-	await _fly("swap")
+	await _fly(next)
 
 func _fly(mode: String) -> void:
 	var rescue := mode in ["downed", "wipe", "rescue-aim", "rescue-flight"]
@@ -479,16 +586,17 @@ func _fly(mode: String) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_capture("review")
-	var cuts := 6 if mode in ["split", "swap", "retry", "rejoin-pickup", "rejoin-result"] else (3 if mode == "late" else 0)
-	var pickup := mode not in ["timeout", "wipe"]
+	var cut_all := mode.begins_with("leave-") or mode in ["split", "swap", "retry", "rejoin-pickup", "rejoin-result", "timeout-cover"]
+	var cuts := 6 if cut_all else (3 if mode == "late" else 0)
+	var pickup := mode != "wipe" and not TIMEOUTS.has(mode)
 	var fired := 0 if mode in ["wipe", "unseen"] else 6 - cuts
 	if rescue or mode in ["rejoin-aim", "rejoin-flight", "rejoin-pickup"]:
 		_check("event_exercised", triggered)
 	if mode == "unseen":
 		_check("no_false_cut", (_host or _lost_ack) and _pod.cover == Pod.Cover.CANCELLED
 			and _pod.interceptor == 0 and "预警取消" in _trial._result.text)
-	if mode == "rejoin-result":
-		await _reconnect(mode)
+	if mode in ["rejoin-result", "timeout-left"]:
+		await _reconnect("rejoin-result")
 	if mode == "late":
 		_check("first_wing_survives_interception", saw_airborne)
 	if mode == "group":
@@ -511,16 +619,32 @@ func _fly(mode: String) -> void:
 	_check("no_score", not _trial._hud._player_scores_label.visible and _trial._hud._score_label.text == "航线 07"
 		and GameState.score == 0 and GameState.total_kills == 0 and _before == _profile())
 	_check("no_input_after_result", not GameState.game_running and _stick._move_touch_id < 0)
-	_check("visible_review", _trial._result.visible and _trial._result.text.contains("乘员") and "截断" in _trial._result.text)
+	_check("visible_review", _trial._result.visible and _trial._result.text.get_slice_count("\n") == 2 and "截断" in _trial._result.text)
+	if TIMEOUTS.has(mode):
+		_check("actual_locks", (_pod.hp.x > 0) == (mode in ["timeout-locked", "timeout-left"])
+			and (_pod.hp.y > 0) == (mode in ["timeout-locked", "timeout-right"]))
+		var fire := "P1 截断 6 发 · 已发 0 发" if mode == "timeout-cover" else "未截断 · 已发 6 发"
+		_check("next_step_on_timeout", _trial._result.text == "时间到 · %s\n%s" % [TIMEOUTS[mode], fire])
+	else:
+		_check("no_timeout_hint_on_other_outcome", "乘员" in _trial._result.text and not "时间到" in _trial._result.text)
+	var hint := _trial._options.get_node_or_null("Buttons/RetryHint") as Label
+	var button := _trial._options.get_node("Buttons/Retry") as Button
+	_check("clear_retry_role", hint != null and hint.visible != _host and button.visible == _host
+		and not button.disabled and (_host or hint.text == "等待房主重试"))
+	if _host:
+		var xy := button.get_global_rect().get_center()
+		if _first_button == Vector2.INF:
+			_first_button = xy
+		_check("same_retry_position", xy.distance_to(_first_button) <= 1.0)
 	var backing := _trial._result.get_theme_stylebox("normal") as StyleBoxFlat
 	_check("review_readable_over_ship", backing != null and backing.bg_color.a >= .9
 		and not _trial._result.get_global_rect().intersects(_trial._options.get_node("Buttons").get_global_rect()))
 	var display := _trial._options.get_global_rect()
 	_check("touch_controls_clear", get_viewport().get_visible_rect().encloses(display)
 		and not display.intersects(_trial._hud._skill_bar.get_global_rect()))
-	if mode in ["split", "swap"]:
+	if mode in ["split", "swap", "late"]:
 		_check("distinct_roles", _pod.collector == (1 if mode == "swap" else _slot) and _pod.interceptor == (_slot if mode == "swap" else 1))
-	_check("clock", _pod.left <= 0 if mode == "timeout" else _pod.left > 0)
+	_check("clock", _pod.left <= 0 if TIMEOUTS.has(mode) else _pod.left > 0)
 	if mode in ["split", "swap", "bypass"]:
 		_check("elapsed_on_review", "用时 %.1f 秒" % _elapsed() in _trial._result.text)
 	print("[ESCORT] RESULT ", JSON.stringify({"fired": _pod.fired, "cuts": _pod.cuts(), "collector": _pod.collector,

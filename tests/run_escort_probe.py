@@ -8,7 +8,9 @@ from run_dual_intercept_probe import run_pair
 
 CASES = ("split", "swap", "late", "group", "bypass", "timeout", "downed", "wipe", "retry",
          "rejoin-aim", "rejoin-flight", "rejoin-pickup", "rejoin-result", "exit", "link-timeout",
-         "wrong-mode", "wrong-dual", "unseen", "rescue-aim", "rescue-flight", "rush")
+         "wrong-mode", "wrong-dual", "unseen", "rescue-aim", "rescue-flight", "rush",
+         "timeout-locked", "timeout-left", "timeout-right", "timeout-cover", "timeout-retry",
+         "leave-host", "leave-guest", "retry-in-flight", "leave-pressed")
 
 
 def reviews(path):
@@ -34,7 +36,9 @@ def main():
                           probe="escort", marker="ESCORT", extra_args=(str(barrier), "radio" if args.radio else "enet"))
         if passed:
             host, guest = (reviews(folder / f"{role}.log") for role in ("host", "client"))
-            expected = 0 if mode.startswith("wrong-") or mode in ("exit", "link-timeout") else (2 if mode == "retry" else 1)
+            expected = {"retry": 2, "timeout-retry": 3}.get(mode, 1)
+            if mode.startswith("wrong-") or mode in ("exit", "link-timeout"):
+                expected = 0
             passed = host == guest and len(host) == expected
         results.append({"case": mode, "host": "20:9" if wide_host else "4:3", "radio": args.radio,
                         "passed": passed, "results": host if passed else []})

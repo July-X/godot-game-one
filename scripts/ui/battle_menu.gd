@@ -127,22 +127,27 @@ func _layout_panel() -> void:
 
 func _wire(button: Button, action: Callable) -> void:
 	button.pressed.connect(action)
-	button.gui_input.connect(_on_touch.bind(button, action))
+	enable_touch(button)
 
-func _on_touch(event: InputEvent, button: Button, action: Callable) -> void:
+## 试飞按钮已有键鼠回调。另一指按住摇杆时，仍走同一个 pressed 信号及其延迟换场。
+func enable_touch(button: Button) -> void:
+	button.gui_input.connect(_on_touch.bind(button))
+
+func _on_touch(event: InputEvent, button: Button) -> void:
 	# 第二指可独立打开菜单。按下和抬起都在同一按钮内才确认，滑走或系统取消不执行。
 	if event is InputEventMouseButton and event.device == InputEvent.DEVICE_ID_EMULATION:
 		button.accept_event()
 	if not event is InputEventScreenTouch or event.device == InputEvent.DEVICE_ID_EMULATION:
 		return
 	button.accept_event()
-	if event.pressed and not event.canceled and _touch < 0:
+	if event.pressed and not event.canceled and not button.disabled and _touch < 0:
 		_touch = event.index
 		_pressed_button = button
-	elif event.index == _touch:
+	elif event.index == _touch and (not event.pressed or event.canceled):
 		_touch = -1
-		if _pressed_button == button and not event.canceled and Rect2(Vector2.ZERO, button.size).has_point(event.position):
-			action.call()
+		if _pressed_button == button and not event.canceled and not button.disabled \
+				and Rect2(Vector2.ZERO, button.size).has_point(event.position):
+			button.pressed.emit()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():
@@ -303,6 +308,8 @@ func _request_end() -> void:
 		_show_choices(true)
 
 func close() -> void:
+	# 重连开始时也会调用。丢弃中断前尚未松开的试飞按钮。
+	_touch = -1
 	if not shade.visible:
 		return
 	shade.hide()
@@ -310,7 +317,6 @@ func close() -> void:
 	if is_instance_valid(_steering_pilot):
 		_steering_pilot.set_process_input(true)
 	_steering_pilot = null
-	_touch = -1
 	if _owns_pause:
 		GameState.extend_graze_time(Time.get_ticks_msec() - _entered_at)
 		get_tree().paused = false

@@ -12,6 +12,8 @@ var _sentry: Enemy
 var _outcome := ""
 var _helping := false
 var _withdraw_in := 0.0
+@onready var _retry_button: Button = $TrialUI/Options/Buttons/Retry
+@onready var _retry_hint: Label = $TrialUI/Options/Buttons/RetryHint
 
 func _trial_number() -> String:
 	return GameState.TrialRoutes.ESCORT
@@ -19,7 +21,9 @@ func _trial_number() -> String:
 func _ready() -> void:
 	super._ready()
 	_resume_salvo = true
-	$TrialUI/Options/Buttons/Retry.visible = NetworkManager.is_host
+	_retry_button.visible = NetworkManager.is_host
+	_hud.menu.enable_touch(_retry_button)
+	_hud.menu.enable_touch($TrialUI/Options/Buttons/Back)
 	_result.add_theme_color_override("font_outline_color", Color("#0b1424"))
 	_result.add_theme_constant_override("outline_size", 5)
 	if not NetworkManager.is_online() or GameState.rift_duo_trial != _trial_number():
@@ -153,7 +157,7 @@ func _rpc_review(round_id: int, outcome: String, state: Dictionary) -> void:
 		pod.restore(state)
 	_outcome = outcome
 	super._finish(outcome)
-	var rescue := "%s 接到乘员" % _hud._peer_label(pod.collector) if pod.collector > 0 else "未接到乘员"
+	var rescue := pod.pickup_review(outcome == "时间到")
 	var cover := "未截断 · 已发 %d 发" % pod.fired
 	if pod.cuts() > 0:
 		cover = pod.cargo_notice()
@@ -163,7 +167,12 @@ func _rpc_review(round_id: int, outcome: String, state: Dictionary) -> void:
 	if outcome == "接应完成":
 		summary = "%s · 用时 %.1f 秒" % [rescue, Pod.DURATIONS[Pod.Job.POD] - pod.left]
 	_result.text = "%s\n%s" % [summary, cover]
+	_retry_hint.visible = not NetworkManager.is_host
 	_layout_options()
+
+func set_lan_hold(held: bool) -> void:
+	super.set_lan_hold(held)
+	_retry_button.disabled = held
 
 func send_lan_resume_snapshot(wire: int) -> Dictionary:
 	var state := super.send_lan_resume_snapshot(wire)
@@ -186,9 +195,17 @@ func _fallback_to_single_player(_message := "") -> void:
 		return
 	# 搭档在结算先离场，留住战果。剩下的一台不能单独重开这段双人试飞。
 	NetworkManager.disconnect_network()
-	$TrialUI/Options/Buttons/Retry.hide()
+	_hud.menu.take_system_back()
+	_retry_button.hide()
+	_retry_hint.text = "搭档已离开"
+	_retry_hint.show()
 	_layout_options()
 
 func _restart() -> void:
-	if NetworkManager.is_online() and NetworkManager.is_host and _lan_frozen_frame < 0:
-		super._restart()
+	if not is_inside_tree() or _retry_button.disabled or _hud.menu.departing:
+		return
+	if not NetworkManager.is_online() or not NetworkManager.is_host or _lan_frozen_frame >= 0:
+		return
+	# 同一帧可能同时收到两指点击或键盘 R。新场景自带一枚可用的重试按钮。
+	_retry_button.disabled = true
+	super._restart()

@@ -96,6 +96,18 @@ func ratio() -> float:
 func stamps() -> int:
 	return int(hp.x == 0) + int(hp.y == 0) + int(collector > 0)
 
+## 超时后委托已转入 REST。快照仍有每把锁的最终耐久，不能按剩余时间或开火次数推断。
+func pickup_review(timed_out: bool) -> String:
+	if collector > 0:
+		return "%s 接到乘员" % _world._hud._peer_label(collector)
+	if not timed_out:
+		return "未接到乘员"
+	if hp.x > 0 and hp.y > 0:
+		return "还剩 2 把锁"
+	if hp.x > 0 or hp.y > 0:
+		return "只剩左边的锁" if hp.x > 0 else "只剩右边的锁"
+	return "双锁已开，还需进圈接人"
+
 func ink() -> Color:
 	return Art.RELAY if hp == Vector2i.ZERO else Art.LOCK
 
