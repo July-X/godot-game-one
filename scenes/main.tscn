@@ -19,6 +19,7 @@ _asteroid_scene = ExtResource("asteroid")
 
 [node name="Camera2D" type="Camera2D" parent="." unique_id=690873253]
 position = Vector2(640, 360)
+process_callback = 0
 
 [node name="Backdrop" type="CanvasLayer" parent="."]
 layer = -1

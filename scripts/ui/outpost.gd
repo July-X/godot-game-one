@@ -10,6 +10,8 @@ const RECIPES := [
 	"3 份星矿炼 1 块钛板，精炼师只用 2 份",
 	"2 块钛板造 1 艘货艇，船匠只用 1 块",
 ]
+## 与哨所场景一起释放。各舱体和机组头像共享一张图，不在绘制时读文件。
+@export var atlas: Texture2D
 var station := FlightPaint.station
 var selected := Station.Bay.FORGE
 var whole := false
@@ -40,6 +42,7 @@ func _ready() -> void:
 	BGM.play_title()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	art.station = station
+	art.atlas = atlas
 	add_child(art)
 	back = _button("Back", StationButton.Kind.BACK, 0, _return_home)
 	back.accessibility_name = "返回标题"
@@ -59,6 +62,7 @@ func _ready() -> void:
 
 func _button(id: String, kind: StationButton.Kind, index: int, action: Callable) -> StationButton:
 	var button := StationButton.new(kind, index, station)
+	button.atlas = atlas
 	button.name = id
 	button.pressed.connect(action)
 	add_child(button)
@@ -255,13 +259,13 @@ func _draw_header() -> void:
 		var x := start + i * width
 		if i:
 			draw_rect(Rect2(x, 26, 2, 42), Art.EDGE)
-		Art.stock_icon(self, i, Vector2(x + 31, 47), 34)
+		art.stock_icon(self, i, Vector2(x + 31, 47), 34)
 		Art.caption(self, Art.STOCK[i], Vector2(x+57, 31), 16, Art.FAINT)
 		Art.caption(self, str(amounts[i]), Vector2(x+57, 58), 24 if amounts[i] < 10000 else 18, Art.WHITE)
 
 func _draw_roster() -> void:
 	Art.plate(self, Rect2(22, 457, 245, 84), Color("#09162ae8"), Art.EDGE)
-	Art.stock_icon(self, 4, Vector2(57, 485), 46)
+	art.stock_icon(self, 4, Vector2(57, 485), 46)
 	Art.caption(self, "货艇  %d 艘" % station.ships, Vector2(91, 484), 21, Art.WHITE)
 	var goal := "金色港环已点亮"
 	if station.ships < Station.PAINT_AT:
@@ -302,7 +306,7 @@ func _draw_panel() -> void:
 	for i in 3:
 		var x := 22 + (i + .5) * (width-44) / 3
 		var item: int = [1, 2, 4][i]
-		Art.stock_icon(self, item, origin + Vector2(x - 23, 386), 30)
+		art.stock_icon(self, item, origin + Vector2(x - 23, 386), 30)
 		Art.caption(self, Art.STOCK[item], origin + Vector2(x-2, 387), 17, Art.FAINT)
 		var value := _forecast[i]
 		var ink := Art.AQUA if value > 0 else Art.GOLD if value < 0 else Art.FAINT

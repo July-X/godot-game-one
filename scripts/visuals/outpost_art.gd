@@ -1,7 +1,6 @@
 extends Control
 ## Orbit scene in native atlas pixels. Only working lamps, traffic and gantries animate.
 const Station := preload("res://scripts/persistence/outpost.gd")
-const ATLAS := preload("res://assets/sprites/ui/outpost.png")
 const VIEW := Vector2(400, 236)
 const PIVOTS := [Vector2(71, 123), Vector2(329, 123), Vector2(200, 186)]
 const TAGS := [Vector2(59, 30), Vector2(341, 30), Vector2(336, 191)]
@@ -14,6 +13,7 @@ const DARK := Color("#081226")
 const EDGE := Color("#355273")
 const STOCK := ["舰芯", "星矿", "钛板", "电池", "货艇"]
 var station: Station
+var atlas: Texture2D
 var selected := Station.Bay.FORGE
 var _time := 0.0
 var _animation := 0.0
@@ -36,9 +36,9 @@ static func plate(canvas: CanvasItem, rect: Rect2, fill: Color, edge: Color, cut
 	canvas.draw_colored_polygon(verts, fill)
 	canvas.draw_polyline(verts, edge, 2)
 
-static func stock_icon(canvas: CanvasItem, item: int, center: Vector2, side := 36) -> void:
+func stock_icon(canvas: CanvasItem, item: int, center: Vector2, side := 36) -> void:
 	var size_px := Vector2.ONE * side
-	canvas.draw_texture_rect_region(ATLAS, Rect2((center - size_px * .5).round(), size_px),
+	canvas.draw_texture_rect_region(atlas, Rect2((center - size_px * .5).round(), size_px),
 		Rect2(208 + item * 20, 668, 20, 20))
 
 func _ready() -> void:
@@ -65,7 +65,7 @@ func _draw() -> void:
 		var t := fposmod(_time * .035 + .618 * i, 1.0)
 		var at := Vector2(400 - 405 * t, (i * 89) % 194 + 33 * t)
 		draw_rect(Rect2(at.round(), Vector2(2, 1)), Color(WHITE, sin(t * PI) * .55))
-	draw_texture_rect_region(ATLAS, Rect2(Vector2.ZERO, VIEW), Rect2(Vector2.ZERO, VIEW))
+	draw_texture_rect_region(atlas, Rect2(Vector2.ZERO, VIEW), Rect2(Vector2.ZERO, VIEW))
 	_beacon(Vector2(199, 7), GOLD, 1.0)
 	if station.ships >= Station.RING_AT:
 		_orbit(Vector2(200, 24), 42, 10, GOLD, -.22)
@@ -105,7 +105,7 @@ func _draw_bay(bay: int) -> void:
 	if lit:
 		_orbit(center + Vector2(0, 12), 69, 29, color, .27)
 	var origin := center - Vector2(72, 86)
-	draw_texture_rect_region(ATLAS, Rect2(origin, Vector2(144,144)), frame,
+	draw_texture_rect_region(atlas, Rect2(origin, Vector2(144,144)), frame,
 		Color.WHITE if lit or staffed else Color("#a6b1c8"))
 	if staffed:
 		var lamp: Vector2 = [Vector2(81, 34), Vector2(72, 49), Vector2(72, 83)][bay]
@@ -137,5 +137,5 @@ func _freighter(center: Vector2, reverse: bool, factor: float) -> void:
 	var tail := (10 + sin(_time * 12) * 2) * factor * direction
 	draw_line(nozzle, nozzle - Vector2(tail, 0), Color("#54bdff"), 2)
 	draw_set_transform(center.round(), 0, Vector2(direction, 1) * factor)
-	draw_texture_rect_region(ATLAS, Rect2(-19, -11, 38, 22), Rect2(0, 668, 38, 22))
+	draw_texture_rect_region(atlas, Rect2(-19, -11, 38, 22), Rect2(0, 668, 38, 22))
 	draw_set_transform(Vector2.ZERO)

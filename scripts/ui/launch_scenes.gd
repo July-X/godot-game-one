@@ -3,12 +3,12 @@ extends Node
 ## 在加载脚本的线程中再预载下一幕，可能和主线程切换到该场景时互相等待。
 const BATTLE := "res://scenes/main.tscn"
 const TITLE := "res://scenes/ui/title_screen.tscn"
-const ENTRY := "res://scripts/ui/entry_scenes.gd"
+const ENTRY := "res://scenes/ui/entry_scenes.tres"
 const ORDER := [ENTRY, BATTLE]
 const ENCOUNTERS := "res://scripts/battle/encounter_assets.gd"
 var _held: Dictionary[String, PackedScene] = {}
 var _pending := ""
-var _loaded_frame := -1
+var _collect_next_frame := false
 var _next := 0
 var _encounters_pending := false
 var _encounters: GDScript
@@ -17,7 +17,8 @@ var _encounters: GDScript
 func _init() -> void:
 	# 导出包在引擎初始化余下时间里先读轻量入口。完整战场等标题接手再提交，
 	# 避免后台编译战场脚本占住标题加载。非标题入口和编辑器测试不抢读。
-	if OS.has_feature("template") and ProjectSettings.get_setting("application/run/main_scene") == TITLE:
+	if OS.has_feature("template") and DisplayServer.get_name() != "headless" \
+			and ProjectSettings.get_setting("application/run/main_scene") == TITLE:
 		prepare()
 
 
@@ -26,7 +27,11 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	poll()
+	# Godot 4.6.2 报完成时后台可能还在登记路径。下一帧再收取，避免留下加载引用。
+	if _collect_next_frame:
+		_advance()
+	else:
+		_collect_next_frame = _finished()
 
 
 func prepare() -> void:
@@ -54,16 +59,17 @@ func waiting_for(path: String) -> bool:
 	return not _pending.is_empty() and not _held.has(path)
 
 
-func poll() -> void:
-	if _pending.is_empty() or ResourceLoader.load_threaded_get_status(_pending) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-		return
-	# Godot 4.6.2 报完成时后台可能还在登记路径。下一帧再收取，避免战场留在缓存。
-	# 轻量入口仍在首屏排版前交接。联机开战由 finish_pending 当场接手。
-	if _pending == BATTLE:
-		if _loaded_frame < 0:
-			_loaded_frame = Engine.get_process_frames()
-		if _loaded_frame == Engine.get_process_frames():
-			return
+func poll_title() -> void:
+	# 游戏包在加载标题前就已提交入口。若已经就绪，趁首帧排版时读取战场。
+	if _pending == ENTRY and _finished():
+		_advance()
+
+
+func _finished() -> bool:
+	return not _pending.is_empty() and ResourceLoader.load_threaded_get_status(_pending) != ResourceLoader.THREAD_LOAD_IN_PROGRESS
+
+
+func _advance() -> void:
 	if finish_pending():
 		_request_next()
 
@@ -73,14 +79,14 @@ func finish_pending() -> bool:
 		return false
 	var path := _pending
 	_pending = ""
-	_loaded_frame = -1
+	_collect_next_frame = false
 	set_process(false)
 	var resource := ResourceLoader.load_threaded_get(path)
 	if not resource:
 		push_warning("未能预载 %s，将在进入时重试。" % path)
 		return false
 	if path == ENTRY:
-		for scene: PackedScene in [resource.LOBBY, resource.OUTPOST]:
+		for scene: PackedScene in [resource.lobby, resource.outpost]:
 			_held[scene.resource_path] = scene
 	else:
 		_held[path] = resource

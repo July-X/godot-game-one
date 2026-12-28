@@ -36,7 +36,7 @@ func _run() -> void:
 	_guest = NetworkManager.recovery.guest_slot
 	if review:
 		await _verify_route_reviews(trial)
-		get_tree().quit(_summarize())
+		_finish_checks()
 		return
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	Input.emulate_mouse_from_touch = true
@@ -166,7 +166,7 @@ func _run() -> void:
 		and Leaderboard.get_entries() == score_rows, "")
 	await _barrier("rift_complete")
 	await _wait_seconds(.25)
-	get_tree().quit(_summarize())
+	_finish_checks()
 
 func _verify_route_reviews(trial: Trial) -> void:
 	var cases := [

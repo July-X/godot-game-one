@@ -20,8 +20,7 @@ var _closing_scores := false
 func _enter_tree() -> void:
 	# 两个入口如果已经就绪，首屏排版就能与战场读取重叠。预览不参与换场。
 	if Engine.get_process_frames() == 0 and get_tree().current_scene == self:
-		FlightLaunch.prepare()
-		FlightLaunch.poll()
+		FlightLaunch.poll_title()
 
 func _ready() -> void:
 	BGM.play_title()
@@ -84,7 +83,9 @@ func _ready() -> void:
 	# or lobby must not reload the splash texture or cover the menu.
 	if Engine.get_process_frames() == 0 and get_tree().current_scene == self:
 		add_child(preload("res://scripts/ui/launch_veil.gd").new())
-		FlightLaunch.poll()
+		FlightLaunch.poll_title()
+		# 无窗口回放从这里开始，启动图与哨所图集不能在两个线程同时申请贴图。
+		FlightLaunch.prepare()
 
 func _bind_paired(button: Button, number: String) -> void:
 	button.text = RouteRules.PAIRED[number].room + " · 仅双人"

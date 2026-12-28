@@ -145,12 +145,15 @@ class PerformanceTest(unittest.TestCase):
         completed = set()
 
         def check_scene(*args, **_kwargs):
+            if args[-1] == "preload":
+                self.assertEqual(args, ("res://tests/battle_performance_probe.tscn", "--", "preload"))
+                self.assertTrue(_kwargs["probe"])
             completed.add(Path(args[-1]).stem)
 
         def run(cmd, **kwargs):
             if Path(cmd[1]).name != "run_battle_performance_probe.py":
                 return
-            self.assertEqual(completed, {"homing_probe", "flight_diagnostics_probe"})
+            self.assertEqual(completed, {"homing_probe", "flight_diagnostics_probe", "preload"})
             self.assertEqual(cmd[3:], ["--runs", "1"])
             self.assertTrue(kwargs["check"])
             folder = Path(cmd[2])

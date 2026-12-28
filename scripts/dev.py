@@ -290,6 +290,9 @@ def main():
         checks = []
         if not args.focus:
             checks.append(pool.submit(run, "--scene", "res://scenes/main.tscn", "--quit-after", "20"))
+        elif args.focus == "performance":
+            checks.append(pool.submit(run, "res://tests/battle_performance_probe.tscn", "--", "preload",
+                                      timeout=120, probe=True))
         for name in probes:
             timing = () if name == "battle_music_probe" else ("--fixed-fps", "60")
             views = ((), ("--", "--wide")) if args.focus == "trials" else ((),)

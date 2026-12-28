@@ -27,8 +27,9 @@ func _run() -> void:
 		return
 	var args := OS.get_cmdline_user_args()
 	if args.has("preload"):
-		await _check_preload_release()
-		print("[PERF] SUMMARY failed=%d" % _failed)
+		var released := await _check_preload_release()
+		print("[PERF] preload released=", released)
+		print("[PERF] SUMMARY pass=%d failed=%d" % [released, _failed])
 		get_tree().quit(int(_failed != 0))
 		return
 	if args.size() == 2 and args[0] == "hulls":
@@ -103,9 +104,14 @@ func _run() -> void:
 	get_tree().quit(int(_failed != 0))
 
 ## 每次启动只预读一次。用独立加载器复现连续启动，不让战场或音乐引用掩盖释放问题。
-func _check_preload_release() -> void:
+func _check_preload_release() -> int:
+	const ROUNDS := 36
+	const TRACKED := [
+		MAIN, "res://scenes/ui/lobby.tscn", "res://scenes/ui/outpost.tscn",
+		"res://assets/background/outpost.png", "res://assets/sprites/ui/outpost.png",
+	]
 	var loader_script := load("res://scripts/ui/launch_scenes.gd") as GDScript
-	for lap in 36:
+	for lap in ROUNDS:
 		var loader = loader_script.new()
 		add_child(loader)
 		loader.prepare()
@@ -113,16 +119,20 @@ func _check_preload_release() -> void:
 		while loader.waiting_for(MAIN) and Time.get_ticks_msec() < deadline:
 			await get_tree().process_frame
 		_check(loader._held.has(MAIN) and not loader.is_processing(), "preload_ready_%d" % lap)
+		# 先确认真的读到，再查释放。否则删掉预读也能过检查。
+		for path: String in TRACKED:
+			_check(ResourceLoader.has_cached(path), "preload_missing_%d %s" % [lap, path])
 		loader.release()
 		loader.queue_free()
 		await _frames(2)
 		deadline = Time.get_ticks_msec() + 250
-		while ResourceLoader.has_cached(MAIN) and Time.get_ticks_msec() < deadline:
+		while TRACKED.any(ResourceLoader.has_cached) and Time.get_ticks_msec() < deadline:
 			await get_tree().process_frame
-		_check(not ResourceLoader.has_cached(MAIN), "preload_release_%d" % lap)
+		for path: String in TRACKED:
+			_check(not ResourceLoader.has_cached(path), "preload_release_%d %s" % [lap, path])
 		if _failed:
-			return
-	print("[PERF] preload released=36")
+			return lap
+	return ROUNDS
 
 func _capture_hulls(path: String) -> void:
 	# 与测速分开运行，避免提前加载敌人。每行固定一种攻击阶段，包含倾斜和旋转的外形。

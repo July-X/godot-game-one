@@ -39,8 +39,8 @@ func _run() -> void:
 	if _failed == 0:
 		await _development()
 	print("[OUTPOST] SUMMARY pass=%d failed=%d" % [_passed, _failed])
-	await preload("res://tests/audio_drain.gd").finish(get_tree())
-	get_tree().quit(int(_failed != 0))
+	# 最后一项检查已回到普通战场。先停自动射击，再等音效释放。
+	preload("res://tests/audio_drain.gd").quit_after_scene(get_tree(), int(_failed != 0))
 
 func _enter(title: Node) -> bool:
 	await _tap(title.get_node("Menu/BtnOutpost"))

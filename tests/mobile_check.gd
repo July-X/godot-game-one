@@ -195,6 +195,8 @@ func _check_camera_centered(main: Node) -> void:
 	if cam == null:
 		_check("camera_centered", false, "找不到 Camera2D")
 		return
+	_check("camera_matches_physics", cam.process_callback == Camera2D.CAMERA2D_PROCESS_PHYSICS,
+		"相机与震屏须同时在物理帧更新")
 	var vs: Vector2 = get_viewport().get_visible_rect().size
 	_check("camera_centered",
 		absf(cam.position.x - vs.x * 0.5) < 1.0 and absf(cam.position.y - vs.y * 0.5) < 1.0,

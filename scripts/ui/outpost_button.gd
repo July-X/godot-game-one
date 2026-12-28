@@ -6,6 +6,7 @@ enum Kind { BACK, BAY, CREW, MODE, UPGRADE, WORK }
 var kind: Kind
 var index: int
 var station: Station
+var atlas: Texture2D
 var active := false
 var accent := Art.AQUA
 var label := "":
@@ -68,14 +69,14 @@ func _draw() -> void:
 func _draw_crew(ink: Color) -> void:
 	var center := size * .5
 	if index >= station.posts.size():
-		draw_texture_rect_region(Art.ATLAS, Rect2(center.x-21, 10, 42, 48),
+		draw_texture_rect_region(atlas, Rect2(center.x-21, 10, 42, 48),
 			Rect2(40 + index*28, 668, 28, 32), Color("#536889"))
 		Art.caption(self, "待救援", Vector2(0, 78), 17, ink, size.x, HORIZONTAL_ALIGNMENT_CENTER)
 		return
 	var job: int = Station.SPECIALTY[index]
 	var bay := station.posts[index]
 	var on_duty := bay != Station.IDLE
-	draw_texture_rect_region(Art.ATLAS, Rect2(7, 7, 42, 48), Rect2(40 + index*28, 668, 28, 32))
+	draw_texture_rect_region(atlas, Rect2(7, 7, 42, 48), Rect2(40 + index*28, 668, 28, 32))
 	Art.caption(self, Station.NAMES[index], Vector2(53, 20), 19, Art.WHITE)
 	Art.caption(self, Station.JOBS[job], Vector2(53, 43), 16, Art.COLORS[job])
 	draw_line(Vector2(10, 62), Vector2(size.x - 10, 62), Art.EDGE)

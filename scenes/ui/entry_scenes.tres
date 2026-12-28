@@ -1,0 +1,10 @@
+[gd_resource type="Resource" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/entry_scenes.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/ui/lobby.tscn" id="2_lobby"]
+[ext_resource type="PackedScene" path="res://scenes/ui/outpost.tscn" id="3_outpost"]
+
+[resource]
+script = ExtResource("1_script")
+lobby = ExtResource("2_lobby")
+outpost = ExtResource("3_outpost")

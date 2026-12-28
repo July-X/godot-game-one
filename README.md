@@ -225,7 +225,7 @@ godot-game-one/
 
 排查卡顿可从[战斗性能复跑](docs/performance.md)开始。首局用 `first-wave` 看点击出击、第一颗陨石、推杆与自动开火。另用固定靶场对比密集弹幕、追踪贯穿和母舰激光，回到标题后再检查两次出击。测试使用内存档案。
 
-只想检查预载能否释放，运行[独立的 36 轮检查](docs/performance.md#只加载再释放)。这一步不进入战斗。
+只想检查预载能否释放，运行[独立的 36 轮检查](docs/performance.md#只加载再释放)。这一步不进入战斗，检查战场、大厅、哨所及两张哨所贴图。
 
 要测玩家刚看到标题就点出击的等待时间，可在 Mac 上运行 `python3 tests/run_export_entry_probe.py "$(mktemp -d)"`。它会导出临时副本，依次实测单人、大厅和哨所。单人计时等到战机、首弹和陨石都在场。结果和逐次日志保留在输出目录里。
 
@@ -238,7 +238,7 @@ python3 scripts/dev.py live --outpost  # 哨所试建，使用临时物资，不
 python3 scripts/dev.py play          # 正式标题入口
 python3 scripts/dev.py check         # 主场景和常用回归
 python3 scripts/dev.py check --focus controls  # 触屏、方向键和试飞
-python3 scripts/dev.py check --focus performance  # 追踪、诊断和一轮固定交火
+python3 scripts/dev.py check --focus performance  # 追踪、诊断、预载释放和一轮固定交火
 python3 scripts/dev.py check --focus trials    # 标准屏与宽屏的固定航线、母舰激光
 python3 scripts/dev.py check --focus rewards   # 委托、哨所、涂装和小行星
 python3 scripts/dev.py check --focus audio     # 混音和战斗提示
