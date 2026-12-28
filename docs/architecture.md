@@ -723,7 +723,7 @@ Main 在房主和加入端的 `_rpc_set_boss_bg` 里应用同一个阶段值并�
 |--------|------|------|
 | 首次出击 | `ui/title_screen.gd`、`ui/launch_scenes.gd`、`ui/entry_scenes.gd`、`scenes/ui/entry_scenes.tres` | 游戏包在标题出现前准备大厅和哨所。两条场景引用放在一份可释放的资源中。哨所场景持有背景和图集。战场通过 `main.tscn` 声明战机、操控、陨石与背景贴图，允许并行读取。大厅和哨所无需等待主战场 |
 | 首波前的准备 | `battle/encounter_assets.gd`、`battle/enemies/enemy_state.gd`、`battle/enemies/boss/boss_laser_cycle.gd` | 主战场直接引用首帧陨石、敌机状态和激光时序。战机可用后继续加载敌机、掉落和光束。如果试飞立即需要这些资源，在当前帧取回同一份结果 |
-| 普通机绘制 | `battle/enemies/ordinary_enemy_visual.gd`、`hull_batch.gd` | 巡航按机型和尾焰帧复用三角形，逐架算投影偏移。炮口预警单独绘制与计时 |
+| 普通机绘制 | `battle/enemies/ordinary_enemy_visual.gd`、`hull_batch.gd` | 巡航复用机型和尾焰模板。环卫机的圆盘随父节点移动，三根臂逐根投影后合并提交。炮口预警单独绘制与计时 |
 | 追踪贯穿 | `battle/projectiles/bullet.gd` | 单次选敌只取一次弹体坐标，优先判断距离，再排除已穿过的目标 |
 | 补给显示 | `ui/hud.gd` | 复用机体的扩散、射速和威力条，母舰强化变化时单独更新 |
 | 性能回放 | `tests/battle_performance_probe.gd`、同名场景、`tests/run_battle_performance_probe.py` | 交替运行两个项目，先核对工作量，再统计慢帧和内存。光束独立点火和高火力交火分段测 |

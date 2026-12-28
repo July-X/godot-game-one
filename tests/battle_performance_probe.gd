@@ -137,6 +137,7 @@ func _check_preload_release() -> int:
 func _capture_hulls(path: String) -> void:
 	# 与测速分开运行，避免提前加载敌人。每行固定一种攻击阶段，包含倾斜和旋转的外形。
 	var scene := load("res://scenes/entities/enemy.tscn") as PackedScene
+	var ring: Node2D
 	for row in 4:
 		for column in 6:
 			var ship = scene.instantiate()
@@ -157,6 +158,8 @@ func _capture_hulls(path: String) -> void:
 			ship.set_physics_process(false)
 			ship._ordinary_visual._flight_time = .73
 			ship._ordinary_visual.set_process(false)
+			if row == 0 and column == 2:
+				ring = ship._ordinary_visual
 			ship.reset_physics_interpolation()
 	await _frames(3)
 	await RenderingServer.frame_post_draw
@@ -167,6 +170,22 @@ func _capture_hulls(path: String) -> void:
 			ship._ordinary_visual.queue_redraw()
 		await RenderingServer.frame_post_draw
 	_check(picture.get_data() == get_viewport().get_texture().get_image().get_data(), "stationary_hulls")
+	# 两个时刻使用同一帧尾焰，防止只变了火焰也被误判为旋臂在动。
+	var jet_frame: int = ring._jet_frame
+	if not is_instance_valid(ring._ring_hub):
+		_check(false, "missing_ring_hub")
+		get_tree().quit(1)
+		return
+	var refreshed := [false]
+	ring._ring_hub.draw.connect(func(): refreshed[0] = true)
+	for time in [1.17, .73]:
+		ring._flight_time = time
+		ring.queue_redraw()
+		await RenderingServer.frame_post_draw
+		_check(ring._jet_frame == jet_frame, "same_ring_jet")
+		var restored := picture.get_data() == get_viewport().get_texture().get_image().get_data()
+		_check(restored == (time == .73), "ring_rotation_%s" % time)
+	_check(not refreshed[0], "stationary_hub")
 	_check(picture.save_png(path) == OK, "capture")
 	get_tree().quit(int(_failed != 0))
 

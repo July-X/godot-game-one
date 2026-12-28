@@ -16,6 +16,7 @@ var _age := 0.0
 var _flight_time := 0.0
 var _next_draw := 0.0
 var _charge := Node2D.new()
+var _ring_hub: Node2D
 # 巡航只按机型、尾焰帧缓存顶点，不把角度、时间或节点存入键。蓄力与开火按实时状态绘制。
 static var _flight_shapes: Dictionary[Vector4i, HullBatch] = {}
 var _hull_batch: HullBatch
@@ -24,6 +25,12 @@ var _jet_frame := 0
 func _ready() -> void:
 	# 同一编队的巡航尾焰错开刷新。出招仍由 phase_changed 当帧重画整机和预警。
 	_next_draw = (1 + ship.get_index() % 3) / 60.0
+	if ship.enemy_type == 2 and not ship.is_transport and not ship.is_sentry:
+		# 圆盘跟随机身变换，旋臂和亮芯刷新时不用重新生成三圈底色。
+		_ring_hub = Node2D.new()
+		_ring_hub.show_behind_parent = true
+		_ring_hub.draw.connect(_draw_hub)
+		add_child(_ring_hub)
 	_charge.z_index = -1
 	_charge.draw.connect(_draw_charge)
 	add_child(_charge)
@@ -69,7 +76,7 @@ func _draw() -> void:
 		_build_shape(preparing, following, firing, recovering)
 		if flying:
 			_flight_shapes[key] = _hull_batch
-	if ship.enemy_type == 2 and not ship.is_transport and not ship.is_sentry:
+	if _ring_hub:
 		_draw_ring(preparing or following)
 	else:
 		_hull_batch.draw(get_canvas_item(), global_rotation)
@@ -278,20 +285,19 @@ func _draw_shear(charging: bool, firing: bool, recovering: bool, split: bool) ->
 	for y in [4, 7]:
 		_rect(-3, y, 6, 1, INK)
 
+
+func _draw_hub() -> void:
+	_ring_hub.draw_circle(Vector2.ZERO, 10, INK)
+	_ring_hub.draw_circle(Vector2.ZERO, 7, Color("#8b75ba"))
+	_ring_hub.draw_circle(Vector2.ZERO, 5, INK)
+
+
 func _draw_ring(charging: bool) -> void:
 	var radius := 17.0 if charging else 11.0
 	var spin := 0.0 if charging else _flight_time * 1.8
-	draw_circle(Vector2.ZERO, 10, INK)
-	draw_circle(Vector2.ZERO, 7, Color("#8b75ba"))
-	draw_circle(Vector2.ZERO, 5, INK)
 	draw_rect(Rect2(-3, -3, 6, 6), HOT if charging else COOL)
 	draw_rect(Rect2(-2, -2, 2, 2), Color("#ffe8dc"))
-	for index in range(3):
-		var angle := TAU * index / 3.0 + spin
-		var at := (Vector2.DOWN.rotated(angle) * radius).round()
-		draw_set_transform(at, angle, Vector2.ONE)
-		_hull_batch.draw(get_canvas_item(), global_rotation + angle)
-	draw_set_transform(Vector2.ZERO)
+	_hull_batch.draw_ring(get_canvas_item(), global_rotation, spin, radius)
 
 
 func _draw_ring_arm(charging: bool, firing: bool, recovering: bool) -> void:

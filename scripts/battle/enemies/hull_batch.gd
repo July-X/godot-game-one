@@ -1,19 +1,43 @@
 extends RefCounted
-## 机身或单个旋臂的色块按原顺序合并提交。警告线由独立的世界坐标节点绘制。
+## 机身或三根旋臂的色块按原顺序合并提交。警告线由独立的世界坐标节点绘制。
+const ARM_COUNT := 3
+
 var _plates: Array[Vector2i] = []
 var _points := PackedVector2Array()
 var _colors := PackedColorArray()
 var _indices := PackedInt32Array()
+var _arm_indices := PackedInt32Array()
+var _arm_colors := PackedColorArray()
 
 
 func draw(item: RID, angle: float) -> void:
+	RenderingServer.canvas_item_add_triangle_array(item, _indices, _raised(angle), _colors)
+
+
+func draw_ring(item: RID, rotation: float, spin: float, radius: float) -> void:
+	# 三根旋臂共用同一份轮廓。每个模板只展开一次索引和颜色，角度和支点逐帧计算。
+	if _arm_indices.is_empty():
+		for index in ARM_COUNT:
+			var base := index * _points.size()
+			for point in _indices:
+				_arm_indices.append(base + point)
+			_arm_colors.append_array(_colors)
+	var vertices := PackedVector2Array()
+	for index in ARM_COUNT:
+		var angle := TAU * index / ARM_COUNT + spin
+		var at := (Vector2.DOWN.rotated(angle) * radius).round()
+		vertices.append_array(Transform2D(angle, at) * _raised(rotation + angle))
+	RenderingServer.canvas_item_add_triangle_array(item, _arm_indices, vertices, _arm_colors)
+
+
+func _raised(angle: float) -> PackedVector2Array:
 	# 逐架复制坐标，避免转向和复用把上一帧的厚度偏移叠加到模板上。
 	var vertices := _points.duplicate()
 	var offset := Vector2(1.5, 3.0).rotated(-angle)
 	for span in _plates:
 		for i in range(span.x, span.y):
 			vertices[i] += offset
-	RenderingServer.canvas_item_add_triangle_array(item, _indices, vertices, _colors)
+	return vertices
 
 
 func plate(points: PackedVector2Array, color: Color, edge: Color) -> void:
