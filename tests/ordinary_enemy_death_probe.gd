@@ -49,7 +49,8 @@ func _run() -> void:
 	await _intercept_cases()
 	_check_attack_audio()
 	print("[ENEMY_DEATH] SUMMARY pass=%d failed=%d" % [_passed, _failed])
-	get_tree().quit(int(_failed > 0))
+	# 最后一项刚播放补射音效。先停战场，避免等混音线程收尾时再触发开火。
+	preload("res://tests/audio_drain.gd").quit_after_scene(get_tree(), int(_failed > 0))
 
 func _check_attack_audio() -> void:
 	var ship := _battle._spawn_enemy_at(2, TARGET, 1, false, false, true) as Enemy
