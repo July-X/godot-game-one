@@ -127,6 +127,13 @@ func _run() -> void:
 	_finish_checks()
 
 func _exercise_battle() -> void:
+	var panel = _main._hud.menu
+	panel.trigger.pressed.emit()
+	panel.diagnostics.pressed.emit()
+	_check("diagnostics_do_not_pause_partner", panel._showing_diagnostics and not get_tree().paused
+		and NetworkManager.is_online(), "")
+	panel.resume.pressed.emit()
+	var recorder = panel.recorder
 	if _role == "host":
 		_main._wave_director._cooldown = 1000
 		_main._asteroid_timer = 1000
@@ -148,6 +155,8 @@ func _exercise_battle() -> void:
 		GameState.add_score(123, 2)
 	var got_score := await _wait_until(func(): return GameState.get_peer_score(2) >= 123, 3.0)
 	_check("sync_score", got_score, str(GameState.get_peer_score(2)))
+	_check("diagnostics_read_current_stream", recorder.recording and recorder.frames.total > 0
+		and recorder.queued.x >= 0 and recorder.queued.y == 0, str(recorder.queued))
 	var link := multiplayer.multiplayer_peer as NetworkManager.BluetoothPeer
 	if _role == "host":
 		_check("pins_partner_for_recovery", link.lock_partner, "")
@@ -165,6 +174,7 @@ func _exercise_battle() -> void:
 	_check("holds_world_on_drop", held and get_tree().paused, "")
 	if held:
 		var waiting = _main._hud.menu
+		_check("drop_excluded_from_samples", not recorder._active(), "")
 		waiting.trigger.pressed.emit()
 		_check("can_open_menu_during_recovery", waiting.shade.visible and waiting.heading.text == "正在等待重连", "")
 		waiting.resume.pressed.emit()
@@ -176,6 +186,14 @@ func _exercise_battle() -> void:
 		and GameState.get_peer_score(2) >= 123 and NetworkManager.recovery.guest_slot == 2, str(radio.opens))
 	_check("reward_resumes_once", _main._jobs.completed == 1 and GameState.overdrive_left > 0, "")
 	if resumed:
+		var samples_before: int = recorder.frames.total
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await get_tree().process_frame
+		recorder._read_device()
+		_check("diagnostics_follow_recovered_pilot", recorder == _main._hud.menu.recorder
+			and recorder.frames.total > samples_before and recorder._motion == _main._player._motion
+			and recorder.queued.x >= 0 and recorder.queued.y == 0, str(recorder.queued))
 		var restored := _damaged_rock()
 		var rock_id: int = restored.entity_id if restored else -1
 		_check("damaged_rock_restored", restored != null and restored._size == diameter and restored._cracks() == 3, str(diameter))
@@ -206,6 +224,7 @@ func _exercise_battle() -> void:
 			return scene != null and scene.scene_file_path == "res://scenes/ui/title_screen.tscn", 3.0)
 		_check("guest_exits_without_score", left and not NetworkManager.is_online() and not GameState.game_running
 			and not get_tree().paused and Leaderboard.get_entries() == before, "")
+		_check("guest_leaves_no_diagnostics", not is_instance_valid(recorder), "")
 		await _wait_seconds(NetworkManager.DEPARTURE_FLUSH_SECONDS + .1)
 	else:
 		var solo := await _wait_until(func(): return not NetworkManager.is_online() and not get_tree().paused, 4)

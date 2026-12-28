@@ -20,6 +20,9 @@ func _ready() -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
+	if args.has("cycles"):
+		await _cycles(args)
+		return
 	if args.size() == 2 and args[0] == "capture":
 		_capture = args[1]
 	_check("isolated", FlightPaint._file.is_empty() and Leaderboard._file.is_empty())
@@ -133,6 +136,63 @@ func _run() -> void:
 	_check("discarded", not is_instance_valid(sample) and not get_tree().paused and Leaderboard.get_entries().is_empty())
 	print("[DIAGNOSTICS] SUMMARY pass=", _passed, " failed=", _failed)
 	preload("res://tests/audio_drain.gd").quit_after_scene(get_tree(), int(_failed != 0))
+
+func _cycles(args: PackedStringArray) -> void:
+	var tree := get_tree()
+	if not FlightPaint._file.is_empty() or not Leaderboard._file.is_empty():
+		push_error("Cycles require an isolated project")
+		tree.quit(1)
+		return
+	tree.current_scene = null
+	var title_nodes := 0
+	var orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	var audit := args.has("audit")
+	var baseline := args.has("baseline")
+	for i in (160 if audit else 20):
+		seed(45265 + i)
+		tree.change_scene_to_file("res://scenes/main.tscn")
+		await tree.scene_changed
+		var world := tree.current_scene
+		var menu = world._hud.menu
+		var motion = world._player._motion
+		motion.mobile_mode = true
+		_check("fresh", menu.recorder == null and not motion.stick_applied.has_connections())
+		menu.trigger.pressed.emit()
+		if not baseline:
+			menu.diagnostics.pressed.emit()
+		menu.resume.pressed.emit()
+		var sample = menu.recorder
+		motion.handle_mobile_move(Vector2(.2, 0))
+		await _frames(8)
+		motion.handle_mobile_move(Vector2.ZERO)
+		await _frames(12)
+		if baseline:
+			_check("off", sample == null)
+		else:
+			_check("measured", sample.recording and sample.frames.total > 10 and sample.touches.total == 2)
+		menu.return_home()
+		await tree.scene_changed
+		await _frames(8)
+		# 在相同进度比较稳定后的对象数。游戏里正常保留 20 至 50 像素的 31 种陨石。
+		var settled := audit and (i in [0, 3, 9] or i % 20 == 19)
+		if settled:
+			await preload("res://tests/audio_drain.gd").finish(tree)
+			await _frames(30)
+		if audit and args.has("uncached"):
+			SpriteFactory._asteroid_cache.clear()
+		var nodes := tree.get_node_count()
+		if i == 0:
+			title_nodes = nodes
+		var unused := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+		_check("no_recorder", not is_instance_valid(sample) and not is_instance_valid(motion))
+		_check("back_at_title", nodes == title_nodes and unused <= orphans and Pool._active.is_empty()
+			and tree.current_scene.scene_file_path == "res://scenes/ui/title_screen.tscn" and not GameState.game_running)
+		print("[CYCLES] ", JSON.stringify({"round": i + 1, "nodes": nodes, "orphans": unused,
+			"rocks": SpriteFactory._asteroid_cache.size(), "settled": settled,
+			"objects": int(Performance.get_monitor(Performance.OBJECT_COUNT)), "bytes": OS.get_static_memory_usage()}))
+	_check("no_history", Leaderboard.get_entries().is_empty())
+	print("[DIAGNOSTICS] SUMMARY pass=", _passed, " failed=", _failed)
+	preload("res://tests/audio_drain.gd").quit_after_scene(tree, int(_failed != 0))
 
 func _check_long_report(sample) -> void:
 	sample.frames.total = 108000

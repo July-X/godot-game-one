@@ -105,6 +105,11 @@ func radioPartner(_token: int) -> String:
 func radioLabel(_token: int) -> String:
 	return "流星号"
 
+func radioPendingBytes(token: int, outgoing: bool) -> int:
+	if token == 0 or token != session or not socket or socket.get_status() != StreamPeerTCP.STATUS_CONNECTED:
+		return -1
+	return 0 if outgoing else socket.get_available_bytes()
+
 func radioRead(token: int) -> PackedByteArray:
 	if token != session or not socket or socket.get_status() != StreamPeerTCP.STATUS_CONNECTED:
 		return PackedByteArray()
