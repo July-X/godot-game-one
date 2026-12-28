@@ -12,6 +12,7 @@ from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts import dev
+from run_battle_performance_probe import slow_frames
 
 
 class TrialVersionTest(unittest.TestCase):
@@ -123,6 +124,51 @@ class PreviewTest(unittest.TestCase):
         preview.done.set()
         with self.assertRaisesRegex(RuntimeError, "old syntax error"):
             preview.check(dev.snapshot())
+
+
+class PerformanceTest(unittest.TestCase):
+    def test_report_keeps_bursts_repeated_frames_and_the_actual_worst_run(self):
+        def sample(indices, peak, ms):
+            return {"homing": {"frames": 420, "slow_indices": indices, "over_budget": len(indices),
+                               "max_index": peak, "max_ms": ms}}
+
+        quiet = sample([], 12, 13.0)
+        runs = [quiet, sample([61, 70, 72], 70, 31.0), quiet, sample([61], 61, 38.5), quiet]
+        report = slow_frames("baseline", runs, "homing")
+        self.assertEqual((report["total"], report["frames"]), (4, 2100))
+        self.assertEqual(report["per_run"], [0, 3, 0, 1, 0])
+        self.assertEqual(report["repeated"], [{"frame": 61, "runs": 2}])
+        self.assertEqual(report["worst"], {"log": "baseline-4.log", "frame": 61, "ms": 38.5})
+
+    def test_checks_finish_before_replay_and_logs_do_not_overlap(self):
+        reports = []
+        completed = set()
+
+        def check_scene(*args, **_kwargs):
+            completed.add(Path(args[-1]).stem)
+
+        def run(cmd, **kwargs):
+            if Path(cmd[1]).name != "run_battle_performance_probe.py":
+                return
+            self.assertEqual(completed, {"homing_probe", "flight_diagnostics_probe"})
+            self.assertEqual(cmd[3:], ["--runs", "1"])
+            self.assertTrue(kwargs["check"])
+            folder = Path(cmd[2])
+            self.assertEqual(folder.parent, dev.ROOT / ".godot/dev")
+            self.assertFalse(any(folder.iterdir()))
+            (folder / "summary.json").write_text("{}")
+            reports.append(folder)
+
+        with tempfile.TemporaryDirectory() as root, patch.object(dev, "ROOT", Path(root)), \
+                patch.object(dev.shutil, "which", return_value="godot"), \
+                patch.object(dev, "needs_import", return_value=False), patch.object(dev, "run", check_scene), \
+                patch.object(dev.subprocess, "run", run), patch("sys.stdout", io.StringIO()), \
+                patch.object(sys, "argv", ["dev.py", "check", "--focus", "performance"]):
+            for _ in range(2):
+                completed.clear()
+                self.assertEqual(dev.main(), 0)
+            self.assertEqual(len(set(reports)), 2)
+            self.assertTrue(all((p / "summary.json").exists() for p in reports))
 
 
 class BluetoothExportTest(unittest.TestCase):

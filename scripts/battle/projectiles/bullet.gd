@@ -2,6 +2,7 @@ extends Area2D
 
 signal card_effect(card: String, target: Node2D)
 const Palette = preload("res://scripts/visuals/palette.gd")
+const HOMING_RANGE := 420.0
 ## 子弹 — 支持对象池复用
 
 var _direction: Vector2 = Vector2.ZERO
@@ -169,17 +170,33 @@ func _apply_bullet_appearance() -> void:
 ## 强度刻意做得很低（1.8 rad/s）——卡面写的是"轻微追踪"，
 ## 追踪太强就变成自动瞄准，玩家不需要走位了，构筑反而破坏手感。
 func _steer_to_nearest_enemy(delta: float) -> void:
-	var best: Node2D = null
-	var best_d: float = 420.0
-	var origin := global_position
-	for enemy: Node2D in Pool.homing_targets():
-		var d := origin.distance_to(enemy.global_position)
-		if d < best_d and not _pierced.has(enemy):
-			best_d = d
-			best = enemy
-	if best == null:
+	var tree := get_tree()
+	var count := tree.get_node_count_in_group(&"enemies")
+	if count == 0:
 		return
-	var want := origin.direction_to(best.global_position)
+	var origin := global_position
+	var aim: Vector2
+	if count == 1:
+		# 母舰独自在场时，数百发子弹无需分别复制名单。援军入场后立即恢复逐架比较。
+		var only := tree.get_first_node_in_group(&"enemies") as Node2D
+		if not only or _pierced.has(only):
+			return
+		aim = only.get_global_position()
+		if origin.distance_to(aim) >= HOMING_RANGE:
+			return
+	else:
+		var best: Node2D
+		var best_d := HOMING_RANGE
+		for enemy: Node2D in Pool.homing_targets():
+			# 直接调用引擎方法，避免逐架查属性。每发仍读最新坐标。
+			var d := origin.distance_to(enemy.get_global_position())
+			if d < best_d and not _pierced.has(enemy):
+				best_d = d
+				best = enemy
+		if best == null:
+			return
+		aim = best.get_global_position()
+	var want := origin.direction_to(aim)
 	_direction = _direction.lerp(want, clampf(_homing_strength * delta, 0.0, 1.0)).normalized()
 	rotation = _direction.angle() + PI * 0.5
 

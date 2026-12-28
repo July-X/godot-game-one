@@ -1,5 +1,6 @@
 """Alternate two prepared project directories, checking identical combat before comparing timings."""
 import argparse
+from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -34,6 +35,22 @@ def replay(project, log, window, dwell, entry):
     if window and not entry and any(data[stage]["rendered"] != data[stage]["frames"] for stage in STAGES):
         raise SystemExit(f"Window stopped rendering during {log}. Keep it visible and rerun.")
     return data
+
+
+def slow_frames(label, runs, stage):
+    """Keep a burst in a single run visible even when the median slow-frame count is zero."""
+    rows = [run[stage] for run in runs]
+    indices = Counter(i for row in rows for i in row["slow_indices"])
+    counts = [row["over_budget"] for row in rows]
+    worst = max(range(len(rows)), key=lambda i: rows[i]["max_ms"])
+    return {
+        "frames": sum(row["frames"] for row in rows),
+        "total": sum(counts),
+        "per_run": counts,
+        "repeated": [{"frame": i, "runs": n} for i, n in indices.most_common() if n > 1],
+        "worst": {"log": f"{label}-{worst + 1}.log", "frame": rows[worst]["max_index"],
+                  "ms": rows[worst]["max_ms"]},
+    }
 
 
 def main():
@@ -78,6 +95,11 @@ def main():
               for stage, fields in metrics.items()} for key, runs in samples.items()
     }
     report = dict(window=args.window, dwell=args.dwell, entry=args.entry, runs=args.runs, medians=medians, samples=samples)
+    if not args.entry:
+        report["slow_frames"] = {
+            key: {stage: slow_frames(key, runs, stage) for stage in STAGES}
+            for key, runs in samples.items()
+        }
     with (args.output / "summary.json").open("x") as output:
         json.dump(report, output, indent=2)
     print(json.dumps(medians, indent=2))

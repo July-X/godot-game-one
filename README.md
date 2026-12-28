@@ -236,6 +236,7 @@ python3 scripts/dev.py live --outpost  # 哨所试建，使用临时物资，不
 python3 scripts/dev.py play          # 正式标题入口
 python3 scripts/dev.py check         # 主场景和常用回归
 python3 scripts/dev.py check --focus controls  # 触屏、方向键和试飞
+python3 scripts/dev.py check --focus performance  # 追踪、诊断和一轮固定交火
 python3 scripts/dev.py check --focus trials    # 标准屏与宽屏的固定航线、母舰激光
 python3 scripts/dev.py check --focus rewards   # 委托、哨所、涂装和小行星
 python3 scripts/dev.py check --focus audio     # 混音和战斗提示

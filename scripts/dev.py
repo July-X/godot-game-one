@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from threading import Event, Thread
 import time
 from zipfile import BadZipFile, ZipFile
@@ -21,6 +22,7 @@ SOURCES = {".gd", ".gdshader", ".gdshaderinc", ".tscn", ".tres", ".import"}
 WATCHED = tuple(IMPORTS | SOURCES)
 FOCUS = {
     "controls": ("mobile_check", "steering_probe", "live_flight_probe", "flight_menu_probe"),
+    "performance": ("homing_probe", "flight_diagnostics_probe"),
     "rewards": ("star_jobs_probe", "flight_paint_probe", "asteroid_probe",
                 "late_draft_probe", "evolution_preview_probe", "outpost_profile_probe", "outpost_probe"),
     "audio": ("battle_music_probe", "combat_feedback_probe"),
@@ -296,6 +298,14 @@ def main():
                                           timeout=240 if name == "trial_routes_probe" else 60, probe=True))
         for check in checks:
             check.result()
+    if args.focus == "performance":
+        # 先收完并行检查，避免其他 Godot 进程影响本轮耗时。每次独立留档。
+        parent = ROOT / ".godot/dev"
+        parent.mkdir(parents=True, exist_ok=True)
+        folder = Path(tempfile.mkdtemp(prefix="performance-", dir=parent))
+        print(f"[dev] 本轮性能记录保存在 {folder.relative_to(ROOT)}", flush=True)
+        subprocess.run([sys.executable, str(ROOT / "tests/run_battle_performance_probe.py"),
+                        str(folder), "--runs", "1"], cwd=ROOT, check=True)
     return 0
 
 

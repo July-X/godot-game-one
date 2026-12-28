@@ -54,6 +54,12 @@ func _run() -> void:
 	_check("exact_range")
 	left.position.x += 0.01
 	_check("within_range")
+	_shot._pierced.append(left)
+	_check("only_target_pierced")
+	_shot._pierced.clear()
+	left.position.x = -420.01
+	_check("outside_range")
+	left.position.x = -419.99
 	var right := _target(-left.position)
 	_check("tie")
 	move_child(right, left.get_index())
@@ -82,6 +88,12 @@ func _run() -> void:
 	add_child(marker)
 	marker.add_to_group(&"enemies")
 	_check("ignore_non_spatial")
+	reserve.remove_from_group(&"enemies")
+	replacement.remove_from_group(&"enemies")
+	_check("only_non_spatial")
+	reserve.add_to_group(&"enemies")
+	replacement.add_to_group(&"enemies")
+	_check("formation_restored_in_same_step")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 122801
 	var fleet: Array[Node2D] = [replacement, reserve]
