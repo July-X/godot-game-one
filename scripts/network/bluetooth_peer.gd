@@ -76,6 +76,18 @@ func _poll() -> void:
 	if state in ["closed", "denied", "unpaired", "unsupported"] or _failed or (not _peer_up and not _host and Time.get_ticks_msec() >= _until):
 		_drop()
 
+## Android 单例动态注册的方法不一定出现在 has_method 中。构建时检查安装包的接口，
+## 桌面替身则按自身能力判断，不向联机协议增加探测消息。
+static func has_reading(radio: Object, method: StringName) -> bool:
+	return is_instance_valid(radio) and (radio.has_method(method) or (
+		Engine.has_singleton("FlightRadio") and radio == Engine.get_singleton("FlightRadio")))
+
+## 收、发队列的本机字节数。重连窗口没有可用读数。
+func pending_bytes() -> Vector2i:
+	if not _peer_up or not has_reading(_radio, &"radioPendingBytes"):
+		return Vector2i(-1, -1)
+	return Vector2i(_radio.radioPendingBytes(_token, false), _radio.radioPendingBytes(_token, true))
+
 func _drop() -> void:
 	var was_up := _peer_up
 	_radio.endRadio(_token)

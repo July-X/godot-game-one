@@ -6,6 +6,9 @@ extends Node
 
 @onready var _player: CharacterBody2D = get_parent() as CharacterBody2D
 
+signal stick_applied(delay_usec: int)
+var _last_stick_usec := 0
+
 @export var move_speed: float = 260.0
 @export var friction: float = 500.0
 @export var mouse_sensitivity: float = 0.008
@@ -41,6 +44,9 @@ func handle_mouse_motion(event: InputEventMouseMotion) -> void:
 
 
 func handle_mobile_move(vec: Vector2) -> void:
+	# 一步内可能收到多次拖动。只计控制器实际采用的最后一个方向，包括松手。
+	if stick_applied.has_connections():
+		_last_stick_usec = Time.get_ticks_usec()
 	touch_move = vec
 
 
@@ -68,6 +74,7 @@ func arrow_direction() -> Vector2:
 
 
 func clear_steering() -> void:
+	_last_stick_usec = 0
 	_held.clear()
 	_tap = Vector2.ZERO
 	key_axis = Vector2.ZERO
@@ -190,6 +197,9 @@ func update(delta: float, speed_multiplier: float, screen_size: Vector2) -> void
 		_player.velocity = Vector2.ZERO
 	elif mobile_mode:
 		_update_mobile(delta, speed_multiplier)
+		if _last_stick_usec != 0:
+			stick_applied.emit(Time.get_ticks_usec() - _last_stick_usec)
+			_last_stick_usec = 0
 	else:
 		_update_desktop(delta, speed_multiplier)
 

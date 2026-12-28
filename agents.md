@@ -168,6 +168,8 @@ godot --headless --path . res://tests/wave_probe.tscn
 
 改战斗菜单或历史战绩后，运行 `godot --headless --path . --fixed-fps 60 res://tests/flight_menu_probe.tscn`，确认中途返回不记分、结算不重记、重启后保留前十。另测双端主动离场和系统返回，见[战斗菜单与历史战绩](docs/entry_ui.md#战斗菜单与历史战绩)。
 
+修改本机诊断时加跑 `godot --headless --path . --fixed-fps 60 res://tests/flight_diagnostics_probe.tscn`。用[独立长测](docs/performance.md#连续飞行)检查跨局重试和设备读数。移动端的队列与进程内存要从安装包取证。双指选卡 `draft_touch_probe.tscn` 会检查真实倒计时，运行时不要传 `--fixed-fps`。
+
 **改任何移动端交互（HUD 按钮 / 触摸 / 视口自适应）后必须跑移动端门禁**：
 
 ```bash

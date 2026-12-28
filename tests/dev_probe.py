@@ -126,7 +126,8 @@ class PreviewTest(unittest.TestCase):
 
 
 class BluetoothExportTest(unittest.TestCase):
-    def check_archive(self, permission="BLUETOOTH_CONNECT", encoding="utf-8", channel=True, discovery=True, search=True):
+    def check_archive(self, permission="BLUETOOTH_CONNECT", encoding="utf-8", channel=True, discovery=True,
+                      search=True, readings=True):
         manifest = ("org.godotengine.plugin.v2.FlightRadio com.godot.game.harmony.FlightRadioPlugin "
                     "android.permission.BLUETOOTH_SCAN android.permission.BLUETOOTH_ADVERTISE "
                     "android.permission." + permission)
@@ -139,7 +140,13 @@ class BluetoothExportTest(unittest.TestCase):
                 apk.writestr("classes4.dex", "Lcom/godot/game/harmony/NearbyDevices;")
             if search:
                 apk.writestr("classes5.dex", "radioReveal radioVisibility radioSearch radioResults radioStopSearch")
+            if readings:
+                apk.writestr("classes6.dex", "flightVitals radioPendingBytes")
             dev.check_bluetooth_apk(apk)
+
+    def test_missing_device_readings(self):
+        with self.assertRaisesRegex(RuntimeError, "flightVitals.*radioPendingBytes"):
+            self.check_archive(readings=False)
 
     def test_multidex_manifest_string_pools(self):
         for encoding in ("utf-8", "utf-16-le"):

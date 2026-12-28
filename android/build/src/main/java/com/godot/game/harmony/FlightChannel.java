@@ -77,6 +77,11 @@ final class FlightChannel implements Closeable {
         }
     }
 
+    // Same byte counts as the backpressure checks. Reading them must never drain a frame.
+    int pendingBytes(boolean outgoing) {
+        return (outgoing ? queuedOut : queuedIn).get();
+    }
+
     byte[] poll() {
         byte[] result = input.poll();
         if (result != null) queuedIn.addAndGet(-result.length);

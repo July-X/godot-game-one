@@ -6,6 +6,14 @@
 
 只有这场试飞在断线后保留回声弹的飞行进度。接应者、击毁者和已发弹数随委托快照恢复，终局只重现结果。`tests/escort_probe.gd` 与 `tests/run_escort_probe.py` 从真实大厅启动双进程，复跑两端输入、判定与重连。
 
+## 本机诊断
+
+`tests/flight_diagnostics_probe.gd` 覆盖菜单、触摸、采样边界和离场。`tests/flight_soak_probe.gd` 在独立测试场景跨局汇总有效飞行时间。只在长测中保留观察节点，游戏包不含这套驱动。
+
+`scripts/ui/battle_menu.gd` 在第一次打开诊断页时载入 `scripts/battle/flight_diagnostics.gd`。每局只保留定长直方图、计数与峰值。记录时订阅本机移动控制器的摇杆处理耗时。重连换机后重新绑定，结束时断开。普通战斗和试飞都不写诊断文件。
+
+安卓插件 `FlightRadioPlugin.java` 在后台读取本进程占用与系统提供的电池温度。`bluetooth_peer.gd` 用本次连接的编号查询 `FlightChannel.java` 现有的收发计数。只读本机数据，不增加蓝牙消息或系统权限。复跑见[本机诊断](performance.md#本机诊断)。
+
 ## 固定试飞
 
 `title_screen.gd` 在试飞列表读取 `application/config/version`。项目版本供玩家核对，联机握手仍用协议号和房间标识。`tests/dev_probe.py` 核对两种导出预设与项目版本，`tests/entry_ui_probe.gd` 检查三个画幅的标题和入口。

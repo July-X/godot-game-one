@@ -227,7 +227,8 @@ def check_bluetooth_apk(archive):
             raise RuntimeError(f"蓝牙直连包带有网络权限 {permission}，请检查导出预设和清单")
 
     missing = {"FlightRadioPlugin", "FlightChannel", "NearbyDevices"}
-    callbacks = {"radioReveal", "radioVisibility", "radioSearch", "radioResults", "radioStopSearch"}
+    callbacks = {"radioReveal", "radioVisibility", "radioSearch", "radioResults", "radioStopSearch",
+                 "radioPendingBytes", "flightVitals"}
     for entry in archive.namelist():
         if re.fullmatch(r"classes\d*\.dex", entry):
             code = archive.read(entry)

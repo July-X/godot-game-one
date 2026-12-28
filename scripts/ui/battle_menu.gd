@@ -4,12 +4,19 @@ const TITLE := "res://scenes/ui/title_screen.tscn"
 const THEME := preload("res://scenes/ui/entry_theme.tres")
 const TRIGGER_SIZE := Vector2(68, 64)
 const PANEL_SIZE := Vector2(540, 248)
+const DETAIL_SIZE := Vector2(540, 410)
 const GOLD := Color("#ffca67")
 var trigger := Button.new()
 var shade := ColorRect.new()
 var panel := Panel.new()
 var resume := Button.new()
 var home := Button.new()
+var diagnostics := Button.new()
+var recorder: Node
+var _detail: Label
+var _keys: Label
+var _safe: Rect2
+var _showing_diagnostics := false
 var heading := Label.new()
 var explanation := Label.new()
 var departing := false
@@ -71,7 +78,16 @@ func _ready() -> void:
 	resume.add_theme_stylebox_override("pressed", hud._surface(Color("#efae42"), GOLD))
 	for key in ["font_color", "font_focus_color", "font_hover_color", "font_pressed_color"]:
 		resume.add_theme_color_override(key, Color("#101828"))
-	_wire(resume, _cancel)
+	diagnostics.name = "Diagnostics"
+	diagnostics.position = Vector2(422, 23)
+	diagnostics.size = Vector2(94, 60)
+	diagnostics.add_theme_font_size_override("font_size", 20)
+	diagnostics.add_theme_stylebox_override("normal", hud._surface(Color("#102337"), Color("#456887")))
+	diagnostics.add_theme_stylebox_override("hover", hud._surface(Color("#203957"), GOLD))
+	diagnostics.add_theme_stylebox_override("pressed", hud._surface(Color("#294359"), GOLD))
+	panel.add_child(diagnostics)
+	_wire(diagnostics, _toggle_diagnostics)
+	_wire(resume, _resume)
 	_wire(home, _request_end)
 
 ## 联机时由 NetworkManager 接管系统返回。搭档在结算页离开后，菜单接手到换场为止。
@@ -98,9 +114,16 @@ func _draw_trigger() -> void:
 		HORIZONTAL_ALIGNMENT_CENTER, TRIGGER_SIZE.x, 18, ink)
 
 func layout(safe: Rect2, left_edge: float) -> void:
+	_safe = safe
 	trigger.position = Vector2(left_edge, safe.position.y + 14)
-	panel.scale = Vector2.ONE * minf(1.0, minf((safe.size.x - 32) / PANEL_SIZE.x, (safe.size.y - 32) / PANEL_SIZE.y))
-	panel.position = (safe.get_center() - PANEL_SIZE * panel.scale * .5).round()
+	_layout_panel()
+
+func _layout_panel() -> void:
+	panel.size = DETAIL_SIZE if _showing_diagnostics else PANEL_SIZE
+	panel.scale = Vector2.ONE * minf(1.0, minf((_safe.size.x - 32) / panel.size.x, (_safe.size.y - 32) / panel.size.y))
+	panel.position = (_safe.get_center() - panel.size * panel.scale * .5).round()
+	resume.position.y = panel.size.y - 96
+	home.position.y = resume.position.y
 
 func _wire(button: Button, action: Callable) -> void:
 	button.pressed.connect(action)
@@ -136,13 +159,20 @@ func _input(event: InputEvent) -> void:
 	elif shade.visible:
 		if event.pressed and not event.echo:
 			match event.keycode:
-				KEY_LEFT, KEY_RIGHT, KEY_TAB:
+				KEY_TAB:
+					if home.has_focus() and diagnostics.visible:
+						diagnostics.grab_focus()
+					else:
+						(home if resume.has_focus() else resume).grab_focus()
+				KEY_LEFT, KEY_RIGHT:
 					(resume if home.has_focus() else home).grab_focus()
 				KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
-					if home.has_focus():
+					if diagnostics.has_focus():
+						_toggle_diagnostics()
+					elif home.has_focus():
 						_request_end()
 					else:
-						_cancel()
+						_resume()
 	else:
 		return
 	get_viewport().set_input_as_handled()
@@ -180,6 +210,14 @@ func toggle() -> void:
 
 func _show_choices(confirm: bool) -> void:
 	_confirming = confirm
+	_showing_diagnostics = false
+	diagnostics.visible = not confirm
+	diagnostics.text = "诊断"
+	explanation.show()
+	if _detail:
+		_detail.hide()
+		_keys.hide()
+	_layout_panel()
 	# 两步的离场按钮错开，双击原位置只会回到菜单。键盘焦点同样落在安全选项上。
 	resume.position.x = 278 if confirm else 32
 	home.position.x = 32 if confirm else 278
@@ -202,14 +240,64 @@ func _show_choices(confirm: bool) -> void:
 		explanation.text = "结束本局将返回主界面。" if not GameState.normal_growth_enabled \
 			else "结束本局将返回主界面，本局不计分。"
 
+func _toggle_diagnostics() -> void:
+	if _showing_diagnostics:
+		_show_choices(false)
+		return
+	# 不使用诊断的对局无需载入采样器。和原来的离场确认共用一套触摸、焦点和返回处理。
+	if not recorder:
+		recorder = load("res://scripts/battle/flight_diagnostics.gd").new()
+		add_child(recorder)
+		_keys = Label.new()
+		_detail = Label.new()
+		for line: Label in [_keys, _detail]:
+			_label(line, 92, 19, Color("#83b9d4") if line == _keys else Color("#f0f8ff"))
+			line.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			line.position.x = 32
+			line.size = Vector2(104, 198)
+			line.add_theme_constant_override("line_spacing", 4)
+	_showing_diagnostics = true
+	diagnostics.text = "返回"
+	heading.text = "本机诊断" if not NetworkManager.is_online() else "诊断 · 战斗继续中"
+	explanation.hide()
+	_refresh_report()
+	_layout_panel()
+
+func _refresh_report() -> void:
+	var readings: bool = recorder.recording or recorder.frames.total > 0
+	diagnostics.visible = recorder.recording
+	_keys.visible = readings
+	_keys.text = "本次飞行\n帧间隔\n摇杆处理\n%s\n电池温度\n蓝牙峰值" % ("进程内存" if recorder.is_pss else "引擎内存")
+	_detail.position.x = 148 if readings else 32
+	_detail.size.x = 360 if readings else 476
+	_detail.text = recorder.report()
+	_detail.show()
+	resume.text = "继续记录" if recorder.recording else ("重新记录" if recorder.frames.total else "开始记录")
+	home.text = "停止记录" if recorder.recording else "返回菜单"
+	resume.grab_focus()
+
+func _resume() -> void:
+	if _showing_diagnostics:
+		if not recorder.recording:
+			recorder.start()
+		close()
+	else:
+		_cancel()
+
 func _cancel() -> void:
-	if _confirming:
+	if _confirming or _showing_diagnostics:
 		_show_choices(false)
 	else:
 		close()
 
 func _request_end() -> void:
-	if _confirming:
+	if _showing_diagnostics:
+		if recorder.recording:
+			recorder.stop()
+			_refresh_report()
+		else:
+			_show_choices(false)
+	elif _confirming:
 		return_home()
 	else:
 		_show_choices(true)

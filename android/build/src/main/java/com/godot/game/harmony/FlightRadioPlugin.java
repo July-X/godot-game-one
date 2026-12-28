@@ -10,10 +10,13 @@ import android.bluetooth.BluetoothServerSocket;
 import android.bluetooth.BluetoothSocket;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.BatteryManager;
+import android.os.Debug;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
@@ -43,6 +46,9 @@ public final class FlightRadioPlugin extends GodotPlugin {
     private volatile String visibility = "hidden";
     private final NearbyDevices nearby = new NearbyDevices();
     private volatile Session current;
+    private volatile String vitals = "";
+    private volatile boolean sampling;
+    private long nextSample;
     private int serial;
 
     public FlightRadioPlugin(Godot godot) { super(godot); }
@@ -266,6 +272,38 @@ public final class FlightRadioPlugin extends GodotPlugin {
     @UsedByGodot public String radioLabel(int id) {
         Session session = current;
         return session != null && session.id == id ? session.label : "";
+    }
+
+    @UsedByGodot public int radioPendingBytes(int id, boolean outgoing) {
+        Session session = current;
+        FlightChannel pipe = session != null && session.id == id ? session.channel : null;
+        return pipe == null ? -1 : pipe.pendingBytes(outgoing);
+    }
+
+    // Called only while local diagnostics are on. Reading PSS can stall a render frame.
+    // Return the last complete sample in KiB and tenths of a degree Celsius.
+    @UsedByGodot public synchronized String flightVitals() {
+        long now = SystemClock.elapsedRealtime();
+        Activity activity = getActivity();
+        if (activity == null || sampling || now < nextSample) return vitals;
+        Context context = activity.getApplicationContext();
+        nextSample = now + 15000;
+        sampling = true;
+        new Thread(() -> {
+            long memory = 0;
+            int temperature = -1000;
+            try {
+                memory = Debug.getPss();
+                Intent battery = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                if (battery != null) temperature = battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1000);
+            } catch (RuntimeException error) {
+                Log.w(TAG, "Local device readings unavailable", error);
+            } finally {
+                vitals = memory + "," + temperature;
+                sampling = false;
+            }
+        }, "FlightVitals").start();
+        return vitals;
     }
 
     @UsedByGodot public byte[] radioRead(int id) {

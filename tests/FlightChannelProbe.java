@@ -56,6 +56,13 @@ public final class FlightChannelProbe {
         });
         reader.start();
         try {
+            check(link.pendingBytes(false) == 0 && link.pendingBytes(true) == 0, "Queue starts empty");
+            check(link.send(new byte[]{7, 8}), "Sample TX refused");
+            long deadline = System.nanoTime() + 3_000_000_000L;
+            while (link.pendingBytes(false) == 0 && System.nanoTime() < deadline) Thread.sleep(1);
+            check(link.pendingBytes(false) == 2 && link.pendingBytes(true) == 0, "Unread bytes");
+            check(Arrays.equals(take(link), new byte[]{7, 8}) && link.pendingBytes(false) == 0,
+                    "Sampling must not consume or duplicate packets");
             for (int length : new int[]{1, 255, 256, 257, 4096, 65536, FlightChannel.MAX_FRAME}) {
                 byte[] data = new byte[length];
                 for (int i = 0; i < length; i++) data[i] = (byte) (i % 251);
