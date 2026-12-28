@@ -141,6 +141,21 @@ class PerformanceTest(unittest.TestCase):
         self.assertEqual(report["per_run"], [0, 3, 0, 1, 0])
         self.assertEqual(report["repeated"], [{"frame": 61, "runs": 2}])
         self.assertEqual(report["worst"], {"log": "baseline-4.log", "frame": 61, "ms": 38.5})
+        self.assertNotIn("elapsed_ms", report)
+
+    def test_slow_frame_totals_preserve_both_thresholds_and_the_whole_interval(self):
+        def sample(times):
+            return {"homing": {
+                "frames": len(times), "slow_indices": [i for i, t in enumerate(times) if t > 16667],
+                "over_budget": sum(t > 16667 for t in times), "elapsed_ms": sum(times) / 1000,
+                "over_33": sum(t > 33333 for t in times), "over_50": sum(t > 50000 for t in times),
+                "max_index": times.index(max(times)), "max_ms": max(times) / 1000,
+            }}
+
+        runs = [sample([16667, 33333, 50000]), sample([16668, 33334, 50001])]
+        report = slow_frames("current", runs, "homing")
+        self.assertEqual((report["frames"], report["elapsed_ms"]), (6, 200.003))
+        self.assertEqual((report["total"], report["over_33"], report["over_50"]), (5, 3, 1))
 
     def test_checks_finish_before_replay_and_logs_do_not_overlap(self):
         reports = []

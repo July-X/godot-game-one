@@ -367,7 +367,8 @@ func _measure(stage: String, count: int, volleys := false) -> void:
 	var slow_indices := PackedInt32Array()
 	var rendered := Engine.get_frames_drawn()
 	get_tree().node_added.connect(_observe)
-	var last := Time.get_ticks_usec()
+	var start := Time.get_ticks_usec()
+	var last := start
 	for frame in count:
 		if volleys and frame % 16 == 0:
 			_fire_row()
@@ -394,6 +395,9 @@ func _measure(stage: String, count: int, volleys := false) -> void:
 	elif volleys:
 		_check(remaining == (1994012 if stage == "barrage" else 1979204), stage + "_damage")
 	_report(stage, {"frames": count, "rendered": Engine.get_frames_drawn() - rendered, "over_budget": slow_indices.size(),
+		# 沿用本机诊断的严格大于阈值。用首尾差排除预热和整理统计的时间。
+		"elapsed_ms": (last - start) * .001, "over_33": count - samples.bsearch(33334),
+		"over_50": count - samples.bsearch(50001),
 		"slow_indices": slow_indices, "max_index": worst,
 		"peak_active": _peak, "shots": _shots, "hits": _hits, "hp": remaining,
 		"draws": snappedf(float(draws) / count, .1), "p50_ms": samples[count / 2] * .001,

@@ -11,7 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 PROBE = "tests/battle_performance_probe"
 STAGES = ("cruise", "barrage", "homing", "beam", "crossfire")
 WORK = ("frames", "peak_active", "shots", "hits", "hp")
-METRICS = {stage: ("p50_ms", "p95_ms", "p99_ms", "over_budget", "draws") for stage in STAGES}
+STAGE_TOTALS = ("elapsed_ms", "over_33", "over_50")
+METRICS = {stage: ("p50_ms", "p95_ms", "p99_ms", "over_budget", "draws", *STAGE_TOTALS) for stage in STAGES}
 METRICS.update(entry0=("elapsed_ms",), pickups=("controls", "p50_us", "p95_us"),
                return2=("nodes", "orphans", "static_mib"))
 
@@ -43,7 +44,13 @@ def slow_frames(label, runs, stage):
     indices = Counter(i for row in rows for i in row["slow_indices"])
     counts = [row["over_budget"] for row in rows]
     worst = max(range(len(rows)), key=lambda i: rows[i]["max_ms"])
+    # 旧回放没有整段用时。不能用百分位估算，也不能把缺失值当成零。
+    totals = {}
+    if any("elapsed_ms" in row for row in rows):
+        totals = {key: sum(row[key] for row in rows) for key in STAGE_TOTALS}
+        totals["elapsed_ms"] = round(totals["elapsed_ms"], 3)
     return {
+        **totals,
         "frames": sum(row["frames"] for row in rows),
         "total": sum(counts),
         "per_run": counts,
