@@ -55,10 +55,13 @@ func _run() -> void:
 		return
 	_check("two_presses_one_vote", not link.active, "")
 	await _capture("asked")
+	await _barrier("invite_seen")
 	if host:
 		link.left = 0.12
 	if not _require("invitation_expired", await _wait_until(func(): return link.invite_from == 0, 2)):
 		return
+	# 两端都读到空闲后才反向邀请，避免新邀请在房主检查前就到达。
+	await _barrier("expiry_seen")
 	await _join("first", false)
 	await _exercise()
 	await _barrier("first-end")
